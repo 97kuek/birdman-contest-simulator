@@ -1,4 +1,11 @@
 import { createChaseCourse } from './chase-course.js';
+import { lakeWaves } from '../domain/lake-waves.js';
+import { GRAVITY } from '../domain/units.js';
+
+// Approximate immersed footprint (metres) and response time (seconds).
+// The Blender hull measures 5.30 × 2.22 m at its widest.
+const WATERLINE = { length: 4.4, beam: 1.7, lag: .23 };
+const STILL = { height: 0, along: 0, across: 0 };
 
 // The camera stays on the mean water level while the hull rides the swell.
 export function createChaseBoat(group) {
@@ -11,14 +18,20 @@ export function createChaseBoat(group) {
   const wakeOrigin = hull.getObjectByName('BoatWakeOrigin') ?? hull.getObjectByName('Outboard_propeller') ?? engineOrigin;
 
   const positionAt = createChaseCourse();
-  function update(samples, time, waveTime, firstLand, stopTime) {
+  let waves, previousWeather, previousOffset;
+  function update(samples, time, waveTime, firstLand, stopTime, weather, offset = 0) {
+    if (previousWeather !== weather || previousOffset !== offset) {
+      waves = weather && lakeWaves(weather, offset);
+      previousWeather = weather;
+      previousOffset = offset;
+    }
     const state = positionAt(samples, time, firstLand, stopTime);
     group.position.set(state.right, 0, -state.forward);
     group.rotation.y = -state.heading;
-    // The observation camera rides the mean water level. Only the hull rides the swell.
-    hull.position.y = .009 * Math.sin(waveTime * .72);
-    const heel = Math.atan(state.turn * state.speed / 9.81) * .48;
-    hull.rotation.set(.003 * Math.sin(waveTime * .58), 0, -heel + .004 * Math.sin(waveTime * .66));
+    const support = waves?.support(state, waveTime, WATERLINE) ?? STILL;
+    const heel = Math.atan(state.turn * state.speed / GRAVITY) * .48;
+    hull.position.y = support.height;
+    hull.rotation.set(Math.atan(support.along), 0, Math.atan(support.across) - heel);
     return state.speed;
   }
   return { group, eye, wakeOrigin, engineOrigin, update };

@@ -1,3 +1,4 @@
+import { svg, timePlot } from './time-plot.js';
 import { byId } from './dom.js';
 import data from './opening-comparison.json';
 
@@ -23,13 +24,6 @@ function interpolate(rows, key, t) {
   return a[key] + (b[key] - a[key]) * (t - a[0]) / (b[0] - a[0]);
 }
 
-const ns = 'http://www.w3.org/2000/svg';
-function svg(tag, props, parent) {
-  const element = document.createElementNS(ns, tag);
-  for (const [key, value] of Object.entries(props)) element.setAttribute(key, value);
-  parent.append(element);
-  return element;
-}
 const charts = [];
 function chart(title, unit, seriesKey, modelColumn, imuColumn, ticks) {
   const imuRows = seriesKey === 'rates' ? data.imuRates : data.imu;
@@ -39,18 +33,8 @@ function chart(title, unit, seriesKey, modelColumn, imuColumn, ticks) {
   caption.append(label);
   figure.append(caption);
   byId('plots').append(figure);
-  const w = 520, h = 105, left = 35, right = 12, top = 10, bottom = 23;
-  const x = t => left + (w - left - right) * t / data.duration;
-  const y = v => top + (h - top - bottom) * (ticks.at(-1) - v) / (ticks.at(-1) - ticks[0]);
-  const g = svg('svg', { viewBox: '0 0 ' + w + ' ' + h, role: 'img', 'aria-label':title + '、横軸は離台後0から3秒' }, figure);
-  svg('rect', { x:x(.5), y:top, width:x(1.25)-x(.5), height:h-top-bottom, fill:'#e0ebf9' }, g);
-  for (const v of ticks) {
-    svg('line', { x1:left,x2:w-right,y1:y(v),y2:y(v),stroke:'#d5dfe6' },g);
-    svg('text', { x:left-5,y:y(v)+4,'text-anchor':'end' },g).textContent = v;
-  }
-  for (const t of [0,.5,1,1.5,2,2.5,3]) {
-    svg('text', { x:x(t), y:h-5, 'text-anchor':'middle' },g).textContent = t + (t === 3 ? ' s' : '');
-  }
+  const { g, x, y, top, bottom } = timePlot(figure, title + '、横軸は離台後0から3秒',
+    ticks, [0, .5, 1, 1.5, 2, 2.5, 3], [.5, 1.25]);
   function line(rows, column, color, dashed) {
     const points = [];
     for (const t of [0, ...rows.map(row => row[0]).filter(t => t > 0 && t < data.duration), data.duration]) {
@@ -64,7 +48,7 @@ function chart(title, unit, seriesKey, modelColumn, imuColumn, ticks) {
   for (const key of ['previous','fixed','lateral']) alternatives[key] = line(data[key][seriesKey], modelColumn, colors.alternative, true);
   line(data.current[seriesKey], modelColumn, colors.model, false);
   if (imuColumn !== null) line(imuRows, imuColumn, colors.imu, false);
-  const cursor = svg('line', { y1:top, y2:h-bottom, stroke:'#213b58','stroke-width':1.5 },g);
+  const cursor = svg('line', { y1:top, y2:bottom, stroke:'#213b58','stroke-width':1.5 },g);
   const readings = [];
   for (const [name, rows, column, text] of [
     ['imu',imuRows,imuColumn,'実機'], ['model',data.current[seriesKey],modelColumn,'モデル'],

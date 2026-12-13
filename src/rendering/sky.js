@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { atmosphere } from './lake-shaders.js';
 
-export function createSkyDome(uniforms, haze = 0) {
+export function createSkyDome(sunlight, haze = 0, meanWind = 1) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false,
-    uniforms: { ...uniforms, haze: { value: haze } },
+    uniforms: {
+      sunlight: { value: sunlight }, haze: { value: haze }, nightScene: { value: 0 },
+      clockTime: { value: 0 }, meanWind: { value: meanWind }, windRotation: { value: new THREE.Vector2(1, 0) }, gust: { value: 0 },
+    },
     vertexShader: `varying vec3 ray;
       void main() {
         ray = position;

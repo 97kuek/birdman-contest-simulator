@@ -14,28 +14,40 @@ import { aircraftShoreContact } from '../domain/shoreline.js';
 import { aircraftProfile } from '../domain/aircraft-profiles.js';
 import { bodyShiftFromCg } from '../domain/pilot-shift.js';
 import { RADIANS_PER_DEGREE } from '../domain/units.js';
-import { poweredLaunch } from '../domain/powered-launch.js';
+import { parkedWing, poweredLaunch, wingState } from '../domain/powered-launch.js';
+import { coupledRotor } from '../domain/ren-rotor-motion.js';
+import { wheelFrame, wheelPose } from '../domain/ren-wheels.js';
+import { driveSnapshot } from '../domain/ren-drive.js';
 import { reserveCapacityJ } from '../domain/ren-practice.js';
 import { prelaunchPedalSeconds } from './launch-sequence.js';
 import { WEATHER, windAt } from '../domain/weather.js';
 
-const replayLimit = 3;
-const parkedDrive = { rpm: 0, watts: 0, reserve: reserveCapacityJ, propellerAngle: 0, crankAngle: 0 };
+// The absence of a mode in old records identifies the axial calculation.
+export function flightRotorMode(requested) {
+  if (requested === 'axial') return undefined;
+  return coupledRotor(requested) ? requested : 'oblique';
+}
 
-export function rampSample(launch, weather, elapsed, gustOffset, profile, drive) {
+const replayLimit = 3;
+const parkedDrive = { rpm: 0, cadence: 0, activation: 0, watts: 0, reserve: reserveCapacityJ, propellerAngle: 0, crankAngle: 0 };
+
+export function rampSample(launch, weather, elapsed, gustOffset, profile, windTime = elapsed - launch.duration + (launch.windTimeOffset ?? 0)) {
   const ramp = rampAt(launch, elapsed);
   const remaining = (launch.length ?? RAMP_LENGTH) - ramp.travel;
   const right = launch.edgeRight + (profile.releaseWheelAft ?? 0) * Math.sin(launch.heading) - remaining * launch.rightStep;
   const forward = launch.edgeForward + (profile.releaseWheelAft ?? 0) * Math.cos(launch.heading) - remaining * launch.forwardStep;
-  const windTime = elapsed - launch.duration + (launch.windTimeOffset ?? 0);
   const bottomHeight = launch.edgeHeight + launch.deckClearance + remaining * launch.dropStep;
-  const height = bottomHeight + CG_HEIGHT;
-  const wind = windAt(weather, { right, forward, height, gustOffset }, windTime);
+  const height = ramp.height ?? bottomHeight + CG_HEIGHT;
+  const { windSurface } = launch;
+  const wing = { leftTwist: 0, rightTwist: 0, leftTip: 0, rightTip: 0 };
+  if (profile.propulsion) Object.assign(wing, ramp.leftTip == null ? parkedWing(profile) : wingState(ramp));
+  const wind = windAt(weather, { right, forward, height, gustOffset, windSurface }, windTime);
   return {
-    ...drive,
-    wing: { leftTip: 0, rightTip: 0, leftTwist: 0, rightTwist: 0 },
-    bottomHeight, height,
-    right, forward, windTime, gustOffset,
+    ...(profile.propulsion && { ...(ramp.omega == null ? parkedDrive : driveSnapshot(ramp)),
+      ...(ramp.frontWheelAngle == null ? wheelPose(ramp.travel, ramp.speed) : wheelFrame(ramp)) }),
+    ...(launch.rotorMode && { rotorMode: launch.rotorMode }),
+    wing, bottomHeight, height,
+    right, forward, windTime, gustOffset, windSurface,
     heading: launch.heading,
     rampTravel: ramp.travel,
     shift: profile.releaseCgShift, bodyShift: bodyShiftFromCg(profile.releaseCgShift, profile), elevatorDeg: 0, rudderDeg: 0,
@@ -48,7 +60,7 @@ export function rampSample(launch, weather, elapsed, gustOffset, profile, drive)
     speed: Math.hypot(
       ramp.speed * launch.forwardStep + wind.headwind,
       ramp.speed * launch.rightStep + (wind.crosswind ?? 0),
-      -ramp.speed * launch.dropStep - (wind.updraft ?? 0),
+      (ramp.w ?? -ramp.speed * launch.dropStep) - (wind.updraft ?? 0),
     ),
   };
 }
@@ -67,6 +79,7 @@ export class FlightSession {
   #profile;
   #baseLaunch;
   #poweredLaunch;
+  #rotorMode;
 
   get launch() { return this.#poweredLaunch ?? this.#baseLaunch; }
 
@@ -79,8 +92,9 @@ export class FlightSession {
   #prepared = false;
   #runReferences = new WeakMap();
 
-  constructor(hull, weather, drawWindOffset = () => 0, firstLand, aircraftId = 'ryukai', platformContact) {
+  constructor(hull, weather, drawWindOffset = () => 0, firstLand, aircraftId = 'ryukai', platformContact, { rotorMode } = {}) {
     this.#profile = aircraftProfile(aircraftId);
+    this.#rotorMode = !!this.#profile.propulsion && flightRotorMode(rotorMode);
     this.aircraftId = aircraftId;
     this.#firstLand = firstLand;
     this.#platformContact = platformContact;
@@ -98,7 +112,9 @@ export class FlightSession {
     }
     this.weather = weather;
     this.#poweredLaunch = null;
-    this.#baseLaunch = Object.freeze(launchProfile(1, 0, heading, this.#profile.deckClearance));
+    const base = launchProfile(1, 0, heading, this.#profile.deckClearance);
+    if (this.#rotorMode) base.rotorMode = this.#rotorMode;
+    this.#baseLaunch = Object.freeze(base);
     this.#baseline = null;
   }
 
@@ -144,14 +160,13 @@ export class FlightSession {
   get onDeck() {
     if (!this.#profile.propulsion) return this.onDeckAt(0);
     const base = this.#baseLaunch;
-    // Powered ground-roll wind uses GO as time zero, including while aiming.
-    const preview = { ...base, windTimeOffset: base.duration };
-    return rampSample(preview, this.weather, 0, this.#gustOffset, this.#profile, parkedDrive);
+    // Held at the start of spin-up until the pilot confirms a heading.
+    return rampSample(base, this.weather, 0, this.#gustOffset, this.#profile, -prelaunchPedalSeconds);
   }
 
   onDeckAt(spinSeconds) {
-    const drive = this.resolveLaunch().driveAt?.(spinSeconds);
-    return rampSample(this.launch, this.weather, 0, this.#gustOffset, this.#profile, drive);
+    const time = this.#profile.propulsion ? Math.min(0, Math.max(0, spinSeconds) - prelaunchPedalSeconds) : undefined;
+    return rampSample(this.resolveLaunch(), this.weather, time ?? 0, this.#gustOffset, this.#profile, time);
   }
 
   startAttempt() {
@@ -162,16 +177,20 @@ export class FlightSession {
     const key = this.conditionKey;
     const options = this.options;
     const profile = this.#profile;
-    const driveAt = elapsed => launch.driveAt?.(prelaunchPedalSeconds + elapsed);
-    const flight = createFlight(profile.design, this.hull, { ...options, launch, firstLand: this.#firstLand, platformContact: this.#platformContact, releaseDrive: driveAt(launch.duration) });
+    const flight = createFlight(profile.design, this.hull, { ...options, launch, firstLand: this.#firstLand, platformContact: this.#platformContact });
     const platformContact = this.#platformContact;
-    const rampPose = t => ({ ...rampSample(launch, weather, t, options.gustOffset, profile, driveAt(t)), wing: flight.rampWingAt?.(t) });
+    const rampPose = t => {
+      const pose = rampSample(launch, weather, t, options.gustOffset, profile);
+      if (flight.rampWingAt) pose.wing = flight.rampWingAt(t);
+      return pose;
+    };
     let previousRamp = rampPose(0), rampHit;
     const number = ++this.#attemptNumber;
     const remember = (run) => {
       if ((this.#history.get(key)?.number ?? 0) >= number) return;
       const { aircraftId, weather, distance, duration } = run;
       const summary = { aircraftId, weather, distance, duration, courseTime: run.samples.at(-1).courseTime };
+      if (launch.rotorMode) summary.rotorMode = launch.rotorMode;
       this.#history.set(key, { number, summary });
       this.#replays.delete(key);
       this.#replays.set(key, run);
@@ -236,30 +255,31 @@ export class FlightSession {
     const poseAt = time => waterRunoutPose(contact, time, this.hull, run.weather);
     if ((!this.#shoreContact && !this.#platformContact) || seconds <= 0) return poseAt(seconds);
     const blocked = (a, b) => this.#shoreContact?.(a, b) != null || this.#platformContact?.(a, b) != null;
-    if (!this.#runoutLimits.has(run)) {
-      // The contact is already scored. Stop the visual drift before its first
-      // shore crossing and use the same limit when seeking directly in replay.
-      let safeTime = WATER_RUNOUT_SECONDS, previous = contact;
-      const frames = WATER_RUNOUT_SECONDS * 20;
-      for (let frame = 1; frame <= frames; frame++) {
-        const time = frame / 20;
-        const next = poseAt(time);
-        if (blocked(previous, next)) {
-          let low = (frame - 1) / 20, high = time;
-          for (let i = 0; i < 12; i++) {
-            const mid = (low + high) / 2;
-            if (!blocked(previous, poseAt(mid))) low = mid;
-            else high = mid;
-          }
-          safeTime = low;
-          break;
+    // Check the same 50 ms segments for playback and seeking, without
+    // simulating the full four seconds on the first frame after contact.
+    const drift = this.#runoutLimits.get(run) ?? { frame: 0, previous: contact, limit: WATER_RUNOUT_SECONDS };
+    this.#runoutLimits.set(run, drift);
+    const target = Math.ceil(Math.min(seconds, WATER_RUNOUT_SECONDS) * 20);
+    while (drift.frame < target && drift.limit === WATER_RUNOUT_SECONDS) {
+      const time = (drift.frame + 1) / 20;
+      const next = poseAt(time);
+      if (blocked(drift.previous, next)) {
+        let low = drift.frame / 20, high = time;
+        for (let i = 0; i < 12; i++) {
+          const mid = (low + high) / 2;
+          if (blocked(drift.previous, poseAt(mid))) high = mid;
+          else low = mid;
         }
-        previous = next;
+        drift.limit = low;
+        break;
       }
-      this.#runoutLimits.set(run, safeTime);
+      drift.previous = next;
+      drift.frame++;
     }
-    const limit = this.#runoutLimits.get(run);
+    const limit = drift.limit;
     if (seconds <= limit || limit === WATER_RUNOUT_SECONDS) return poseAt(seconds);
-    return { ...poseAt(limit), groundSpeed: 0, verticalSpeed: 0, rollRate: 0, pitchRate: 0, yawRate: 0 };
+    const stopped = poseAt(limit);
+    return { ...stopped, ...(stopped.rpm !== undefined && { rpm: 0, cadence: 0 }),
+      vForward: 0, vRight: 0, groundSpeed: 0, verticalSpeed: 0, rollRate: 0, pitchRate: 0, yawRate: 0 };
   }
 }

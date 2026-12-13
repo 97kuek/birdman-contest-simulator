@@ -1,3 +1,5 @@
+export const POWERED_SPAN_EFFICIENCY = .85;
+
 const MIN_POST_STALL_LIFT_FRACTION = 0.45;
 
 // Empirical bounded lift after stall, not a tunnel measurement of either section.

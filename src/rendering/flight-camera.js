@@ -2,14 +2,25 @@ import { BASE_DESIGN, CG_HEIGHT } from '../domain/flight.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-const attachedModes = new Set(['pilot', 'boat', 'car']);
 const blendSeconds = 1.6;
+export const pilotFov = 76;
 // In the Fujikawa cockpit film the far runway sits about 40% down the frame.
-const runwayGazeDepression = THREE.MathUtils.degToRad(8);
+export const runwayGazeDepression = THREE.MathUtils.degToRad(8);
 const overviewScale = aspect => Math.max(1, 1.38 / aspect);
 
+// The local eye point is animated by the model. Read its world transform
+// once so the position, line of sight and horizon use the same pose.
+export function placePilotCamera(camera, target, world, eye, depression) {
+  camera.position.copy(eye).applyMatrix4(world);
+  target.copy(eye);
+  target.z -= 11.14;
+  target.y -= (eye.z - target.z) * Math.tan(depression);
+  target.applyMatrix4(world);
+  camera.up.set(0, 1, 0).transformDirection(world);
+}
+
 export function createFlightCamera({
-  canvas, facility, modelBase, aircraft, boat, waterContact = () => false, trackBounds, preparing = () => true, visibleTrackFraction, reduceMotion, onViewChange,
+  canvas, facility, modelBase, aircraft, boat, waterContact = () => false, preparing = () => true, visibleTrackFraction, reduceMotion, onViewChange,
 }) {
   const camera = new THREE.PerspectiveCamera(38, 1, 0.18, 56000);
   const controls = new OrbitControls(camera, canvas);
@@ -21,6 +32,7 @@ export function createFlightCamera({
   controls.zoomSpeed = 0.9;
   controls.panSpeed = 0.7;
 
+  const attachedViews = new Map([['pilot', followPilot], ['boat', followBoat], ['car', followCar]]);
   let mode = 'aircraft', hasView = false, transition = null;
   let framingSpan = BASE_DESIGN.span, runwayOverview = false, pilotEye, displayMount;
   function setAircraft(model) {
@@ -32,15 +44,19 @@ export function createFlightCamera({
   }
   setAircraft(aircraft);
   const eye = new THREE.Vector3(), focus = new THREE.Vector3(), panelBottom = new THREE.Vector3();
-  const orientation = new THREE.Quaternion();
   const horizonUp = new THREE.Vector3(0, 1, 0);
   const world = (x, y, z) => facility.localToWorld(new THREE.Vector3(x, y, z));
-  let attachedZoom = 1, baseLens = 76;
+  let attachedZoom = 1, baseLens = pilotFov;
   let viewportAspect = camera.aspect, carCameraMount;
+
+  function attachedFov(degrees) {
+    const telephoto = mode === 'car' || (mode === 'boat' && waterContact());
+    return THREE.MathUtils.clamp(degrees, telephoto ? 5 : 25, 96);
+  }
 
   function setAttachedLens(degrees) {
     baseLens = degrees;
-    const fov = THREE.MathUtils.clamp(baseLens * attachedZoom, (mode === 'car' || (mode === 'boat' && waterContact())) ? 5 : 25, 96);
+    const fov = attachedFov(baseLens * attachedZoom);
     if (transition) transition.destinationFov = fov;
     else if (camera.fov !== fov) {
       camera.fov = fov;
@@ -51,11 +67,9 @@ export function createFlightCamera({
   function followPilot() {
     // Keep the lens just ahead of the face and move it with the prone pilot.
     modelBase.worldToLocal(pilotEye.getWorldPosition(eye));
-    focus.copy(eye);
-    focus.z -= 11.14;
     const shortLandscape = canvas.clientHeight > 0 && canvas.clientHeight <= 500 && camera.aspect > 1;
     const narrowPortrait = camera.aspect <= 1 && canvas.clientWidth <= 600;
-    setAttachedLens(shortLandscape ? 48 : 76);
+    setAttachedLens(shortLandscape ? 48 : pilotFov);
     let gazeDepression = runwayOverview ? runwayGazeDepression : 0;
     if (shortLandscape || narrowPortrait) {
       // Keep the lower edge of the physical LCD above touch controls and credits.
@@ -66,10 +80,7 @@ export function createFlightCamera({
       const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
       gazeDepression = Math.max(gazeDepression, angleToPanel - Math.atan(screenLimit * Math.tan(halfFov)));
     }
-    focus.y -= (eye.z - focus.z) * Math.tan(gazeDepression);
-    camera.position.copy(modelBase.localToWorld(eye));
-    controls.target.copy(modelBase.localToWorld(focus));
-    camera.up.set(0, 1, 0).applyQuaternion(modelBase.getWorldQuaternion(orientation));
+    placePilotCamera(camera, controls.target, modelBase.matrixWorld, eye, gazeDepression);
     if (waterContact()) {
       // A flooding cockpit can submerge or roll through vertical. Keep the
       // observer above the ripples, looking over the nose until the boat takes over.
@@ -80,8 +91,6 @@ export function createFlightCamera({
       controls.target.add(camera.position);
       camera.up.copy(horizonUp);
     }
-    camera.lookAt(controls.target);
-    camera.updateMatrixWorld();
   }
 
   function followCar() {
@@ -89,9 +98,6 @@ export function createFlightCamera({
     // Keep the horizon and dashboard steady. The lens turns with the vehicle.
     controls.target.copy(carCameraMount.localToWorld(focus.set(0, -.55, -24)));
     setAttachedLens(THREE.MathUtils.lerp(75, 54, THREE.MathUtils.smoothstep(camera.aspect, .55, 1.5)));
-    camera.up.copy(horizonUp);
-    camera.lookAt(controls.target);
-    camera.updateMatrixWorld();
   }
 
   function followBoat() {
@@ -107,9 +113,6 @@ export function createFlightCamera({
       const fit = 2 * Math.atan(subjectWidth / (2 * Math.max(1, distance) * camera.aspect));
       setAttachedLens(THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(fit), 5, 88));
       controls.target.y -= distance * Math.tan(THREE.MathUtils.degToRad(baseLens / 2)) * .18;
-      camera.up.copy(horizonUp);
-      camera.lookAt(controls.target);
-      camera.updateMatrixWorld();
       return;
     }
     // Leave the glider above centre, with some of the gunwale and water in the foreground.
@@ -124,9 +127,6 @@ export function createFlightCamera({
     const closeLens = THREE.MathUtils.lerp(73, 59, landscape);
     const distantLens = THREE.MathUtils.lerp(47, 38, landscape);
     setAttachedLens(THREE.MathUtils.lerp(closeLens, distantLens, THREE.MathUtils.smoothstep(range, 35, 100)));
-    camera.up.set(0, 1, 0);
-    camera.lookAt(controls.target);
-    camera.updateMatrixWorld();
   }
 
   function captureView() {
@@ -155,13 +155,15 @@ export function createFlightCamera({
   }
 
   function update() {
-    if (mode === 'pilot') followPilot();
-    else if (mode === 'boat') followBoat();
-    else if (mode === 'car') followCar();
-    else if (transition?.orbit) {
-      // Rebuild the destination each frame before blending the outgoing boat view.
-      camera.position.copy(transition.orbit.eye);
-      controls.target.copy(transition.orbit.focus);
+    const follow = attachedViews.get(mode);
+    if (follow || transition?.orbit) {
+      if (mode !== 'pilot') camera.up.copy(horizonUp);
+      if (follow) follow();
+      else {
+        // Rebuild the destination before blending the outgoing boat view.
+        camera.position.copy(transition.orbit.eye);
+        controls.target.copy(transition.orbit.focus);
+      }
       camera.lookAt(controls.target);
       camera.updateMatrixWorld();
     } else controls.update();
@@ -174,36 +176,27 @@ export function createFlightCamera({
     transition = null;
     hasView = true;
     mode = nextMode;
-    const attached = attachedModes.has(mode);
+    const attached = attachedViews.has(mode);
     controls.enabled = !attached;
     attachedZoom = 1;
     const wideRunway = runwayOverview && mode === 'aircraft' && viewportAspect < .85 && preparing();
-    camera.fov = mode === 'pilot' ? 76 : wideRunway ? 86 : 38;
+    camera.fov = mode === 'pilot' ? pilotFov : wideRunway ? 86 : 38;
     camera.near = mode === 'pilot' || mode === 'car' ? 0.02 : 0.18;
     camera.updateProjectionMatrix();
     if (!attached) {
       camera.up.set(0, 1, 0);
-      if (mode === 'tracks') {
-        const bounds = trackBounds();
-        const forward = (bounds.far + bounds.near) / 2, right = (bounds.left + bounds.right) / 2;
-        const extent = Math.max(45, bounds.far - bounds.near);
-        const horizontal = Math.tan(camera.fov * Math.PI / 360) * camera.aspect;
-        const distance = Math.max(35, extent * 0.59 / (horizontal * Math.max(0.32, visibleTrackFraction())));
-        controls.target.copy(world(right, 4, -forward));
-        camera.position.copy(world(bounds.right + distance, 4 + distance * 0.3, -forward + distance * 0.08));
-      } else if (runwayOverview) {
+      const { x, y, z } = modelBase.position;
+      if (runwayOverview) {
         // Look north over the departure crew, with the complete span and the
         // support car in the part of the viewport left open by flight setup.
         // During starts and catches, look across the boom so both handlers show.
         const room = Math.max(.35, visibleTrackFraction());
         const distance = 43 / (2 * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * room);
-        const { x, y, z } = modelBase.position;
         const side = preparing() ? -.26 : -.32, rise = preparing() ? .11 : .19;
         controls.target.copy(world(x, y + .9, z));
         camera.position.copy(world(x + side * distance, y + .9 + rise * distance, z + distance));
       } else {
         const ratio = overviewScale(viewportAspect) * framingSpan / BASE_DESIGN.span;
-        const { x, y, z } = modelBase.position;
         controls.target.copy(world(x - 0.65, y + 0.7, z - 0.2));
         camera.position.copy(world(x + 13 * ratio, y + 0.7 + 6.3 * ratio, z - 32 * ratio));
       }
@@ -222,8 +215,8 @@ export function createFlightCamera({
 
   function zoom(factor) {
     transition = null;
-    if (attachedModes.has(mode)) {
-      camera.fov = THREE.MathUtils.clamp(camera.fov * factor, (mode === 'car' || (mode === 'boat' && waterContact())) ? 5 : 25, 96);
+    if (attachedViews.has(mode)) {
+      camera.fov = attachedFov(camera.fov * factor);
       attachedZoom = camera.fov / baseLens;
       camera.updateProjectionMatrix();
       return;

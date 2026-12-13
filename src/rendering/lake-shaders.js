@@ -1,12 +1,13 @@
-import { WIND_OFFSET_ROW_STRIDE, WIND_GRID_SIZE } from '../domain/lake-breeze.js';
+import { lakeModes } from '../domain/lake-waves.js';
+import { windFieldGLSL } from './wind-field.js';
 
 export const atmosphere = `
 uniform float nightScene;
 uniform float clockTime;
 uniform float meanWind;
 uniform float gust;
-uniform float windAngle;
-vec2 windDirection(vec2 d){float c=cos(windAngle), s=sin(windAngle);return vec2(c*d.x-s*d.y,s*d.x+c*d.y);}
+uniform vec2 windRotation;
+vec2 windDirection(vec2 d){float c=windRotation.x, s=windRotation.y;return vec2(c*d.x-s*d.y,s*d.x+c*d.y);}
 uniform vec3 sunlight;
 float hash(vec2 p) {
   vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -22,7 +23,7 @@ vec3 skyColor(vec3 ray) {
   float h=max(ray.y,0.);
   float sunDot=max(dot(ray,sunlight),0.);
   vec3 color=mix(vec3(.65,.77,.81),vec3(.15,.37,.65),pow(h,.45));
-  vec2 p=ray.xz/max(.08,h+.055)*1.35-windDirection(vec2(.906,.423))*clockTime*(.0006+meanWind*.0007);
+  vec2 p=ray.xz/max(.08,h+.055)*1.35-windDirection(vec2(.906,.423))*clockTime*(.0006*smoothstep(0.,.3,meanWind)+meanWind*.0007);
   float cloud=.55*noiseField(p)+.28*noiseField(p*2.04+14.)+.12*noiseField(p*4.2)+.05*noiseField(p*9.1);
   float cover=smoothstep(.50,.70,cloud)*smoothstep(.008,.15,h);
   if(nightScene>.5) {
@@ -37,22 +38,22 @@ vec3 skyColor(vec3 ray) {
 }
 `;
 
+const glsl = value => value.toFixed(10);
+const cutoff = .55;
+const maxWaveCell = cutoff * 2*Math.PI / Math.min(...lakeModes.map(m => m.k));
+const resolved = lakeModes.map(({k,omega,amplitude,x,z,phase}) =>
+  `mode(p,windDirection(vec2(${glsl(x)},${glsl(z)})),${glsl(k)},${glsl(omega)},${glsl(amplitude)},${glsl(phase)},footprint)`).join('+');
+
 export const waterField = `
-uniform sampler2D localWindGrid;
-uniform vec4 localWind; // incoming head/cross, along/lateral amplitudes, in platform axes
-uniform vec2 windPlatform; // cos and sin of the platform's world yaw
-uniform float windOffset;
-uniform float fieldTime;
-uniform float windCellMetres;
-float surfaceWindSpeed(vec2 world){
-  vec2 platform=vec2(dot(world,vec2(windPlatform.x,-windPlatform.y)),
-                     dot(world,vec2(-windPlatform.y,-windPlatform.x)));
-  vec2 cell=(platform+localWind.yx*fieldTime)/windCellMetres+windOffset*vec2(1.,${WIND_OFFSET_ROW_STRIDE}.);
-  vec2 f=fract(cell);
-  vec2 uv=(floor(cell)+f*f*(3.-2.*f)+.5)/${WIND_GRID_SIZE}.0;
-  vec2 disturbance=texture2D(localWindGrid,uv).rg*2.-1.;
-  return length(localWind.xy+localWind.zw*disturbance);
+${windFieldGLSL}
+uniform vec2 windPlatform; // cos and sin of the platform’s world yaw
+uniform float waveClock;
+const float maxWaveCell = ${glsl(maxWaveCell)};
+vec2 platformPosition(vec2 world){
+  return vec2(dot(world,vec2(windPlatform.x,-windPlatform.y)),
+              dot(world,vec2(-windPlatform.y,-windPlatform.x)));
 }
+float surfaceWindSpeed(vec2 platform){return length(windAtPoint(platform));}
 uniform sampler2D shallowMask;
 uniform vec4 shoreBounds;
 uniform float shoreReady;
@@ -67,6 +68,11 @@ float shallowness(vec2 uv){
 }
 // A finite directional spectrum. Height, d(height)/dx, d(height)/dz share wave phases.
 // Frequencies follow the gravity–capillary deep-water dispersion relation in SI units.
+vec3 mode(vec2 p, vec2 dir, float k, float omega, float amplitude, float phase, float footprint) {
+  float angle=k*dot(p,dir)-omega*waveClock+phase;
+  float weight=1.-smoothstep(.16,${glsl(cutoff)},footprint*k/6.2831853);
+  return weight*amplitude*vec3(sin(angle),dir*(k*cos(angle)));
+}
 vec3 band(vec2 p,vec2 dir,float wavelength,float amplitude,float phase,float footprint){
   float k=6.2831853/wavelength;
   float omega=sqrt(9.80665*k+.000073*k*k*k);
@@ -92,18 +98,17 @@ vec3 waves(vec2 p,float shore,float footprint){
     landing=vec3(pulse,slope*delta/max(r,.02))*smoothstep(0.,.12,age)
            *(1.-smoothstep(5.,7.,age))*(1.-smoothstep(.12,.35,footprint));
   }
-  vec2 drift=p*.016-windDirection(vec2(.906,.423))*clockTime*.022;
-  float waveGroup=.76+.48*noiseField(drift);
-  float speed=windOffset>=0.?surfaceWindSpeed(p):meanWind;
+  vec2 point=platformPosition(p);
+  float waveGroup=1.+.14*cos(dot(point,vec2(.10,.07))-.27*waveClock)
+                   +.10*cos(dot(point,vec2(.04,-.12))+.31*waveClock);
+  float speed=windOffset>=0.?surfaceWindSpeed(point):meanWind;
   float windScale=.13+.64*speed+.28*gust;
   float offshore=1.-.72*shore;
-  vec3 surface=band(p,windDirection(vec2(.921,.390)),9.7,.027,0.,footprint)
-              +band(p,windDirection(vec2(.725,.689)),4.1,.021,2.,footprint)
-              +band(p,windDirection(vec2(.984,.178)),1.82,.014,4.,footprint);
-  surface*=offshore;
-  surface+=band(p,windDirection(vec2(.852,.524)),.78,.009,1.,footprint)
+  vec3 surface=${resolved};
+  vec3 detail=band(p,windDirection(vec2(.852,.524)),.78,.009,1.,footprint)
           +band(p,windDirection(vec2(.558,.830)),.34,.004,3.,footprint)
           +band(p,windDirection(vec2(.996,-.091)),.151,.002,5.,footprint);
+  surface.yz+=detail.yz*offshore;
   return surface*windScale*waveGroup+landing;
 }
 `;

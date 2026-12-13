@@ -16,9 +16,17 @@ for (let i = 0; i < windGrid.length; i += CHANNELS) {
 }
 
 const smooth = t => t * t * (3 - 2 * t);
-const wrap = n => ((n % WIND_GRID_SIZE) + WIND_GRID_SIZE) % WIND_GRID_SIZE;
+// Grid dimensions are a power of two. Mask integer cell indices, including
+// negative ones, to match the wrapping texture coordinates on the GPU.
+const wrap = n => n & (WIND_GRID_SIZE - 1);
 function knot(right, forward) {
   return (wrap(forward) * WIND_GRID_SIZE + wrap(right)) * CHANNELS;
+}
+
+function component(channel, a, b, c, d, fx, fy) {
+  const near = (1 - fx) * windGrid[a + channel] + fx * windGrid[b + channel];
+  const far = (1 - fx) * windGrid[c + channel] + fx * windGrid[d + channel];
+  return 2 * ((1 - fy) * near + fy * far) / 255 - 1;
 }
 
 export function breezeAt(field, right, forward, seconds, gustOffset = 0) {
@@ -28,14 +36,9 @@ export function breezeAt(field, right, forward, seconds, gustOffset = 0) {
   const ix = Math.floor(x), iy = Math.floor(y);
   const fx = smooth(x - ix), fy = smooth(y - iy);
   const a = knot(ix, iy), b = knot(ix + 1, iy), c = knot(ix, iy + 1), d = knot(ix + 1, iy + 1);
-  function component(channel) {
-    const near = (1 - fx) * windGrid[a + channel] + fx * windGrid[b + channel];
-    const far = (1 - fx) * windGrid[c + channel] + fx * windGrid[d + channel];
-    return 2 * ((1 - fy) * near + fy * far) / 255 - 1;
-  }
   return {
-    headwind: field.head + field.along * component(0),
-    crosswind: field.cross + field.lateral * component(1),
-    updraft: field.vertical * component(2),
+    headwind: field.head + field.along * component(0, a, b, c, d, fx, fy),
+    crosswind: field.cross + field.lateral * component(1, a, b, c, d, fx, fy),
+    updraft: field.vertical * component(2, a, b, c, d, fx, fy),
   };
 }

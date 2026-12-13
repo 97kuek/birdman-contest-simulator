@@ -1,4 +1,4 @@
-import { byId } from './dom.js';
+import { bindButtonShortcuts, byId } from './dom.js';
 
 export function bindPedalControls(advanceToInputTime) {
   const panel = byId('pedal-controls');
@@ -18,14 +18,7 @@ export function bindPedalControls(advanceToInputTime) {
   }
 
   for (const button of buttons) button.onclick = () => select(button);
-  window.addEventListener('keydown', event => {
-    if (panel.hidden || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
-        event.target.closest?.('input, select, textarea, dialog, [popover], [contenteditable=true]')) return;
-    const button = buttons.find(option => option.getAttribute('aria-keyshortcuts') === event.key);
-    if (!button) return;
-    event.preventDefault();
-    if (!event.repeat) select(button);
-  });
+  bindButtonShortcuts(buttons, () => !panel.hidden);
 
   return {
     setActive(active, initialWatts) {

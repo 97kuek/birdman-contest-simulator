@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FLIGHT_LIMIT_SECONDS, SAMPLES_PER_SECOND } from '../domain/flight.js';
 
-export function createFlightTrail(run, color, { facility, release }) {
+export function createFlightTrail(run, color, facility) {
   const geometry = new THREE.BufferGeometry();
   if (run) {
     geometry.setFromPoints(run.samples.map((s) => new THREE.Vector3(s.right, s.height, -s.forward)));
@@ -29,9 +29,6 @@ export function createFlightTrail(run, color, { facility, release }) {
   group.add(line, marker);
   facility.add(group);
   return {
-    setVisible(visible) {
-      group.visible = visible;
-    },
     extend(samples) {
       extendTrail(line, samples);
     },
@@ -51,7 +48,10 @@ export function createFlightTrail(run, color, { facility, release }) {
     },
     dispose() {
       facility.remove(group);
-      release(group);
+      line.geometry.dispose();
+      marker.geometry.dispose();
+      material.dispose();
+      marker.material.dispose();
     },
   };
 }

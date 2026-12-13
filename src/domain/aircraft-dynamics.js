@@ -1,3 +1,5 @@
+import { attitude, bodyMotion } from './body-motion.js';
+import { flightDensity } from './atmosphere.js';
 import { horizontalTailLoad, liftCoefficient } from './aerodynamic-lift.js';
 import { aircraftProfile } from './aircraft-profiles.js';
 import { LAUNCH } from './launch.js';
@@ -10,9 +12,10 @@ import { WEATHER, WIND_RISE_METRES, windAt } from './weather.js';
 export { BASE_DESIGN, RUDDER_LIMIT_DEG } from './aircraft-profiles.js';
 export const CG_HEIGHT = 0.45;
 
-const GROUND_EFFECT = Object.freeze({ heightScale: 33, heightExponent: 1.5, minimumRatio: 0.23 });
+const GROUND_EFFECT = Object.freeze({ heightScale: 33, minimumRatio: 0.23 });
 export function groundEffectFactor(wingHeight, span) {
-  const ratio = GROUND_EFFECT.heightScale * (Math.max(0, wingHeight) / span) ** GROUND_EFFECT.heightExponent;
+  const h = Math.max(0, wingHeight) / span;
+  const ratio = GROUND_EFFECT.heightScale * (h * Math.sqrt(h)); // (h/b)^(3/2)
   return (GROUND_EFFECT.minimumRatio + ratio) / (1 + ratio);
 }
 
@@ -44,7 +47,7 @@ export function releaseState(launch, release, pilot, profile = aircraftProfile()
 }
 
 function lateralLoads(beta, rudderRightDeg, rollRate, yawRate, speed, span, pressureArea, rudderScales) {
-  const rateScale = span / (2 * speed);
+  const rateScale = speed ? span / (2 * speed) : 0;
   const p = rollRate * rateScale, r = yawRate * rateScale;
   const dr = -rudderRightDeg; // TORICA maps right-hand input to negative dr.
   const coefficient = (axis, scale) => axis.beta * beta + axis.roll * p + axis.yaw * r + axis.rudder * dr * scale;
@@ -56,12 +59,13 @@ function lateralLoads(beta, rudderRightDeg, rollRate, yawRate, speed, span, pres
 }
 
 export function aircraftDynamics(design, launch, options) {
-  const { referenceControl, weather, wind, gustOffset = 0 } = options;
+  const { referenceControl, weather, wind, waveFlow, gustOffset = 0 } = options;
   const experiment = options.releaseExperiment;
   const prescribedCourse = referenceControl && !experiment?.freeLateral;
   const { span, incidence } = design;
   const profile = aircraftProfile(options.aircraftId ?? design.aircraftId);
-  const { efficiency, chord, tailArm, tailArea, pitchInertia, rollInertia, yawInertia, airDensity } = profile;
+  const { efficiency, chord, tailArm, tailArea, pitchInertia, rollInertia, yawInertia } = profile;
+  const airDensity = flightDensity(weather, gustOffset, profile.airDensity);
   const area = profile.area * span / profile.design.span;
   const wingMountHeight = design.wingMountHeight ?? profile.wingHeight;
   if (!Number.isFinite(wingMountHeight)) throw new RangeError('Wing height must be finite.');
@@ -74,14 +78,16 @@ export function aircraftDynamics(design, launch, options) {
   const rudderForceScale = profile.rudderEffectiveness * finRatio;
   const rudderScales = { force: rudderForceScale,
     yaw: rudderForceScale * ((profile.finArm / profile.span) / (trainer.finArm / trainer.span)) };
-  const resolveWingGust = !referenceControl && Boolean(WEATHER[weather].field);
+  const resolveWingGust = (!referenceControl || waveFlow) && Boolean(WEATHER[weather].field);
   // Centroid of a semi-elliptical span load, measured from the aircraft centreline.
   const halfWingArm = effectiveSpan * 2 / (3 * Math.PI);
+  const halfPatch = sign => ({ chord, width: effectiveSpan / 2, offset: sign * (effectiveSpan / 4 - halfWingArm) });
+  const leftPatch = halfPatch(-1), rightPatch = halfPatch(1);
   const wingSlope = (profile.wingLiftSlopePerDegree / RADIANS_PER_DEGREE)
     * (1 + 2 / (efficiency * profile.aspectRatio)) / (1 + 2 / (efficiency * aspectRatio));
   const tailSlope = profile.tailLiftSlopePerDegree / RADIANS_PER_DEGREE;
   // Reference wing and tail lift coefficients trim the baseline at its design cruise.
-  const baseCL = profile.mass * GRAVITY / (0.5 * airDensity * profile.cruiseSpeed ** 2 * profile.area);
+  const baseCL = profile.mass * GRAVITY / (0.5 * profile.airDensity * profile.cruiseSpeed ** 2 * profile.area);
   const tailCL0 = (profile.wingMomentCoefficient + baseCL * profile.wingMomentArmChords)
     / (profile.referenceTailVolume + tailArea / profile.area * profile.wingMomentArmChords);
   const wingCL0 = baseCL - tailCL0 * tailArea / profile.area;
@@ -96,41 +102,45 @@ export function aircraftDynamics(design, launch, options) {
       forward: launch.edgeForward + course.forward * launchCos - course.right * launchSin,
       heading: launch.heading + course.heading };
   }
-  function airflow(state, time, position = location(state), localWind) {
-    const { pathLength, u, w, v, pitch, bank, heading } = state;
-    const wind = windAt(weather, { ...position, pathLength, height: position.height ?? state.height, gustOffset }, time, windRiseLength);
+  function airflow(state, time, position = location(state), localWind, axes = attitude(state), patch) {
+    const { pathLength, u, w, v } = state;
+    // The reference path turns without integrating the body's yaw. Its
+    // off-centre stations must inherit the path heading too.
+    const frame = prescribedCourse && position.heading !== undefined
+      ? { ...axes, ch: Math.cos(position.heading), sh: Math.sin(position.heading) } : axes;
+    const wind = windAt(weather, { ...position, pathLength, height: position.height ?? state.height,
+      gustOffset, waveFlow, axes: frame, patch }, time, windRiseLength);
     // Fixed wind cards are in platform axes, including on the prescribed reference track.
     // The historical scalar wind scenario is the calibrated longitudinal component.
-    const windHeading = prescribedCourse && wind.crosswind !== undefined
-      ? position.heading : heading;
-    const headingCos = Math.cos(windHeading), headingSin = Math.sin(windHeading);
+    const followCourse = prescribedCourse && wind.crosswind !== undefined;
+    const headingCos = followCourse ? frame.ch : axes.ch;
+    const headingSin = followCourse ? frame.sh : axes.sh;
     const crosswind = wind.crosswind ?? 0;
     const headwind = wind.headwind * headingCos + crosswind * headingSin + (localWind?.headwind ?? 0);
     const updraft = wind.updraft + (localWind?.updraft ?? 0);
     const airU = u + headwind, airW = w - updraft;
     const airV = prescribedCourse && wind.crosswind === undefined ? 0 : v - wind.headwind * headingSin + crosswind * headingCos;
     const speed = Math.hypot(airU, airW, airV);
-    const cp = Math.cos(pitch), sp = Math.sin(pitch), cb = Math.cos(bank), sb = Math.sin(bank);
+    const { cp, sp, cb, sb } = axes;
     const down = sp * airU - cp * airW;
     const beta = Math.atan2(cb * airV + sb * down, speed) / RADIANS_PER_DEGREE;
     const axialSpeed = cp * airU + sp * airW;
     const downSpeed = cb * down - sb * airV;
     const alpha = Math.atan2(downSpeed, axialSpeed);
-    return { speed, alpha, beta, axialSpeed, downSpeed, airU, airW, cp, sp, cb, sb, headwind, updraft };
+    return { speed, alpha, beta, effectiveLevel: wind.effectiveLevel ?? 0, axialSpeed, downSpeed, airU, airW, cp, sp, cb, sb, ch: frame.ch, sh: frame.sh, headwind, crosswind: airV - v, updraft };
   }
 
   // One bending mode per half-wing, sampled at its lift centroid.
   const bendAtLoadCentre = wingBendShape(profile.design.aircraftId ?? 'ryukai', 4 / (3 * Math.PI));
-  const referenceHalfLift = .25 * airDensity * profile.cruiseSpeed ** 2 * profile.area * wingCL0;
+  const referenceHalfLift = .25 * profile.airDensity * profile.cruiseSpeed ** 2 * profile.area * wingCL0;
   const rigidWing = options.rigidWing ?? false;
 
   function wingLoads(state, time, air, leftSupport, rightSupport) {
-    const { height, heading } = state;
-    const { speed, alpha, cp, sp, cb, sb } = air;
+    const { height } = state;
+    const { speed, alpha, cp, sp, cb, sb, ch, sh } = air;
     const wingHeight = height + wingMountHeight - CG_HEIGHT;
     const wingAngle = wingCL0 / wingSlope + alpha + (incidence - profile.design.incidence) * RADIANS_PER_DEGREE;
     const centre = resolveWingGust || experiment?.wingWindAt ? location(state) : null;
-    const ch = Math.cos(heading), sh = Math.sin(heading);
     const wingRight = ch * cb + sh * sp * sb, wingForward = -sh * cb + ch * sp * sb;
 
     function halfLoad(arm, tip, tipRate) {
@@ -140,7 +150,7 @@ export function aircraftDynamics(design, launch, options) {
         right: centre.right + arm * wingRight + bend * (ch * sb - sh * sp * cb),
         forward: centre.forward + arm * wingForward - bend * (sh * sb + ch * sp * cb),
         height: localHeight,
-      }, experiment?.wingWindAt?.(time, arm < 0 ? 'left' : 'right')) : air;
+      }, experiment?.wingWindAt?.(time, arm < 0 ? 'left' : 'right'), air, arm < 0 ? leftPatch : rightPatch) : air;
       // The right wing moves down during positive roll. Upward elastic motion
       // opposes that incidence change. Both act on the load carried by the spar.
       const baseAngle = wingAngle + local.alpha - alpha;
@@ -154,7 +164,7 @@ export function aircraftDynamics(design, launch, options) {
           - liftCoefficient(baseAngle, wingSlope, profile.maxLiftCoefficient));
       return { lift: pressureArea * cl, rigidRollLift,
         slope: Math.abs(angle * wingSlope) < profile.maxLiftCoefficient ? pressureArea * wingSlope : 0,
-        ground: groundEffectFactor(localHeight, effectiveSpan) };
+        ground: groundEffectFactor((rigidWing ? wingHeight : localHeight) - local.effectiveLevel, effectiveSpan) };
     }
     const left = halfLoad(-halfWingArm, state.leftTip, state.leftTipRate);
     const right = halfLoad(halfWingArm, state.rightTip, state.rightTipRate);
@@ -166,7 +176,7 @@ export function aircraftDynamics(design, launch, options) {
     });
     const leftForce = structure?.leftLift ?? left.lift;
     const rightForce = structure?.rightLift ?? right.lift;
-    const groundFactor = rigidWing ? groundEffectFactor(wingHeight, effectiveSpan) : (left.ground + right.ground) / 2;
+    const groundFactor = (left.ground + right.ground) / 2;
     // The trainer's Cl_p already supplies the rigid roll-rate moment. Remove
     // its strip estimate with the same geometric arm as the structural solve.
     const rigidRollMoment = (left.rigidRollLift - right.rigidRollLift) * span * 2 / (3 * Math.PI);
@@ -186,18 +196,28 @@ export function aircraftDynamics(design, launch, options) {
   function rates(state, time, pilotInput, turnInput, loads = loadsAt(state, time)) {
     // u, v are horizontal ground velocities along/across heading, w is vertical up.
     // p, q, r are body roll, pitch and yaw rates in radians per second.
-    const { u, w, q, bodyShift, heading, v, p, r } = state;
+    const { u, w, q, bodyShift, p, r } = state;
     const { speed, alpha, beta, airU, airW, cp, sp, cb, sb } = loads.air;
     const { wingLift, gustRoll, groundFactor, wingAngle, structure } = loads;
     const pressure = 0.5 * airDensity * speed ** 2;
-    const cl = rigidWing ? liftCoefficient(wingAngle, wingSlope, profile.maxLiftCoefficient) : wingLift / (pressure * area);
+    const cl = rigidWing ? liftCoefficient(wingAngle, wingSlope, profile.maxLiftCoefficient) : pressure ? wingLift / (pressure * area) : 0;
     const downwash = (wingCL0 - groundFactor * cl) / (Math.PI * efficiency * aspectRatio);
     const elevatorAngle = state.elevatorDeg * RADIANS_PER_DEGREE;
-    // A differential vertical gust changes only the tail section's velocity.
-    // Keep alpha in the CG wind axes when resolving its force for translation.
+    // Sample the flow at the horizontal stabilizer. Keep the CG wind
+    // axes for force projection. horizontalTailLoad adds q × arm once.
+    let tailAir = loads.air;
+    if (resolveWingGust) {
+      const centre = location(state);
+      const tail = airflow(state, time, {
+        right: centre.right - tailArm * cp * loads.air.sh,
+        forward: centre.forward - tailArm * cp * loads.air.ch,
+        height: state.height - tailArm * sp,
+      }, undefined, loads.air);
+      tailAir = { axialSpeed: tail.axialSpeed, downSpeed: tail.downSpeed, alpha };
+    }
     const tailUp = experiment?.tailUpdraftAt?.(state.pathLength - tailArm * cp) ?? 0;
-    const tailAir = tailUp ? { ...loads.air, axialSpeed: loads.air.axialSpeed - sp * tailUp,
-      downSpeed: loads.air.downSpeed + cb * cp * tailUp } : loads.air;
+    if (tailUp) tailAir = { alpha, axialSpeed: tailAir.axialSpeed - sp * tailUp,
+      downSpeed: tailAir.downSpeed + cb * cp * tailUp };
     const tail = horizontalTailLoad(tailAir, q, tailArm, airDensity, tailArea, tailSlope,
       tailCL0 / tailSlope + downwash - elevatorAngle * profile.elevatorEffectiveness, profile.maxLiftCoefficient);
     const bendRates = {
@@ -207,7 +227,7 @@ export function aircraftDynamics(design, launch, options) {
     };
     const lift = wingLift + tail.lift;
     const wingStall = Math.max(0, Math.abs(wingAngle) - profile.maxLiftCoefficient / wingSlope);
-    const inducedDrag = groundFactor * (lift / (pressure * area)) ** 2 / (Math.PI * aspectRatio * efficiency);
+    const inducedDrag = pressure ? groundFactor * (lift / (pressure * area)) ** 2 / (Math.PI * aspectRatio * efficiency) : 0;
     const drag = tail.drag + pressure * (parasite + area * (inducedDrag + DRAG.postStallFactor * Math.sin(wingStall) ** 2));
     // Project the aerodynamic force onto the normal to the body-axis CG lever.
     const upwardNormal = lift * Math.cos(alpha) + drag * Math.sin(alpha);
@@ -221,9 +241,10 @@ export function aircraftDynamics(design, launch, options) {
     if (prescribedCourse) {
       // Pressure uses the complete airspeed. Lift and drag rotate in the pitch plane.
       const pitchPlaneSpeed = Math.hypot(airU, airW);
+      const inverseMomentum = pitchPlaneSpeed ? 1 / (pitchPlaneSpeed * profile.mass) : 0;
       return {
-        ...bendRates, pathLength: u, height: w, u: (-drag * airU - lift * airW) / (pitchPlaneSpeed * profile.mass),
-        w: (lift * airU - drag * airW) / (pitchPlaneSpeed * profile.mass) + handForce / profile.mass - GRAVITY, pitch: q, q: moment / pitchInertia,
+        ...bendRates, pathLength: u, height: w, u: (-drag * airU - lift * airW) * inverseMomentum,
+        w: (lift * airU - drag * airW) * inverseMomentum + handForce / profile.mass - GRAVITY, pitch: q, q: moment / pitchInertia,
         bodyShift: shiftRate, bank: 0, heading: 0, right: u * launchSin, forward: u * launchCos, v: 0, p: 0, r: 0,
       };
     }
@@ -231,17 +252,10 @@ export function aircraftDynamics(design, launch, options) {
     const lateral = lateralLoads(beta, turnInput * profile.rudderLimitDeg, p, r, speed, effectiveSpan, pressure * area, rudderScales);
     const axial = lift * Math.sin(alpha) - drag * Math.cos(alpha);
     const normal = -lift * Math.cos(alpha) - drag * Math.sin(alpha);
-    const down = lateral.side * sb + normal * cb;
-    const forwardForce = axial * cp + down * sp, upForce = axial * sp - down * cp;
-    const rightForce = lateral.side * cb - normal * sb;
-    const headingRate = (q * sb + r * cb) / cp;
-    const sh = Math.sin(heading), ch = Math.cos(heading);
     return {
-      ...bendRates, pathLength: Math.hypot(u, v), height: w,
-      u: forwardForce / profile.mass + headingRate * v, w: (upForce + handForce) / profile.mass - GRAVITY,
-      pitch: q * cb - r * sb, q: (moment + (yawInertia - rollInertia) * r * p) / pitchInertia,
-      bodyShift: shiftRate, bank: p + headingRate * sp, heading: headingRate,
-      right: u * sh + v * ch, forward: u * ch - v * sh, v: rightForce / profile.mass - headingRate * u,
+      ...bodyMotion(state, loads.air, profile.mass, { x: axial, y: lateral.side, z: normal, up: handForce }),
+      ...bendRates, bodyShift: shiftRate,
+      q: (moment + (yawInertia - rollInertia) * r * p) / pitchInertia,
       p: (lateral.roll + gustRoll + differentialMoment * cb * cp + (pitchInertia - yawInertia) * q * r) / rollInertia,
       r: (lateral.yaw + differentialMoment * sp - handForce * handLever * cp * sb + (rollInertia - pitchInertia) * p * q) / yawInertia,
     };

@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { propTurnsPerCrank } from '../../domain/ren-practice.js';
+import { propTurnsPerCrank } from '../../domain/ren-drive.js';
+import { aircraftProfile } from '../../domain/aircraft-profiles.js';
+import { bindPropellerExposure } from './propeller-exposure.js';
+import { armSolver } from './pilot-arm.js';
 import { matchingParts } from './model.js';
+import { bindTyre } from './tyre.js';
 import { bindWingFlex } from './wing-flex.js';
 
 function bindPedals(root) {
@@ -9,10 +13,11 @@ function bindPedals(root) {
   const [pedals, hips, thighs, calves, knees, ankles] = [
     'pedal', 'cycling-hip', 'cycling-thigh', 'cycling-calf', 'cycling-knee', 'cycling-ankle',
   ].map(name => matchingParts(root, name));
-  const pilot = crank.parent;
+  // The shoe is fixed to the pedal. Resolve the ankle datum once per rig.
+  const offsets = ankles.map((ankle, i) => pedals[i].worldToLocal(ankle.getWorldPosition(new THREE.Vector3())));
   const meanPitch = (pedals[0].rotation.x + pedals[1].rotation.x) / 2;
   const legs = pedals.map((pedal, i) => ({
-    pedal, hip: hips[i].position, thigh: thighs[i], calf: calves[i], knee: knees[i], ankle: ankles[i],
+    pedal, hip: hips[i].position, thigh: thighs[i], calf: calves[i], knee: knees[i], offset: offsets[i],
     pitchAmplitude: pedal.rotation.x - meanPitch,
   }));
   const foot = new THREE.Vector3(), delta = new THREE.Vector3(), bendDirection = new THREE.Vector3();
@@ -24,13 +29,20 @@ function bindPedals(root) {
     x.crossVectors(axis, z);
     bone.quaternion.setFromRotationMatrix(basis.makeBasis(x, axis, z));
   }
+  let lastAngle;
   return crankAngle => {
+    if (crankAngle === lastAngle) return;
+    lastAngle = crankAngle;
     // The top of the crank moves toward the nose (-Z). The pedal bearing
     // lets the shoe pitch gently instead of turning over with the crank.
     crank.rotation.x = -crankAngle;
-    for (const { pedal, hip, thigh, calf, knee, ankle, pitchAmplitude } of legs) {
-      pedal.rotation.x = crankAngle + meanPitch + pitchAmplitude * Math.cos(crankAngle);
-      pilot.worldToLocal(ankle.getWorldPosition(foot));
+    crank.updateMatrix();
+    const phase = Math.cos(crankAngle);
+    for (const { pedal, hip, thigh, calf, knee, offset, pitchAmplitude } of legs) {
+      pedal.rotation.x = crankAngle + meanPitch + pitchAmplitude * phase;
+      // Solve in pilot space even when the aircraft is far from the origin.
+      pedal.updateMatrix();
+      foot.copy(offset).applyMatrix4(pedal.matrix).applyMatrix4(crank.matrix);
       delta.subVectors(foot, hip);
       const span = delta.length();
       const femur = thigh.userData.jointLength, tibia = calf.userData.jointLength;
@@ -47,19 +59,57 @@ function bindPedals(root) {
   };
 }
 
+function bindControls(root) {
+  const bar = root.getObjectByName('ren-control-bar');
+  const [shoulders, wrists, uppers, lowers] = ['ren-shoulder', 'ren-wrist', 'ren-upper-arm', 'ren-forearm']
+    .map(name => matchingParts(root, name));
+  const profile = aircraftProfile('ren');
+  const pitchRatio = bar.userData.pitchTravelDeg / profile.elevatorLimitDeg;
+  const yawRatio = bar.userData.yawTravelDeg / profile.rudderLimitDeg;
+  const poseArm = armSolver(new THREE.Vector3(0, 1, 0));
+  const target = new THREE.Vector3(), bend = new THREE.Vector3();
+  const elevator = root.getObjectByName('elevator-hinge'), rudder = root.getObjectByName('rudder-hinge');
+  let lastPitch, lastTurn;
+  return ({ elevatorDeg = 0, rudderDeg = 0 }) => {
+    if (lastPitch === elevatorDeg && lastTurn === rudderDeg) return;
+    lastPitch = elevatorDeg;
+    lastTurn = rudderDeg;
+    elevator.rotation.x = -THREE.MathUtils.degToRad(elevatorDeg);
+    rudder.rotation.y = THREE.MathUtils.degToRad(rudderDeg);
+    // Pull both grips for up elevator, the right grip for right rudder.
+    bar.rotation.set(-elevator.rotation.x * pitchRatio, -rudder.rotation.y * yawRatio, 0, 'YXZ');
+    bar.updateMatrix();
+    for (let i = 0; i < shoulders.length; i++) {
+      const shoulder = shoulders[i].position, upper = uppers[i], lower = lowers[i];
+      target.copy(wrists[i].position).applyMatrix4(bar.matrix);
+      bend.set(Math.sign(shoulder.x) * .26, -.35, 1);
+      poseArm(upper, lower, shoulder, target, bend, upper.userData.jointLength, lower.userData.jointLength);
+    }
+  };
+}
+
 export function createRenAircraft(template) {
   const root = clone(template);
+  // Cabin tape and canopy laminations are only millimetres wide.
+  const trim = root.getObjectByName('ren-cockpit-frame-laminates');
+  const cabin = new THREE.LOD();
+  trim.parent.add(cabin);
+  cabin.addLevel(trim, 0);
+  cabin.addLevel(new THREE.Group(), 16, .1);
   const poseWing = bindWingFlex(root), poseLegs = bindPedals(root);
+  const [front, rear] = matchingParts(root, 'landing-wheel').map(bindTyre);
   const rotor = root.getObjectByName('propeller');
-  const elevator = root.getObjectByName('elevator-hinge'), rudder = root.getObjectByName('rudder-hinge');
+  root.userData.exposeRotor = bindPropellerExposure(rotor);
+  const poseControls = bindControls(root);
   root.getObjectByName('pilot').userData.setBodyOffset = () => {};
   root.userData.poseMechanisms = sample => {
     poseWing(sample);
+    front(sample.frontWheelAngle, sample.frontCompression, sample.pitch, sample.bank);
+    rear(sample.rearWheelAngle, sample.rearCompression, sample.pitch, sample.bank);
     const angle = sample.propellerAngle ?? 0;
     rotor.rotation.z = angle;
     poseLegs(sample.crankAngle ?? angle / propTurnsPerCrank);
-    elevator.rotation.x = -THREE.MathUtils.degToRad(sample.elevatorDeg ?? 0);
-    rudder.rotation.y = THREE.MathUtils.degToRad(sample.rudderDeg ?? 0);
+    poseControls(sample);
   };
   root.userData.poseMechanisms({});
   return root;

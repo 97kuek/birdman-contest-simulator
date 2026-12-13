@@ -23,13 +23,13 @@ export function tiltCommand(angle, neutral) {
 const preferenceKey = 'birdman.mobile-input.v1';
 const sensorTimeout = 2500;
 
-export function setupTiltControl() {
+export function setupTiltControl(beforeChange) {
   const mobile = matchMedia('(any-pointer: coarse) and (max-width: 1000px)').matches;
   const api = window.DeviceOrientationEvent;
   const supported = Boolean(api && window.isSecureContext);
   const dialog = byId('mobile-intro'), select = byId('input-mode');
-  let last, neutral, angle, timer, generation = 0, listening = false, pending = false;
-  let mode = 'touch', calibrated = false;
+  let last, neutral, angle, timer, session;
+  let calibrated = false;
   const screenAngle = () => screen.orientation?.angle ?? window.orientation ?? 0;
 
   function notice(text) {
@@ -41,14 +41,13 @@ export function setupTiltControl() {
     try { localStorage.setItem(preferenceKey, value); } catch { /* Per-visit settings still work. */ }
   }
   function stop(message = '') {
-    generation++;
+    session = null;
     clearTimeout(timer);
     window.removeEventListener('deviceorientation', receive);
-    listening = pending = calibrated = false;
-    last = neutral = null;
-    mode = select.value = 'touch';
+    last = null;
+    end();
+    select.value = 'touch';
     remember('touch');
-    delete document.body.dataset.tilt;
     notice(message);
   }
   function awaitSensor() {
@@ -59,33 +58,44 @@ export function setupTiltControl() {
     if (document.hidden || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
     clearTimeout(timer);
     const nextAngle = screenAngle();
+    const next = screenTilt(event.beta, event.gamma, nextAngle);
     if (nextAngle !== angle) neutral = null;
+    if (neutral && next.some((value, i) => tiltCommand(value, neutral[i]) !== tiltCommand(last[i], neutral[i])))
+      beforeChange?.();
     angle = nextAngle;
     if (!last) remember('tilt');
-    last = screenTilt(event.beta, event.gamma, angle);
-    if (calibrated && !neutral) {
+    last = next;
+    if (calibrated && !neutral) calibrate();
+  }
+  function calibrate() {
+    if (!mobile || select.value !== 'tilt') return;
+    calibrated = true;
+    if (last && angle === screenAngle()) {
       neutral = last;
       document.body.dataset.tilt = 'active';
-    }
+    } else if (session?.listening) awaitSensor();
+  }
+  function end() {
+    neutral = null;
+    calibrated = false;
+    delete document.body.dataset.tilt;
   }
   async function enable() {
     if (!supported) return stop('この端末ではタッチで操縦します。');
-    if (listening || pending) return;
-    pending = true;
-    mode = select.value = 'tilt';
-    const request = ++generation;
+    if (session) return;
+    select.value = 'tilt';
+    // A permission reply may arrive after the user has switched modes.
+    const request = session = { listening: false };
     try {
       const allowed = !api.requestPermission || await api.requestPermission() === 'granted';
-      if (request !== generation) return;
+      if (request !== session) return;
       if (!allowed) return stop('傾きの利用が許可されなかったため、タッチで操縦します。');
-      listening = true;
+      request.listening = true;
       window.addEventListener('deviceorientation', receive);
       notice('');
       awaitSensor();
     } catch {
-      if (request === generation) stop('傾きを利用できないため、タッチで操縦します。');
-    } finally {
-      if (request === generation) pending = false;
+      if (request === session) stop('傾きを利用できないため、タッチで操縦します。');
     }
   }
   if (mobile) {
@@ -98,15 +108,13 @@ export function setupTiltControl() {
       byId('mobile-intro-title').textContent = 'タッチで操縦';
       byId('mobile-intro-body').textContent = '横スワイプで発進方向を決めます。飛行中は画面の前・後と左右のラダーで操縦できます。';
     }
-    if (saved === 'tilt' && supported) mode = select.value = 'tilt';
-    else select.value = 'touch';
+    select.value = saved === 'tilt' && supported ? 'tilt' : 'touch';
     if (!saved) dialog.showModal();
-    function accept() {
+    byId('accept-mobile-input').onclick = () => {
       if (supported) enable(); // iOS needs the OK button's user activation.
       else stop();
       dialog.close();
-    }
-    byId('accept-mobile-input').onclick = accept;
+    };
     dialog.oncancel = () => stop();
     select.onchange = () => {
       if (select.value === 'tilt') {
@@ -115,7 +123,7 @@ export function setupTiltControl() {
       } else stop();
     };
     function resetSample() {
-      if (!listening) return;
+      if (!session?.listening) return;
       last = neutral = null;
       clearTimeout(timer);
       if (!document.hidden) awaitSensor();
@@ -125,20 +133,9 @@ export function setupTiltControl() {
     window.addEventListener('orientationchange', resetSample);
   }
   return {
-    prepare() { if (mode === 'tilt') enable(); },
-    calibrate() {
-      if (mode !== 'tilt') return;
-      calibrated = true;
-      if (last && angle === screenAngle()) {
-        neutral = last;
-        document.body.dataset.tilt = 'active';
-      } else if (listening) awaitSensor();
-    },
-    end() {
-      neutral = null;
-      calibrated = false;
-      delete document.body.dataset.tilt;
-    },
+    prepare() { if (mobile && select.value === 'tilt') enable(); },
+    calibrate,
+    end,
     value(axis) {
       return last && neutral && angle === screenAngle() ? tiltCommand(last[axis - 1], neutral[axis - 1]) : 0;
     },

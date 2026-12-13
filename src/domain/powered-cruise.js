@@ -1,36 +1,42 @@
-import { liftCoefficient } from './aerodynamic-lift.js';
+import { renPropeller } from './ren-propeller.js';
+import { STEPS_PER_SECOND as HZ } from './simulation.js';
+import { liftCoefficient, POWERED_SPAN_EFFICIENCY as SPAN_EFFICIENCY } from './aerodynamic-lift.js';
+import { AIR_DENSITY } from './atmosphere.js';
+import { renAerodynamics } from './ren-aerodynamics.js';
+import { lockedInertia, renDriveRating } from './ren-drive.js';
 import { GRAVITY, RAD_PER_RPM } from './units.js';
 
 // Design points, not telemetry. Sources and off-design assumptions are in docs/powered-cruise.md.
 export const CRUISE_AIRCRAFT = Object.freeze({
-  ren: Object.freeze({ name: '聯', mass: 87.7, span: 32.2, area: 28.25, speed: 7.2,
-    power: 203, rpm: 144, thrust: 22, radius: 1.55, shaftHeight: 1.375, windmillDragArea: 0.32 }),
-  skyron: Object.freeze({ name: 'Skyron', mass: 100.6, span: 34, area: 29.01, speed: 7.4,
+  ren: Object.freeze({ id: 'ren', name: '聯', mass: 87.7, span: 32.2, area: 28.25, speed: 7.2,
+    ...renDriveRating, thrust: 22, radius: 1.55, shaftHeight: 1.375, shaftForward: 2.18 }),
+  skyron: Object.freeze({ id: 'skyron', name: 'Skyron', mass: 100.6, span: 34, area: 29.01, speed: 7.4,
     power: 216, rpm: 135, thrust: 24, radius: 1.5 }),
 });
 
-export const AIR_DENSITY = 1.225;
-const SPAN_EFFICIENCY = 0.85;
+export { AIR_DENSITY };
 const MAX_LIFT_COEFFICIENT = 1.45;
-const EFFECTIVE_ROTOR_INERTIA = 0.8; // kg m², reflected to the propeller shaft
-const HZ = 120;
 
 // Ideal actuator disk in axial forward flow: P = 2ρA vi (V + vi)².
-// Bisection covers both static thrust and forward flight without dividing by speed.
-function propellerThrust(diskArea, speed, power) {
+// Both the static solution and P/(2ρAV²) bound vi from above. Starting
+// at the tighter bound, Newton decreases monotonically on this convex cubic.
+export function propellerThrust(diskArea, speed, power, density = AIR_DENSITY) {
   if (power <= 0) return 0;
-  const massFactor = 2 * AIR_DENSITY * diskArea;
-  let low = 0, high = Math.cbrt(power / massFactor);
-  for (let i = 0; i < 30; i++) {
-    const induced = (low + high) / 2;
-    if (massFactor * induced * (speed + induced) ** 2 > power) high = induced;
-    else low = induced;
+  const massFactor = 2 * density * diskArea;
+  const target = power / massFactor;
+  if (speed === 0) return massFactor * Math.cbrt(target) ** 2;
+  let induced = Math.min(Math.cbrt(target), target / (speed * speed));
+  for (let i = 0; i < 8; i++) {
+    const flow = speed + induced;
+    const delta = (induced * flow * flow - target) / (flow * (speed + 3 * induced));
+    induced -= delta;
+    if (Math.abs(delta) <= 1e-13 * induced) break;
   }
-  const induced = (low + high) / 2;
   return massFactor * induced * (speed + induced);
 }
 
-export function wingPolar(plane) {
+export function wingPolar(plane, density = AIR_DENSITY) {
+  if (plane.id === 'ren') return renAerodynamics(plane, density).polar;
   const weight = plane.mass * GRAVITY;
   const pressureArea = 0.5 * AIR_DENSITY * plane.speed ** 2 * plane.area;
   const trimLift = weight / pressureArea;
@@ -40,32 +46,27 @@ export function wingPolar(plane) {
   const liftSlope = 2 * Math.PI / (1 + 2 / (SPAN_EFFICIENCY * aspectRatio));
   return (airspeed, alpha) => {
     const cl = liftCoefficient(trimLift / liftSlope + alpha, liftSlope, MAX_LIFT_COEFFICIENT);
-    const qS = 0.5 * AIR_DENSITY * airspeed ** 2 * plane.area;
+    const qS = 0.5 * density * airspeed ** 2 * plane.area;
     const inducedDrag = qS * inducedDragFactor * cl ** 2;
     return { lift: qS * cl, drag: qS * parasiteDrag + inducedDrag, inducedDrag, parasiteDrag: qS * parasiteDrag };
   };
 }
 
-export function propellerModel(plane) {
+export function propellerModel(plane, density = AIR_DENSITY) {
+  if (plane.id === 'ren') return renPropeller(plane, density);
   const diskArea = Math.PI * plane.radius ** 2;
   const inducedAtTrim = (Math.sqrt(plane.speed ** 2 + 2 * plane.thrust / (AIR_DENSITY * diskArea)) - plane.speed) / 2;
   const trimDiskPower = plane.thrust * (plane.speed + inducedAtTrim);
   const trimOmega = plane.rpm * RAD_PER_RPM;
-  const advancePerRadian = plane.speed / trimOmega;
-  const windmillFactor = 0.5 * AIR_DENSITY * (plane.windmillDragArea ?? 0);
-
+  // Skyron has only a design-point disk approximation.
+  const densityRatio = density / AIR_DENSITY;
   return (omega, axialSpeed, watts) => {
     const spin = omega / trimOmega;
-    // Effective crank-to-rotor model: shaft demand scales with rpm³; losses are lumped.
-    const loadTorque = plane.power / trimOmega * spin ** 2;
-    const driveTorque = watts / Math.max(omega, trimOmega / 2);
-    // When axial flow overruns the rotor, it both slows the plane and drives the shaft.
-    // Recovered shaft power is drag * advancePerRadian * omega, bounded by drag * axialSpeed.
-    const overrun = Math.max(0, axialSpeed - advancePerRadian * omega);
-    const windmillDrag = windmillFactor * overrun ** 2;
+    const shaftTorque = -plane.power / trimOmega * spin ** 2 * densityRatio;
+    const diskPower = trimDiskPower * spin ** 3 * densityRatio;
     return {
-      acceleration: (driveTorque + windmillDrag * advancePerRadian - loadTorque) / EFFECTIVE_ROTOR_INERTIA,
-      thrust: propellerThrust(diskArea, Math.max(0, axialSpeed), trimDiskPower * spin ** 3) - windmillDrag,
+      acceleration: (watts / Math.max(omega, trimOmega / 2) + shaftTorque) / lockedInertia,
+      thrust: propellerThrust(diskArea, Math.max(0, axialSpeed), diskPower, density), shaftTorque,
     };
   };
 }

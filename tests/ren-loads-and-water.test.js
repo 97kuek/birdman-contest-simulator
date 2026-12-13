@@ -17,13 +17,27 @@ test('設計制限荷重は支え、片翼の過荷重ではその側だけが�
   assert.equal(response(1,1).leftTipAcceleration,0);
 });
 
-test('通常操作で急降下から引き起こすと破断し、折れた側の揚力を失って着水する', () => {
-  const f = createFlight(REN_DESIGN,hull,{weather:'calm'});
-  f.advanceTo(70,0,0,300);
-  assert.equal(f.failure,null);
-  f.advanceTo(73,-1,0,300);
-  f.advanceTo(80,1,0,300);
+test('同じ急降下でも低い位置では先に着水し、高度があれば引き起こしで支持荷重の上限を超える', () => {
+  function dive(start) {
+    const f = createFlight(REN_DESIGN, hull, { weather: 'calm', riderMotion: false });
+    f.advanceTo(start, 0, 0, 300);
+    assert.equal(f.failure, null);
+    f.advanceTo(start + 3.55, -1, 0, 300);
+    assert.equal(f.failure, null);
+    assert.equal(f.result, null);
+    f.advanceTo(start + 10, 1, 0, 300);
+    return f;
+  }
+  const low = dive(70);
+  assert.equal(low.failure, null);
+  assert.ok(low.result.duration > 74 && low.result.duration < 75);
+  const f = dive(120);
+  assert.ok(f.failure.height > 2);
   assert.equal(f.failure.wing.failedSide,'both');
+  const { failureMode, leftSupport, rightSupport, supportCapacity, utilization } = f.failure.wing;
+  assert.equal(failureMode, 'support');
+  assert.equal(leftSupport, rightSupport);
+  assert.ok(leftSupport >= supportCapacity && utilization < 1.00001);
   assert.equal(f.result,null);
   const atBreak = f.failure;
   const early = f.wreckAt(.1).sample;
@@ -35,22 +49,29 @@ test('通常操作で急降下から引き起こすと破断し、折れた側�
   assert.equal(landed.water.distance,undefined);
 });
 
-test('背風発進は同じ押し方でも対気速度が下がり、離台直後の漕ぎ増しで沈みが減る', () => {
-  function trial(weather, boosted) {
-    const session = new FlightSession(hull,weather,undefined,undefined,'ren');
+test('背風発進では対気速度が下がり、離台直後の漕ぎ増しで速度と回復後の高度が増す', () => {
+  function trial(weather, boosted, rotorMode) {
+    const session = new FlightSession(hull, weather, undefined, undefined, 'ren', undefined, { rotorMode });
     const a = session.startAttempt(), t = session.launch.duration;
     const before = a.advance(t-.00001,0,0).sample, first = a.advance(t,0,0).sample;
     for (const key of ['right','forward','height','propellerAngle','groundSpeed','verticalSpeed']) {
       assert.ok(Math.abs(first[key]-before[key]) < .001,key);
     }
-    const lowest = Math.min(...Array.from({length:200},(_,i)=>
-      a.advance(t+(i+1)/20,0,0,boosted && i<60 ? 300 : 203).sample.height));
-    return { first, loss: first.height-lowest };
+    const samples = Array.from({ length: 200 }, (_, i) =>
+      a.advance(t + (i+1)/20, 0, 0, boosted && i < 60 ? 300 : 203).sample);
+    const lowest = Math.min(...samples.map(s => s.height));
+    return { first, loss: first.height - lowest, speed3: samples[59].speed, height10: samples.at(-1).height };
   }
   const calm = trial('calm',false), tail = trial('tail',false), boost = trial('tail',true);
   assert.ok(tail.first.speed < calm.first.speed && tail.loss > calm.loss);
   assert.deepEqual(tail.first,boost.first);
-  assert.ok(boost.loss < tail.loss);
+  // Including wake travel time reverses the small minimum-height
+  // difference. Refining the time and space grids gives +11.4 mm.
+  const gain = tail.loss - boost.loss;
+  assert.ok(gain > .01 && gain < .02);
+  assert.ok(boost.speed3 > tail.speed3 + .15);
+  assert.ok(boost.height10 > tail.height10 + .2);
+  assert.ok(trial('tail', true, 'axial').loss < trial('tail', false, 'axial').loss);
 });
 
 // Isolate the first wet patch at the same station, bank and forward speed

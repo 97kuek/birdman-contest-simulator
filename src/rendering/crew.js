@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { LAUNCH, RAMP_LENGTH, rampAt } from '../domain/launch.js';
 import { aircraftProfile } from '../domain/aircraft-profiles.js';
-import { renSparHeight } from '../domain/ren-wing.js';
+import { parkedWing } from '../domain/powered-launch.js';
+import { sparAt } from '../domain/ren-wing.js';
 import { createCrewMembers } from './crew-model.js';
 import layout from './biwa-platform.json' with { type: 'json' };
 import { deckHeight, deckRun, deckSlope } from './launch-deck.js';
-import { poseRunner, reach, resetRunner } from './crew-motion.js';
+import { poseRunner, reachHand, resetRunner } from './crew-motion.js';
 import { createWingHandlingLine } from './wing-handling-line.js';
 
 // Reserve the stopping distance before the curved lip. Both feet must stay
@@ -40,9 +41,10 @@ export function createLaunchCrew(model, team = 'ryukai') {
   group.name = 'プラットフォームのプッシャー';
   group.add(...members.map(member => member.root));
   let previousTime = -1, previousLaunch = null;
-  const start = new THREE.Vector3(), target = new THREE.Vector3(), pole = new THREE.Vector3();
+  const target = new THREE.Vector3();
 
   const releaseWheelAft = aircraftProfile(team).releaseWheelAft ?? 0;
+  const parkedTip = team === 'ren' ? parkedWing(aircraftProfile(team)).leftTip : 0;
   const fuselageCrew = team === 'qx25';
   if (team === 'ren') {
     for (const member of members.filter(m => m.side)) member.line = createWingHandlingLine(model, member);
@@ -102,17 +104,16 @@ export function createLaunchCrew(model, team = 'ryukai') {
       if (footfall && speed > .1 && Number.isFinite(elapsed)) onFootfall?.(member.side, member.previousFootfall);
 
       for (const arm of member.arms) {
-        const { sign } = arm;
-        start.set(sign * .186, .45, 0).applyMatrix4(member.torso.matrix);
         target.copy(arm.grip).lerp(arm.freeHand, relax);
-        reach(arm, start, target, pole.set(sign * .85, -1, .05));
+        reachHand(arm, member.torso, target);
       }
       member.gaze = member.head.rotation.x;
       if (member.line) {
         // A removable handling line stays with the runner after release.
-        start.set((member.side * sideStation.lateral - lateral) / member.scale,
-          (aircraftY + renSparHeight(sideStation.lateral) - member.root.position.y) / member.scale, -station.aft / member.scale);
-        member.line.pose(start, relax, speed);
+        const tip = (member.side < 0 ? rolling.leftTip : rolling.rightTip) ?? parkedTip;
+        target.set((member.side * sideStation.lateral - lateral) / member.scale,
+          (aircraftY + sparAt(sideStation.lateral, tip) - member.root.position.y) / member.scale, -station.aft / member.scale);
+        member.line.pose(target, relax, speed);
       }
     }
   }

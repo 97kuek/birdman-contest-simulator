@@ -1,25 +1,19 @@
+import { controlHistory } from '../domain/control-travel.js';
+import { clamp, interpolate } from '../domain/simulation.js';
 import { aircraftProfile } from '../domain/aircraft-profiles.js';
 import { createFlight, STEPS_PER_SECOND } from '../domain/flight.js';
-import { levelRunwayTrack, poweredGroundRoll, SPINUP_SECONDS } from '../domain/powered-launch.js';
-import { propTurnsPerCrank, reserveCapacityJ } from '../domain/ren-practice.js';
-import { GRAVITY, RAD_PER_RPM } from '../domain/units.js';
+import { groundFrame, levelRunwayTrack, wingState, poweredGroundRoll, SPINUP_SECONDS } from '../domain/powered-launch.js';
+import { coupledRotor } from '../domain/ren-rotor-motion.js';
+import { driveSnapshot, driveState } from '../domain/ren-drive.js';
+import { GRAVITY } from '../domain/units.js';
 import { advanceCatcherApproach, isOnPavement, runwayLength as length, runwayHalfWidth as halfWidth, runwayVerge as verge } from '../domain/runway-support.js';
 import { createRunwayDeparture } from '../domain/runway-departure.js';
+import { startForward, starterForce, startersReleased } from '../domain/runway-roll.js';
 import { createLandingRoll } from '../domain/runway-rollout.js';
-import { rampSample } from './flight-session.js';
+import { flightRotorMode, rampSample } from './flight-session.js';
 
 const profile = aircraftProfile('ren');
 const stepSeconds = 1 / STEPS_PER_SECOND;
-const startForward = 38;
-// Combined push from the starters. The force and hand-off limits are
-// assumptions, documented separately from the field footage.
-const starterPeakN = 120;
-const releaseSeconds = 5.5, releaseTravel = 18, releaseSpeed = 6;
-
-function starterForce(s) {
-  const margin = Math.min(1, s.t / .45, releaseSeconds - s.t, (releaseTravel - s.travel) / 2, releaseSpeed - s.speed);
-  return starterPeakN * Math.max(0, margin);
-}
 
 // The centre of the running gear defines the lane. The 32.2 m wing is wider
 // than the paved strip even when the aircraft is on the centreline.
@@ -34,12 +28,20 @@ function exitFraction(from, to) {
   return fraction;
 }
 
-export function createRunwayTrial(hull, weather = 'calm', gustOffset = 0, { preSpin = false, wingStagger, lineTakeupN } = {}) {
-  let track = levelRunwayTrack(profile, 0, startForward, 0);
-  let rolling = poweredGroundRoll(profile, track, weather, gustOffset);
-  let state = { t: 0, speed: 0, travel: 0, omega: 0, angle: 0, reserve: reserveCapacityJ, watts: 0 };
-  let phase = 'roll', reason, duration = null, flight, touchdown, landingRoll, crankAngle = 0, takeoffTravel;
-  const departure = createRunwayDeparture(profile);
+export function createRunwayTrial(hull, weather = 'calm', gustOffset = 0, {
+  preSpin = false, rotorMode: requested, riderMotion, wingStagger, lineTakeupN,
+  departurePullN, departureStiffness, omitCamber, omitYawDamping, instantRudder, rollout,
+} = {}) {
+  const rotorMode = flightRotorMode(requested);
+  const track = levelRunwayTrack(profile, 0, startForward, 0);
+  if (rotorMode) track.rotorMode = rotorMode;
+  const departure = createRunwayDeparture(profile, departurePullN, departureStiffness, omitCamber);
+  const rolling = poweredGroundRoll(profile, track, weather, gustOffset, undefined, {
+    departure, riderMotion, starterForce: s => starterReleasedAt == null ? starterForce(s) : 0,
+  });
+  let state = rolling.initialState(preSpin ? -SPINUP_SECONDS : 0);
+  let phase = 'roll', reason, duration = null, flight, touchdown, landingRoll, takeoffTravel;
+  let rollInputs;
   let approachTeam = null, nextCrewSample = 1;
   let starterReleasedAt = null, starterReleaseForward = null;
   function starterStatus() {
@@ -49,25 +51,33 @@ export function createRunwayTrial(hull, weather = 'calm', gustOffset = 0, { preS
       liftOffForward: departure.liftOff ? startForward + takeoffTravel + departure.liftOff.forwardTravel : null,
       starterForceN: starterAttached ? starterForce(state) : 0 };
   }
-  function releaseStarters() {
+  function releaseStarters(frame = state) {
     if (starterReleasedAt !== null) return;
-    starterReleasedAt = state.t;
-    starterReleaseForward = startForward + state.travel;
+    starterReleasedAt = frame.t;
+    starterReleaseForward = startForward + frame.travel;
   }
-  function groundPose() {
-    const drive = { rpm: state.omega / RAD_PER_RPM, watts: state.watts,
-      reserve: state.reserve, propellerAngle: state.angle, crankAngle };
-    const pose = rampSample({ ...track, rampSampleAt: () => state }, weather, state.t, gustOffset, profile, drive);
-    const wheelLoad = Math.max(0, (state.wheelSupport ?? profile.mass * GRAVITY) / (profile.mass * GRAVITY));
-    return { ...pose, ...starterStatus(), wheelLoad, t: state.t, bank: 0, bottomHeight: 0, pathLength: state.travel, distance: state.travel };
+  function groundPose(frame = state, crew = starterStatus()) {
+    const t = Math.max(0, frame.t);
+    const pose = rampSample({ ...track, rampSampleAt: () => frame }, weather, t, gustOffset, profile, frame.t);
+    const wheelLoad = Math.max(0, frame.wheelSupport / (profile.mass * GRAVITY));
+    // The fairing is above the wheels. Use wheel clearance for the GPS
+    // during spin-up as well as during the roll, without moving the CG.
+    const { frontLoadN, rearLoadN, frontCompression, rearCompression } = frame;
+    return { ...pose, ...crew, wheelLoad, t, bank: 0, bottomHeight: frame.wheelGap,
+      height: frame.height, pitch: frame.pitch, verticalSpeed: frame.w, pitchRate: frame.q,
+      frontLoadN, rearLoadN,
+      frontCompression, rearCompression, pathLength: frame.travel, distance: frame.travel };
   }
-  const onGround = groundPose();
-  const held = [{ ...state, t: -SPINUP_SECONDS }];
+  const initialCrew = starterStatus();
+  const held = [groundFrame(state)];
+  const onGround = groundPose(held[0], initialCrew);
   if (preSpin) {
     const steps = Math.round(SPINUP_SECONDS / stepSeconds);
-    for (let i = 0; i < steps; i++) held.push(rolling.advance(held.at(-1), stepSeconds, 300, true));
-    state = { ...held.at(-1), t: 0 };
-    crankAngle = state.angle / propTurnsPerCrank;
+    for (let i = 0; i < steps; i++) {
+      state = rolling.advance(state, stepSeconds, 300, true);
+      held.push(groundFrame(state));
+    }
+    state.t = held.at(-1).t = 0;
   }
   let sample = groundPose();
 
@@ -75,10 +85,8 @@ export function createRunwayTrial(hull, weather = 'calm', gustOffset = 0, { preS
     if (!preSpin || spinSeconds <= 0) return onGround;
     const index = spinSeconds >= SPINUP_SECONDS ? held.length - 1 : spinSeconds / stepSeconds;
     const low = Math.floor(index), a = held[low], b = held[Math.min(low + 1, held.length - 1)];
-    const interpolate = key => a[key] + (index - low) * (b[key] - a[key]);
-    const angle = interpolate('angle');
-    return { ...onGround, rpm: interpolate('omega') / RAD_PER_RPM, reserve: interpolate('reserve'),
-      watts: 300, propellerAngle: angle, crankAngle: angle / propTurnsPerCrank };
+    const frame = interpolate(a, b, index - low);
+    return groundPose(frame, initialCrew);
   }
 
   function abort(cause) {
@@ -86,15 +94,13 @@ export function createRunwayTrial(hull, weather = 'calm', gustOffset = 0, { preS
     reason = cause;
   }
 
-  // Stop at the first boundary crossing even when drawing skips many steps.
-  function advanceWheels(watts) {
-    // Apply half the crew impulse before and after the normal wheel/propeller
-    // integration so changing thrust also changes distance in the same step.
-    const assists = phase === 'roll' && starterReleasedAt === null;
-    const halfStepPerMass = stepSeconds / (2 * profile.propulsion.mass);
-    const pushed = assists ? { ...state, speed: state.speed + starterForce(state) * halfStepPerMass } : state;
-    const next = rolling.advance(pushed, stepSeconds, watts, false, (sample.catcherBrakeN ?? 0) + (sample.tipDragN ?? 0));
-    if (assists) next.speed += starterForce(next) * halfStepPerMass;
+  function advanceWheels(watts, dt, steps = 1) {
+    let next = state;
+    if (phase === 'rollout') next = landingRoll.coast(state, dt);
+    else for (let i = 0; i < steps; i++) {
+      next = rolling.advance(next, dt, watts);
+      if (starterReleasedAt == null && startersReleased(next)) releaseStarters(next);
+    }
     const distance = next.travel - state.travel;
     const direction = phase === 'rollout' ? sample.track : track.heading;
     const df = distance * Math.cos(direction), dx = distance * Math.sin(direction);
@@ -102,31 +108,31 @@ export function createRunwayTrial(hull, weather = 'calm', gustOffset = 0, { preS
     const end = { forward: from.forward + df, right: from.right + dx };
     const fraction = exitFraction(sample, end);
     if (fraction <= 1) {
-      for (const key of ['travel', 't', 'angle', 'speed', 'omega', 'reserve'])
+      for (const key of ['travel', 't', 'propellerAngle', 'crankAngle', 'speed', 'omega', 'inputOmega', 'activation', 'reserve', 'watts'])
         next[key] = state[key] + fraction * (next[key] - state[key]);
     }
-    if (next.watts > 0) crankAngle += (next.angle - state.angle) / propTurnsPerCrank;
     state = next;
-    if (assists && (state.t >= releaseSeconds - 1e-9 || state.travel >= releaseTravel || state.speed >= releaseSpeed))
-      releaseStarters();
-    sample = groundPose();
+    sample = phase === 'rollout' ? { ...from, ...driveSnapshot(state), t: state.t, windTime: state.t,
+      pathLength: state.travel, verticalSpeed: 0, bottomHeight: 0 } : groundPose();
     sample.forward = from.forward + df * Math.min(1, fraction);
     sample.right = from.right + dx * Math.min(1, fraction);
     if (fraction <= 1) abort('off-runway');
   }
 
   function rollStep(watts) {
-    advanceWheels(watts);
+    // Resolve a lightly loaded axle at 240 Hz: a pedal stroke can
+    // lift and reload it within a fraction of the visual lift-off cue.
+    const steps = state.wheelSupport < .25 * profile.mass * GRAVITY ? 2 : 1;
+    advanceWheels(watts, stepSeconds / steps, steps);
     if (phase === 'aborted') return;
-    const { support, pitchAcceleration } = rolling.forces(state, state.watts);
-    const upward = -support / profile.propulsion.mass;
-    // The last wheel unloads when each contact can accelerate upwards.
-    if (profile.wheelStations.some(aft => upward - aft * pitchAcceleration <= 0)) return;
+    if (state.wheelSupport > 0 || state.wheelGap <= 0) return;
     releaseStarters();
     duration = state.t;
     takeoffTravel = state.travel;
-    const launch = { ...levelRunwayTrack(profile, sample.right, sample.forward, 0), speed: state.speed, windTimeOffset: duration };
-    flight = createFlight(profile.design, hull, { weather, gustOffset, launch, releaseDrive: sample, runway: { exitFraction, departure } });
+    const launch = { ...levelRunwayTrack(profile, sample.right, sample.forward, 0), rotorMode,
+      speed: state.speed, releaseTravel: takeoffTravel, releaseGear: state,
+      releaseWing: wingState(state), wake: state.wake, windTimeOffset: duration };
+    flight = createFlight(profile.design, hull, { weather, gustOffset, riderMotion, instantRudder, launch, releaseDrive: sample, runway: { exitFraction, departure } });
     phase = 'flight';
   }
 
@@ -151,24 +157,23 @@ export function createRunwayTrial(hull, weather = 'calm', gustOffset = 0, { preS
       return;
     }
     phase = 'rollout';
-    landingRoll = createLandingRoll(hull, touchdown, weather, gustOffset, { lineTakeupN });
+    rollInputs = controlHistory([], [], touchdown.t);
+    landingRoll = createLandingRoll(hull, touchdown, weather, gustOffset, {
+      lineTakeupN, omitCamber, omitYawDamping, instantRudder, ...rollout, wake: flight.result.touchdownWake,
+    });
     sample = { ...touchdown };
     landingRoll(sample, 0);
-    track = levelRunwayTrack(profile, sample.right, sample.forward, sample.track);
-    rolling = poweredGroundRoll(profile, track, weather, gustOffset);
     state = { t: sample.t, speed: sample.groundSpeed, travel: 0,
-      omega: sample.rpm * RAD_PER_RPM, angle: sample.propellerAngle, reserve: sample.reserve, watts: 0 };
-    crankAngle = sample.crankAngle;
+      ...driveState(sample), reserve: sample.reserve, watts: 0 };
   }
 
-  function rolloutStep() {
-    // Pedalling ceases on contact. As lift decays, the wheels carry more
-    // weight, increasing rolling resistance in the same force law as takeoff.
+  function rolloutStep(dt, pitch, rudder, changes) {
     const before = state.t;
-    advanceWheels(0);
+    advanceWheels(0, dt);
     sample.pathLength += touchdown.pathLength;
     sample.distance = sample.pathLength;
-    const stopped = landingRoll(sample, state.t - before);
+    const stopped = landingRoll(sample, state.t - before, pitch, rudder, changes);
+    if (coupledRotor(rotorMode)) Object.assign(state, driveState(sample));
     state.speed = sample.groundSpeed;
     if (phase === 'rollout' && stopped) phase = 'landed';
   }
@@ -190,7 +195,18 @@ export function createRunwayTrial(hull, weather = 'calm', gustOffset = 0, { preS
         else if (flight.failure) abort('structural-failure');
         else if (flight.result) beginRollout();
       }
-      while (phase === 'rollout' && state.t + stepSeconds <= elapsed + 1e-9) rolloutStep();
+      if (phase === 'rollout' && elapsed > rollInputs.time) {
+        pitch = clamp(pitch, -1, 1);
+        rudder = clamp(rudder, -1, 1);
+        // The first physics tick may straddle several display inputs.
+        let changes = rollInputs.record(state.t, elapsed, pitch, rudder) ? rollInputs : null;
+        while (phase === 'rollout' && state.t + stepSeconds <= elapsed + 1e-9) {
+          const { substeps } = landingRoll;
+          for (let i = 0; i < substeps && phase === 'rollout'; i++)
+            rolloutStep(stepSeconds / substeps, pitch, rudder, changes);
+          changes = null;
+        }
+      }
       const visiblePhase = phase === 'flight' && !departure.liftOff ? 'roll' : phase;
       return { phase: visiblePhase, sample, ...(phase === 'landed' && { onPavement: isOnPavement(sample.right, sample.forward) }), ...(reason && { reason }) };
     },

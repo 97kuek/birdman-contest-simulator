@@ -1,19 +1,29 @@
 // Reference free-flight spar from the 3D outline. Station is measured outboard
 // from the centreline. Height and local slope describe the same curved wing.
 const rootSlope = Math.tan(4 * Math.PI / 180);
-const halfSpan = 16.1, tipBend = 1.43, bendExponent = 2.5;
+export const halfSpan = 16.1;
+const tipBend = 1.43, bendExponent = 2.5;
+
+export const renBend = arm => (arm / halfSpan) ** bendExponent;
+// Assumed symmetric pull per line, in N. The runner follows the wing down
+// and lets go after wheel lift. These are not loads from the flying wires.
+export const runwayLine = Object.freeze({ station: 13.2, takeupN: 5, releaseDelay: 1 });
+export const lineBend = renBend(runwayLine.station);
+export const renLiftArm = (.358 - .25) * .909; // quarter chord ahead of CG, m
 
 export function renSparHeight(station) {
   const x = Math.abs(station);
-  return 1.535 + x * rootSlope + tipBend * (x / halfSpan) ** bendExponent;
+  return 1.535 + x * rootSlope + tipBend * renBend(x);
 }
+
+export const sparAt = (station, tip) => renSparHeight(station) + renBend(Math.abs(station)) * tip;
 
 export function renSparOutboardSlope(station) {
   return rootSlope + tipBend * bendExponent / halfSpan * (Math.abs(station) / halfSpan) ** (bendExponent - 1);
 }
 
 // Chords at the panel joints on the Windnauts three-view (2023, p.20), metres.
-export const wingStations = [[0, 1.053], [4.6, 1.053], [8.7, .859], [12.7, .768], [16.1, .471]];
+export const wingStations = [[0, 1.053], [4.6, 1.053], [8.7, .859], [12.7, .768], [halfSpan, .471]];
 export function renWingChord(station) {
   const x = Math.min(halfSpan, Math.abs(station));
   const i = Math.max(1, wingStations.findIndex(([end]) => x <= end));
@@ -28,37 +38,101 @@ export const REN_STRUCTURE = Object.freeze({
   trimTip: tipBend, halfMass: .45 * 33.2 / 2, damping: .22,
 });
 
-// Bending at the first unsupported outboard panel. A lift ellipse and a
-// linearly tapering mass distribution give different inertial relief arms.
-function outboardArms() {
-  let lift = 0, moment = 0, massMoment = 0;
-  const strips = 96;
-  for (let i = 0; i < strips; i++) {
-    const x = (i + .5) / strips, arm = Math.max(0, x * halfSpan - REN_STRUCTURE.wireStation);
-    const weight = Math.sqrt(1 - x*x);
-    lift += weight;
-    moment += weight * arm;
-    massMoment += (1 - .8*x) / .6 * arm / strips;
-  }
-  return { lift: moment / lift, mass: massMoment };
+// Integrate sqrt(1-x²) and x*sqrt(1-x²) exactly on each panel. Using
+// the lift centroid preserves the first moment in uniform straight flight.
+export function panelGeometry(start, end) {
+  const integral = x => (x * Math.sqrt(1 - x*x) + Math.asin(x)) / 2;
+  const a = start / halfSpan, b = end / halfSpan;
+  const weight = integral(b) - integral(a);
+  const arm = halfSpan * ((1-a*a)**1.5 - (1-b*b)**1.5) / (3 * weight);
+  const bend = renBend(arm);
+  const area = (end - start) * (renWingChord(start) + renWingChord(end)) / 2;
+  return Object.freeze({ start, end, arm, area, fraction: weight / (Math.PI / 2),
+    beyondWire: Math.max(0, arm - REN_STRUCTURE.wireStation),
+    height: renSparHeight(arm), slope: renSparOutboardSlope(arm), bend, bendSlope: bendExponent * bend / arm });
 }
-const arms = outboardArms();
-export function renWingResponse(left, right, state, mass, gravity) {
+
+// Report local speed and height at the panel containing the half-wing's
+// load centroid. The other stations contribute to force and moment sums.
+const wire = REN_STRUCTURE.wireStation;
+const [, [inner], [middle], [outer]] = wingStations;
+export const renPanels = Object.freeze([
+  panelGeometry(inner, wire), panelGeometry(0, inner),
+  panelGeometry(wire, middle), panelGeometry(middle, outer), panelGeometry(outer, halfSpan),
+]);
+const liftBend = renPanels.reduce((sum, panel) => sum + 2 * panel.fraction * panel.bend, 0);
+const liftArm = renPanels.reduce((sum, panel) => sum + 2 * panel.fraction * panel.beyondWire, 0);
+// Integral of the linearly tapered mass distribution (1 - .8*x)/.6
+// times the unsupported arm, from the wire to the tip.
+const outside = 1 - wire / halfSpan;
+const massArm = halfSpan * outside**2 * (.1 + .8 * outside / 6) / .6;
+
+// Integrate the same mass taper against x^n (x = span fraction).
+const massIntegral = n => (1 / (n + 1) - .8 / (n + 2)) / .6;
+const massBend = massIntegral(bendExponent);
+const modalMass = REN_STRUCTURE.halfMass * massIntegral(2 * bendExponent);
+
+const coupling = REN_STRUCTURE.halfMass * halfSpan * massIntegral(bendExponent + 1);
+export const renRollInertia = 2 * REN_STRUCTURE.halfMass * halfSpan ** 2 * massIntegral(2);
+
+// Positive roll moves the left tip up. Solve the symmetric mass matrix
+// for roll and both elastic accelerations when the crew no longer fixes roll.
+export const dryWing = Object.freeze({ modalMass, coupling, heave: REN_STRUCTURE.halfMass * massBend });
+export function rollAndBend(torque, inertia, structure, wing = dryWing) {
+  const { coupling, modalMass } = wing;
+  const { leftTipAcceleration: left, rightTipAcceleration: right } = structure;
+  const p = (torque - coupling * (left - right)) / (inertia - 2 * coupling ** 2 / modalMass);
+  const reaction = coupling * p / modalMass;
+  return { p, leftTipRate: left - reaction, rightTipRate: right + reaction };
+}
+
+export function renBendStiffness(mass, gravity) {
+  return (mass * gravity / 2 * liftBend - REN_STRUCTURE.halfMass * gravity * massBend) / REN_STRUCTURE.trimTip;
+}
+
+// The same load envelope applies to the static reference and resolved motion.
+export function assessRenStrength(s) {
+  const lb = Math.abs(s.leftMoment) / s.limitMoment, rb = Math.abs(s.rightMoment) / s.limitMoment;
+  const ls = s.leftSupport / s.supportCapacity, rs = s.rightSupport / s.supportCapacity;
+  const l = Math.max(lb, ls), r = Math.max(rb, rs);
+  s.utilization = Math.max(l, r);
+  s.failedSide = s.utilization < 1 ? null : l === r ? 'both' : l > r ? 'left' : 'right';
+  s.failureMode = s.failedSide ? (Math.max(ls, rs) > Math.max(lb, rb) ? 'support' : 'bending') : null;
+  return s;
+}
+
+export function createRenWingModel(mass, gravity) {
   const halfWeight = mass * gravity / 2;
-  const reference = halfWeight * arms.lift - REN_STRUCTURE.halfMass * gravity * arms.mass;
-  const capacity = reference * REN_STRUCTURE.limitLoad * REN_STRUCTURE.ultimateToLimit;
-  const normal = (left + right) / mass;
-  const omega = Math.sqrt(halfWeight / (REN_STRUCTURE.halfMass * REN_STRUCTURE.trimTip));
-  function panel(force, tip = 0, velocity = 0) {
-    const moment = force * arms.lift - REN_STRUCTURE.halfMass * normal * arms.mass;
+  const reference = halfWeight * liftArm - REN_STRUCTURE.halfMass * gravity * massArm;
+  const ultimate = REN_STRUCTURE.limitLoad * REN_STRUCTURE.ultimateToLimit;
+  const capacity = reference * ultimate;
+  // Net positive load carried into the fuselage by the spar and wires
+  // together. The reference load excludes the mass of the wing itself.
+  const supportCapacity = (halfWeight - REN_STRUCTURE.halfMass * gravity) * ultimate;
+  const stiffness = renBendStiffness(mass, gravity);
+  const omega = Math.sqrt(stiffness / modalMass);
+  function acceleration(mode, normal, tip = 0, velocity = 0) {
     // Tip displacement is relative to the published free-flight outline.
-    const target = REN_STRUCTURE.trimTip * (moment / reference - 1);
-    return { moment, acceleration: omega * (omega * (target - tip) - 2 * REN_STRUCTURE.damping * velocity) };
+    const target = (mode - REN_STRUCTURE.halfMass * normal * massBend) / stiffness - REN_STRUCTURE.trimTip;
+    return omega * (omega * (target - tip) - 2 * REN_STRUCTURE.damping * velocity);
   }
-  const l = panel(left, state.leftTip, state.leftTipRate), r = panel(right, state.rightTip, state.rightTipRate);
-  const maximum = Math.max(Math.abs(l.moment), Math.abs(r.moment));
-  const failedSide = maximum < capacity ? null : Math.abs(l.moment) === Math.abs(r.moment) ? 'both'
-    : Math.abs(l.moment) > Math.abs(r.moment) ? 'left' : 'right';
-  return { leftMoment: l.moment, rightMoment: r.moment, leftTipAcceleration: l.acceleration,
-    rightTipAcceleration: r.acceleration, leftTwist: 0, rightTwist: 0, utilization: maximum / capacity, limitMoment: capacity, failedSide };
+  return (left, right, state, deferStrength = false) => {
+    const normal = state.supportedNormal ?? -(left.z + right.z) / mass;
+    const s = { normal, leftTipAcceleration: acceleration(left.mode, normal, state.leftTip, state.leftTipRate),
+      rightTipAcceleration: acceleration(right.mode, normal, state.rightTip, state.rightTipRate),
+      leftTwist: 0, rightTwist: 0, limitMoment: capacity, supportCapacity };
+    if (deferStrength) return s;
+    const weight = REN_STRUCTURE.halfMass * normal;
+    s.leftMoment = left.bending - weight * massArm;
+    s.rightMoment = right.bending - weight * massArm;
+    s.leftSupport = -left.z - weight;
+    s.rightSupport = -right.z - weight;
+    return assessRenStrength(s);
+  };
+}
+
+// Reference case for load tests with an elliptical distribution on each half.
+export function renWingResponse(left, right, state, mass, gravity) {
+  const uniform = lift => ({ z: -lift, bending: lift * liftArm, mode: lift * liftBend });
+  return createRenWingModel(mass, gravity)(uniform(left), uniform(right), state);
 }

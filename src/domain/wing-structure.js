@@ -1,3 +1,4 @@
+import { clamp } from './simulation.js';
 import { GRAVITY, RADIANS_PER_DEGREE } from './units.js';
 
 // Tip travel from the unloaded outline to the steady glide curve on each
@@ -19,7 +20,7 @@ const spanwiseBend = {
 };
 
 export function wingBendShape(aircraftId, fraction) {
-  const x = Math.max(0, Math.min(1, fraction));
+  const x = clamp(fraction, 0, 1);
   if (aircraftId === 'ren') return x ** 2.5;
   const bend = spanwiseBend[aircraftId];
   // Cubic Hermite interpolation through the drawing, with a clamped root.
@@ -33,7 +34,7 @@ export function wingBendShape(aircraftId, fraction) {
 }
 
 export function wingTwistShape(fraction) {
-  const x = Math.max(0, Math.min(1, fraction));
+  const x = clamp(fraction, 0, 1);
   return x * (2 - x);
 }
 

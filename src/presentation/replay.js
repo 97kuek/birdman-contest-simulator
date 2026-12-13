@@ -68,6 +68,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
   return {
     tick,
     get playing() { return playing; },
+    get motionRate() { return playing ? rates[rateIndex] : 0; },
     get time() {
       return run ? time : null;
     },
@@ -79,7 +80,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
       playing = true;
       setRate(0);
       seek.max = String(endTime);
-      byId('replay-title').textContent = aircraftCards[run.aircraftId ?? 'ryukai'].name + ' ／ ' + record.label;
+      byId('replay-title').textContent = aircraftCards[run.aircraftId ?? 'ryukai'].name + ' ／ 試技 ' + record.number;
       panel.hidden = false;
       display();
       play.focus({ preventScroll: true });

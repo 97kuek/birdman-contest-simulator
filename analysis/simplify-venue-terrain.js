@@ -8,7 +8,8 @@ const layers = new Map([
   ['DEM_runway', { metres: .005, levelOnly: true }],
   ['DEM_river', { metres: .075, levelOnly: true }],
   ['DEM_mountains', { metres: 1.5, levelOnly: true }],
-  ['DEM_fuji', { metres: 1.1 }],
+  // Over 17 km from the runway. Preserve the upper cone and crater in full.
+  ['DEM_fuji', { metres: 3, lockAbove: 2800 }],
 ]);
 
 function planarPhotoUv(position, uv, indices) {
@@ -87,7 +88,11 @@ export async function simplifyVenueTerrain(doc, readView) {
     const original = Uint32Array.from(values(idx, idx.componentType === 5123 ? Uint16Array : Uint32Array));
     const position = values(pos, Float32Array), texcoords = values(uv, Float32Array);
     if (!planarPhotoUv(position, texcoords, original)) continue;
-    const lock = policy.levelOnly ? lockSlopes(position, original) : null;
+    let lock = policy.levelOnly ? lockSlopes(position, original) : null;
+    if (policy.lockAbove !== undefined) {
+      lock = new Uint8Array(pos.count);
+      for (let i = 0; i < pos.count; i++) lock[i] = Number(position[3*i+1] >= policy.lockAbove);
+    }
     const [reduced] = MeshoptSimplifier.simplifyWithAttributes(original, position, 3,
       new Float32Array(), 0, [], lock, 3 * Math.ceil(original.length / 3 * .18),
       policy.metres, ['ErrorAbsolute', 'LockBorder']);

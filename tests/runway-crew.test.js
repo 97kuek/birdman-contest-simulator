@@ -1,4 +1,6 @@
 import { test } from 'node:test';
+import { landing } from '../analysis/ren-runway-touchdown.js';
+import { catcherTarget, gripGap, rearGrips } from '../src/domain/runway-grip.js';
 import assert from 'node:assert/strict';
 import { Group, PerspectiveCamera, Vector3 } from 'three';
 import { createRunwayTrial } from '../src/application/runway-trial.js';
@@ -12,15 +14,16 @@ import { placeAircraft } from '../src/rendering/aircraft-pose.js';
 import { createRunwayCrew, wingLineAnchor } from '../src/rendering/runway-crew.js';
 import { rampSample } from '../src/application/flight-session.js';
 import { aircraftProfile } from '../src/domain/aircraft-profiles.js';
-import { renSparHeight } from '../src/domain/ren-wing.js';
-import { catcherStations, waitingTeam, wingGripSpan } from '../src/domain/runway-support.js';
+import { poweredLaunch } from '../src/domain/powered-launch.js';
+import { sparAt } from '../src/domain/ren-wing.js';
+import { catcherStations, waitingTeam, wingGripSpan, rearCatchPoints } from '../src/domain/runway-support.js';
 const [groundCrewModel, vanModel] = await Promise.all([readModel('ground-crew.glb'), readModel('chase-van.glb.gz')]);
 const cord = groundCrewModel.getObjectByName('WingHandlingLine');
 
 // Measure cross sections in the actual posed mesh. The Blender sheath is
 // symmetric around the centre, including the duplicate vertices of the caps.
 function cordSection(person, fraction) {
-  const mesh = person.getObjectByName('翼の保持索');
+  const mesh = person.isMesh ? person : person.getObjectByName('翼の保持索');
   assert.equal(mesh.material, cord.material);
   const section = [], rest = cord.geometry.getAttribute('position');
   for (let i = 0; i < rest.count; i++) {
@@ -33,13 +36,15 @@ function cordSection(person, fraction) {
   return center;
 }
 
-function checkHeldCord(person, anchor, upperHand, lowerHand) {
+function checkHeldCord(person, anchor, upperHand, lowerHand, line = person) {
   const upper = person.getObjectByName(upperHand).getWorldPosition(new Vector3());
   const lower = person.getObjectByName(lowerHand).getWorldPosition(new Vector3());
-  assert.ok(cordSection(person, 0).distanceTo(anchor) < .001);
-  assert.ok(cordSection(person, .5).distanceTo(upper) < .001);
-  assert.ok(cordSection(person, .75).distanceTo(lower) < .001);
-  assert.ok(cordSection(person, .25).y < (anchor.y + upper.y) * .5 - .03);
+  assert.ok(cordSection(line, 0).distanceTo(anchor) < .001);
+  assert.ok(cordSection(line, .5).distanceTo(upper) < .001);
+  assert.ok(cordSection(line, .75).distanceTo(lower) < .001);
+  const mid = cordSection(line, .25);
+  if (line !== person) assert.ok(mid.distanceTo(anchor.clone().lerp(upper, .5)) < .005);
+  else assert.ok(mid.y < (anchor.y + upper.y) * .5 - .03);
 }
 
 test('追走車の四輪は近景と遠景の両方で回転し、車内外の鏡面が残る', () => {
@@ -117,7 +122,7 @@ test('地上班は機体を押し、手放した後は翼端を追い、着地�
   assert.ok(-car.position.z - 2.35 > 0 && -car.position.z - 2.35 < .5);
   assert.ok(trial.onGround.forward + car.position.z > 35);
   const start = pusher.position.clone();
-  let frame, heldAfterLift = false;
+  let frame, heldAfterLift = false, cleared = false;
   let minRight = trial.onGround.right, maxRight = minRight;
   for (let t = .5; t <= 110; t += .5) {
     frame = trial.advance(t, 0, 0, t <= 50 ? 300 : 0);
@@ -134,7 +139,8 @@ test('地上班は機体を押し、手放した後は翼端を追い、着地�
       assert.ok(pusher.position.z < start.z - 1);
       assert.equal(follower.getObjectByName('翼の保持索').visible, true);
     }
-    if (t === 20) {
+    if (!cleared && frame.sample.liftOffAt != null && t >= frame.sample.liftOffAt + 9) {
+      cleared = true;
       assert.ok(follower.position.z < pusher.position.z - 15);
       assert.ok(Math.abs(pusher.position.x) > 15);
       assert.equal(follower.getObjectByName('翼の保持索').visible, false);
@@ -144,15 +150,16 @@ test('地上班は機体を押し、手放した後は翼端を追い、着地�
     assert.ok(car.position.x >= minRight - .001 && car.position.x <= maxRight + .001);
     assert.ok(frame.sample.forward + car.position.z >= (frame.phase === 'landed' ? 19.99 : 35.29));
   }
-  assert.ok(heldAfterLift);
+  assert.ok(heldAfterLift && cleared);
   assert.equal(frame.phase, 'landed');
   show(frame.sample, 'landed', 135);
   assert.ok(frame.sample.forward + car.position.z < 21);
-  const holding = crew.group.children.filter(person => person.name.includes('キャッチャー') && person.visible && person.getObjectByName('翼の保持索')?.visible);
+  const holding = crew.group.children.filter(person => person.name.includes('翼キャッチャー') && person.visible && person.isGroup);
   assert.equal(holding.length, 2);
   for (const person of holding) {
     const station = (person.name.startsWith('左') ? -1 : 1) * wingGripSpan;
-    checkHeldCord(person, wingLineAnchor(new Vector3(), frame.sample, station, base), '右手', '左手');
+    checkHeldCord(person, wingLineAnchor(new Vector3(), frame.sample, station, base),
+      station > 0 ? '右手' : '左手', station > 0 ? '左手' : '右手', crew.group.getObjectByName(station > 0 ? '右翼・回収索' : '左翼・回収索'));
   }
   const receivers = crew.group.children.filter(person => person.isGroup && person.visible && person.name.includes('キャッチャー'));
   assert.equal(receivers.length, 4);
@@ -211,7 +218,11 @@ test('滑走路脇を並走する翼係は移動方向を向き、保持前は�
     const sample = { ...trial.onGround, forward: team.right.forward - 6, groundSpeed: 4, catchers: team };
     placeAircraft(base, sample);
     crew.update(sample, 'rollout', t, base);
-    assert.equal(runner.getObjectByName('翼の保持索').visible, false);
+    assert.equal(runner.getObjectByName('翼の保持索'), undefined);
+    const line = crew.group.getObjectByName('右翼・回収索');
+    const anchor = wingLineAnchor(new Vector3(), sample, wingGripSpan, base);
+    assert.ok(cordSection(line, 0).distanceTo(anchor) < .001);
+    assert.ok(cordSection(line, 1).z > anchor.z + .5);
     assert.equal(-runner.position.z, team.right.forward);
   }
   assert.ok(Math.abs(runner.rotation.y) < .01);
@@ -273,17 +284,18 @@ test('台上では手を離したあとも足を運び、傾斜面の端より�
   assert.ok(distances.at(-1) > .5);
 });
 
-test('蓮の台上の索は斜め発進でも翼と両手につながり、離脱後は翼係の手元に垂れる', () => {
+test('聯の台上の索は斜め発進でも翼と両手につながり、離脱後は翼係の手元に垂れる', () => {
   const profile = aircraftProfile('ren');
-  const launch = launchProfile(1, 0, 24, profile.deckClearance);
+  const launch = poweredLaunch(profile, launchProfile(1, 0, 24, profile.deckClearance), 'calm', 0);
   const crew = createLaunchCrew(groundCrewModel, 'ren');
   const base = new Group();
   for (const t of [0, .4]) {
     crew.update(launch, t);
-    placeAircraft(base, rampSample(launch, 'calm', t, 0, profile));
+    const pose = rampSample(launch, 'calm', t, 0, profile);
+    placeAircraft(base, pose);
     for (const side of [-1, 1]) {
       const member = crew.group.children[side < 0 ? 0 : 2];
-      const anchor = base.localToWorld(new Vector3(side * 3.85, renSparHeight(3.85), 0));
+      const anchor = base.localToWorld(new Vector3(side * 3.85, sparAt(3.85, side < 0 ? pose.wing.leftTip : pose.wing.rightTip), 0));
       checkHeldCord(member, anchor, 'R_ArmEnd', 'L_ArmEnd');
     }
   }
@@ -296,4 +308,143 @@ test('蓮の台上の索は斜め発進でも翼と両手につながり、離�
   assert.equal(crew.group.children[1].getObjectByName('翼の保持索'), undefined);
   crew.update(launch, 0);
   assert.ok(cordSection(crew.group.children[0], 0).y > cordSection(crew.group.children[0], .5).y);
+});
+
+test('右翼を擦って旋回しても走者の保持点と両手が一致し、刻み幅で制動が変わらない', () => {
+  const crew = createRunwayCrew(groundCrewModel, vanModel.clone()), base = new Group();
+  let lifted = false, line = false, brake = false;
+  const result = landing(15, { steps: 120, observePose(sample, phase) {
+    placeAircraft(base, sample);
+    crew.update(sample, phase, sample.t, base);
+    if (phase !== 'rollout') return;
+    const { frame, tail, left, right, station } = sample.catchers;
+    if (!frame.holding && !tail.holding) assert.equal(sample.catcherBrakeN, 0);
+    if (sample.catcherBrakeN > 0) brake = true;
+    for (const [runner, label, side] of [[left, '左翼', -1], [right, '右翼', 1]]) {
+      const person = crew.group.getObjectByName(label + 'キャッチャー・' + station + 'm');
+      const cord = crew.group.getObjectByName(label + '・回収索');
+      if (!runner.holding) {
+        assert.equal(Math.abs(runner.verticalN), 0);
+        assert.equal(person.getObjectByName('翼の保持索'), undefined);
+        continue;
+      }
+      // The trailing shoe used to stay anchored during a sideways
+      // recovery step and pull the hips down to ankle height.
+      assert.ok(person.getObjectByName('Torso').position.y > .5, sample.t + ' s ' + label);
+      const direct = runner.target.direct;
+      if (!direct) {
+        const upper = person.getObjectByName(side > 0 ? '右手' : '左手').getWorldPosition(new Vector3());
+        assert.ok(cordSection(cord, .5).distanceTo(upper) < .001);
+      }
+      if (direct) {
+        assert.ok(runner.verticalN >= 0);
+        if (runner.verticalN > 0 && Math.abs(runner.target.station) < wingGripSpan) lifted = true;
+      } else {
+        assert.ok(runner.verticalN <= 0);
+        if (runner.verticalN < 0) line = true;
+      }
+      const grip = catcherTarget(sample, { side }, direct);
+      for (const [name, p] of [['左手', grip.a], ['右手', grip.b]]) {
+        const hand = person.getObjectByName(name).getWorldPosition(new Vector3());
+        const point = new Vector3(p.x, p.y, p.z).applyAxisAngle(new Vector3(0, 1, 0), -sample.heading);
+        point.x += sample.right;
+        point.z -= sample.forward;
+        assert.ok(hand.distanceTo(point) < .01, sample.t + ' s ' + name + ' ' + hand.distanceTo(point));
+      }
+    }
+  } });
+  assert.ok(lifted && line && brake);
+  const fine = landing(15, { steps: 240 });
+  assert.equal(result.outcome, '停止');
+  assert.equal(fine.outcome, result.outcome);
+  assert.ok(result.wheelsStoppedS > result.rearGripS && result.stoppedS > result.wheelsStoppedS);
+  for (const key of ['rearGripS', 'rightGripS', 'wheelsStoppedS', 'stoppedS']) assert.ok(Math.abs(result[key] - fine[key]) < .04);
+  assert.ok(Math.abs(result.peakOffsetM - fine.peakOffsetM) < .05);
+});
+
+test('翼紐の長さを超えて浮いた機体は真下からもつかめない', () => {
+  const sample = { pitch: 0, bank: 0, height: 2.5, wing: { rightTip: 0 } };
+  const high = catcherTarget(sample, { side: 1 });
+  assert.ok(gripGap(high, high.x, high.z, 0, 1) > 0);
+  const low = catcherTarget({ ...sample, height: .85 }, { side: 1 });
+  assert.equal(gripGap(low, low.x, low.z, 0, 1), 0);
+});
+
+test('タイヤ横力を切った対照試験でも、後部の係が横滑りを止める', () => {
+  let skid = 0;
+  const run = landing(15, { corneringStiffness: 0, observePose(s, phase) {
+    if (phase === 'rollout' && s.catcherBrakeN > 0) {
+      skid = Math.max(skid, Math.abs(s.groundSpeed * Math.sin(s.track - s.heading)));
+    }
+  } });
+  assert.ok(skid > .1);
+  assert.equal(run.outcome, '停止');
+  assert.ok(run.stoppedS > run.rearGripS);
+});
+
+test('左右の回収索は手が届く前から翼に残り、横風と回頭速度で流される', () => {
+  const trial = createRunwayTrial(modelHull(createRenAircraft()));
+  const crew = createRunwayCrew(groundCrewModel, vanModel.clone()), base = new Group();
+  const line = crew.group.getObjectByName('右翼・回収索');
+  function end(mode, yawRate) {
+    const s = { ...trial.onGround, groundSpeed: 0, yawRate, height: 4 };
+    placeAircraft(base, s);
+    crew.update(s, 'ready', 0, base, mode);
+    return cordSection(line, 1).sub(cordSection(line, 0));
+  }
+  const calm = end('calm', 0);
+  assert.ok(Math.hypot(calm.x, calm.z) < .001 && calm.y < -2);
+  const cross = end('cross', 0);
+  assert.ok(cross.x > .01 && Math.abs(cross.length() - calm.length()) < .001);
+  assert.ok(end('calm', .15).z < 0 && end('calm', -.15).z > 0);
+});
+
+for (const fps of [30, 60]) test(fps + ' fps・9通りの着陸で両手が近づき、準備中は荷重が伝わらない', () => {
+  const roles = {
+    left: ['左翼', { side: -1 }], right: ['右翼', { side: 1 }],
+    frame: ['フレーム', { ...rearCatchPoints.frame, ...rearGrips.frame }],
+    tail: ['テール', { ...rearCatchPoints.tail, ...rearGrips.tail }],
+  };
+  const up = new Vector3(0, 1, 0);
+  for (const bank of [-15, 0, 15]) for (const crosswind of [-.5, 0, .5]) {
+    const crew = createRunwayCrew(groundCrewModel, vanModel.clone()), base = new Group();
+    const previous = new Map(), caught = new Set();
+    // Contact substeps are adaptive. Sample animation at display time.
+    let nextFrame = -5;
+    const run = landing(bank, { steps: 120, windField: () => ({ crosswind, headwind: 0, updraft: 0 }),
+      observePose(s, phase) {
+        if (phase === 'rollout' && s.t === 0) return;
+        if (s.t < nextFrame - 1e-9) return;
+        nextFrame += 1/fps;
+        placeAircraft(base, s);
+        crew.update(s, phase, s.t, base);
+        if (phase !== 'rollout') return;
+        const team = s.catchers;
+        if (!team.frame.holding && !team.tail.holding) assert.equal(s.catcherBrakeN, 0);
+        for (const [key, [label, role]] of Object.entries(roles)) {
+          const runner = team[key], last = previous.get(key);
+          const member = crew.group.getObjectByName(label + 'キャッチャー・' + team.station + 'm');
+          assert.ok(member.getObjectByName('Torso').position.y > .5, label + ' ' + s.t);
+          const target = catcherTarget(s, role, runner.target?.direct);
+          let gap = 0;
+          for (const [hand, p] of [['左手', target.a], ['右手', target.b]]) {
+            const point = new Vector3(p.x, p.y, p.z).applyAxisAngle(up, -s.heading);
+            point.x += s.right;
+            point.z -= s.forward;
+            gap = Math.max(gap, member.getObjectByName(hand).getWorldPosition(new Vector3()).distanceTo(point));
+          }
+          assert.ok(Math.abs(runner.reach - (last?.reach ?? 0)) <= 5 / fps + 1e-6);
+          if (runner.holding) {
+            assert.equal(runner.reach, 1);
+            assert.ok(gap < .01, label + ' ' + gap);
+            // At 30 fps the runner can cover 20 cm in the last frame.
+            if (!last?.holding) assert.ok(last?.gap < (fps === 30 ? .10 : .03), label + ' ' + last?.gap);
+            caught.add(key);
+          } else if (!role.gripY) assert.equal(Math.abs(runner.verticalN), 0);
+          previous.set(key, { gap, reach: runner.reach, holding: runner.holding });
+        }
+      } });
+    assert.equal(run.outcome, '停止');
+    assert.equal(caught.size, 4);
+  }
 });

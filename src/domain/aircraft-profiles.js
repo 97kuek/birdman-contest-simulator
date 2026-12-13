@@ -1,3 +1,4 @@
+import { renRollInertia } from './ren-wing.js';
 import { CRUISE_AIRCRAFT } from './powered-cruise.js';
 import { LAUNCH } from './launch.js';
 
@@ -51,16 +52,22 @@ const qx25 = Object.freeze({
 // The design point fixes the polar. Tail limits come from the three-view. Inertias, stick rates and
 // release conditions are estimates for a seated pilot operating the tail.
 const renWheelStations = Object.freeze([-1.04, .29]); // metres aft of CG, front then rear
+const renPitchInertia = CRUISE_AIRCRAFT.ren.mass * 1.1 ** 2;
 const ren = Object.freeze({
   design: REN_DESIGN, propulsion: CRUISE_AIRCRAFT.ren, fixedPilot: true,
-  mass: CRUISE_AIRCRAFT.ren.mass, area: CRUISE_AIRCRAFT.ren.area, span: REN_DESIGN.span,
-  // Estimate: 45% of the 33.2 kg empty mass uniformly spread along the span.
-  rollInertia: 0.45 * 33.2 * REN_DESIGN.span ** 2 / 12,
+  mass: CRUISE_AIRCRAFT.ren.mass, emptyMass: 33.2, area: CRUISE_AIRCRAFT.ren.area, span: REN_DESIGN.span,
+  // Match the tapered spanwise mass used for wing bending.
+  rollInertia: renRollInertia,
   // Mass radius of gyration about the lateral axis, estimated at 1.1 m.
-  pitchInertia: CRUISE_AIRCRAFT.ren.mass * 1.1 ** 2,
+  pitchInertia: renPitchInertia,
+  // Planar mass approximation. In the absence of a measured tensor,
+  // use the same yaw inertia in flight, rider reactions and contact.
+  yawInertia: renRollInertia + renPitchInertia,
   cruiseSpeed: CRUISE_AIRCRAFT.ren.speed, deckClearance: 0.40, wheelStations: renWheelStations, releaseWheelAft: renWheelStations[1],
   releasePathDeg: null, releaseCgShift: 0, releasePitchRateDeg: 0,
   rudderLimitDeg: 12.5, elevatorLimitDeg: 10,
+  // Estimated hand travel: 167 ms from neutral to full rudder, 83 ms back.
+  rudderControl: Object.freeze({ pressDegPerSecond: 75, returnDegPerSecond: 150 }),
   elevatorControl: Object.freeze({ pressDegPerSecond: 18, returnDegPerSecond: 36 }),
 });
 

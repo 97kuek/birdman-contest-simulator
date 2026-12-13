@@ -88,9 +88,8 @@ export function createCrewMembers(model, team = 'ryukai', count = profiles.lengt
 // Waiting ground crew hold one pose for most of the trial. Bake that pose to
 // a single draw call; articulated copies take over when a crew member moves.
 function standingCrewGeometry(member) {
-  const inverse = member.root.matrixWorld.clone();
   member.root.updateWorldMatrix(true, true);
-  inverse.copy(member.root.matrixWorld).invert();
+  const inverse = member.root.matrixWorld.clone().invert();
   const parts = [];
   member.root.traverse(part => {
     if (part.material !== finish) return;

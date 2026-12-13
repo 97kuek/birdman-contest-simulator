@@ -1,50 +1,63 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { windGrid, WIND_GRID_SIZE } from '../domain/lake-breeze.js';
+import { windUniforms, setWindField } from './wind-field.js';
+import { lakeSpray, MAX_WING_RINGS } from './lake-spray.js';
 import { createSkyDome } from './sky.js';
 import { atmosphere, waterField } from './lake-shaders.js';
 
 export const lakeReflectionLayer = 1;
 export const sunDirection = new THREE.Vector3(0.72,0.67,-0.24).normalize();
 
-// Camera-centred concentric rings resolve the nearby water silhouette without tessellating the basin.
-function lakeGeometry(sectors) {
-  const positions=[0,0,0], indices=[];
-  const rings=112;
-  let radius=0;
-  for(let ring=0;ring<rings;ring++){
-    radius+=0.16*Math.pow(1.098,ring);
-    for(let j=0;j<sectors;j++){
-      const a=2*Math.PI*j/sectors;
-      positions.push(radius*Math.cos(a),radius*Math.sin(a),0);
-      const i=1+ring*sectors+j, next=1+ring*sectors+(j+1)%sectors;
-      if(ring===0) indices.push(0,i,next);
-      else indices.push(i-sectors,i,next,next,next-sectors,i-sectors);
+// Cover the full wing and propeller at contact resolution, independent of camera.
+// Gradually widen cells outside that box, then extend the flat lake to the skyline.
+function lakeAxis(extent, step) {
+  const half = [];
+  for (let i = 1; i <= Math.ceil(extent / step); i++) half.push(i * step);
+  while (half.at(-1) < 70) {
+    step *= 1.55;
+    half.push(half.at(-1) + step);
+  }
+  half.push(180, 800, 5000, 58000);
+  return [...half.map(x => -x).reverse(), 0, ...half];
+}
+
+function lakeGeometry(compact) {
+  const step = compact ? .30 : .24;
+  const x = lakeAxis(17, step), y = lakeAxis(4.8, step);
+  const positions = [], widths = [], indices = [];
+  const spacing = (axis, i) => Math.max(axis[i] - (axis[i-1] ?? axis[i]), (axis[i+1] ?? axis[i]) - axis[i]);
+  for (let j = 0; j < y.length; j++) {
+    for (let i = 0; i < x.length; i++) {
+      positions.push(x[i], y[j], 0);
+      widths.push(Math.max(spacing(x, i), spacing(y, j)));
+      if (!i || !j) continue;
+      const b = j * x.length + i, a = b - x.length;
+      indices.push(a-1, a, b, b, b-1, a-1);
     }
   }
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('waveFootprint', new THREE.Float32BufferAttribute(widths, 1));
   geometry.setIndex(indices);
   return geometry;
 }
 
 export function addLakeAndSky(scene, compact = false) {
-  const env={nightScene:{value:0},windAngle:{value:0},clockTime:{value:0},meanWind:{value:1.2},gust:{value:0},sunlight:{value:sunDirection}};
-  const sky = createSkyDome(env);
+  const sky = createSkyDome(sunDirection, 0, 1.2);
   sky.layers.enable(lakeReflectionLayer);
-  sky.renderOrder=-10;
   scene.add(sky);
-  const water=new Reflector(lakeGeometry(compact ? 96 : 144),{
+  const water=new Reflector(lakeGeometry(compact),{
     textureWidth:compact ? 384 : 640,textureHeight:compact ? 288 : 480,multisample:0,
-    shader:{name:'BiwaWater',uniforms:{...env,
-      localWindGrid:{value:null},localWind:{value:new THREE.Vector4()},windPlatform:{value:new THREE.Vector2()},
-      windOffset:{value:-1},fieldTime:{value:0},windCellMetres:{value:1},tDiffuse:{value:null},color:{value:null},textureMatrix:{value:null},
+    shader:{name:'BiwaWater',uniforms:{
+      windPlatform:{value:new THREE.Vector2()},
+      waveClock:{value:0},tDiffuse:{value:null},color:{value:null},textureMatrix:{value:null},
       boatWake:{value:new THREE.Vector4()},wakeStrength:{value:0},
       impact:{value:new THREE.Vector3(0,0,-100)},impactDirection:{value:new THREE.Vector2(0,-1)},impactPower:{value:1},landMask:{value:null},landReady:{value:0},
       landBounds:{value:new THREE.Vector4(0,0,1,1)},shoreBounds:{value:new THREE.Vector4(0,0,1,1)},shoreReady:{value:0},shallowMask:{value:null},bottomPhoto:{value:null}},
     vertexShader:`
       #include <common>
       #include <logdepthbuf_pars_vertex>
+      attribute float waveFootprint;
       uniform mat4 textureMatrix;
       varying vec3 vWorld;
       varying vec4 mirrorCoord;
@@ -52,12 +65,9 @@ export function addLakeAndSky(scene, compact = false) {
       ${waterField}
       void main(){
         vWorld=(modelMatrix*vec4(position,1.)).xyz;
-        float radius=length(position.xy);
-
-        // Far rings represent the mean surface; finer wavelengths remain in the fragment normals.
-        if(radius<70.) {
-          float height=waves(vWorld.xz,shallowness(shoreUV(vWorld.xz)),max(.10,radius*.075)).x;
-          vWorld.y+=height*(1.-smoothstep(24.,70.,radius));
+        // Coarse cells retain only the fragment detail.
+        if(waveFootprint<maxWaveCell && windOffset>=0.) {
+          vWorld.y+=waves(vWorld.xz,0.,waveFootprint).x;
         }
         mirrorCoord=textureMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
@@ -68,6 +78,8 @@ export function addLakeAndSky(scene, compact = false) {
       #include <logdepthbuf_pars_fragment>
       uniform vec4 boatWake; // stern position and aft axis, world XZ
       uniform float wakeStrength;
+      uniform int ringCount;
+      uniform vec4 wingRings[${MAX_WING_RINGS}]; // XZ, age and local impact speed
       uniform sampler2D tDiffuse;
       uniform sampler2D bottomPhoto;
       uniform sampler2D landMask;
@@ -131,10 +143,34 @@ export function addLakeAndSky(scene, compact = false) {
           vec2 local=p-impact.xy;
           float side=dot(local,vec2(-impactDirection.y,impactDirection.x));
           float along=dot(local,impactDirection)-min(age*1.3,2.);
-          float radius=length(vec2(side,along*.62));
+          vec2 delta=vec2(side,along*.62);
+          float front=1.35*age;
+          float extent=front+1.6;
+          if(dot(delta,delta)<extent*extent){
+            float streak=noiseField(p*5.+n.xz*1.7);
+            float radius=length(delta)+.24*(streak-.5);
+            float crest=radius-front;
+            float foam=exp(-crest*crest/.025)+.65*exp(-radius*radius/(.15+age*.55));
+            float detail=1.-smoothstep(.025,.09,pixel);
+            float grain=.5;
+            if(detail>0.) grain+=detail*(noiseField(p*21.+age*.7)-.5);
+            float bubbles=smoothstep(.22,.84,grain*.72+streak*.28);
+            float intensity=foam*impactPower*exp(-age*.75)*smoothstep(0.,.06,age);
+            water=mix(water,mix(vec3(.74,.89,.86),vec3(.25,.36,.45),nightScene),min(.92,intensity)*bubbles);
+          }
+        }
+        for(int i=0;i<ringCount;i++){
+          vec4 ring=wingRings[i];
+          vec2 offset=p-ring.xy;
+          if(dot(offset,offset)>6.25) continue;
+          float age=ring.z;
+          float grain=noiseField(p*19.+age*.6);
+          float radius=length(offset)+.14*(noiseField(p*6.)-.5);
           float crest=radius-1.35*age;
-          float foam=exp(-crest*crest/.09)+.7*exp(-radius*radius/(.4+age));
-          water=mix(water,mix(vec3(.74,.89,.86),vec3(.25,.36,.45),nightScene),clamp(foam*impactPower*exp(-age*.75)*(.35+.65*noiseField(p*3.)),0.,.9));
+          float foam=.7*exp(-crest*crest/.018)+exp(-radius*radius/(.06+age*.5));
+          float strength=min(1.,ring.w*.3)*(1.-smoothstep(.0,1.6,age))*smoothstep(.0,.04,age);
+          vec3 bubbles=mix(vec3(.80,.94,.97),vec3(.25,.36,.45),nightScene);
+          water=mix(water,bubbles,min(.92,foam*strength*grain));
         }
         gl_FragColor=vec4(water,1.);
         #include <colorspace_fragment>
@@ -144,26 +180,22 @@ export function addLakeAndSky(scene, compact = false) {
   water.camera.layers.set(lakeReflectionLayer);
   water.camera.userData.renderHeight = water.getRenderTarget().height;
   water.getRenderTarget().texture.type=THREE.UnsignedByteType;
-  water.rotation.x=-Math.PI/2;
+  water.rotation.order = 'YXZ';
+  water.rotation.x = -Math.PI/2;
   scene.add(water);
-  const uniforms=water.material.uniforms;
-  const fieldTexture=new THREE.DataTexture(windGrid,WIND_GRID_SIZE,WIND_GRID_SIZE);
-  fieldTexture.minFilter=fieldTexture.magFilter=THREE.LinearFilter;
-  fieldTexture.wrapS=fieldTexture.wrapT=THREE.RepeatWrapping;
-  fieldTexture.needsUpdate=true;
-  uniforms.localWindGrid.value=fieldTexture;
-  const spray=new THREE.InstancedMesh(new THREE.SphereGeometry(1,6,4),new THREE.MeshBasicMaterial({color:0xd7f0ee}),48);
-  spray.visible=false;spray.frustumCulled=false;
-  scene.add(spray);
-  const droplet=new THREE.Object3D(), velocities=[];
+  // Reflector clones its input. Share the atmosphere after construction.
+  const uniforms = Object.assign(water.material.uniforms, sky.material.uniforms);
+  Object.assign(uniforms, windUniforms());
+  const spray = lakeSpray(compact);
+  scene.add(spray.mesh);
+  uniforms.wingRings = { value: spray.rings };
+  uniforms.ringCount = { value: 0 };
   const stern=new THREE.Vector3(), aftAxis=new THREE.Vector3();
   return {
     setNight(night, direction) {
-      env.nightScene.value=uniforms.nightScene.value=night ? 1 : 0;
-      // Reflector clones shader uniforms, including the light vector.
-      env.sunlight.value=direction;
-      uniforms.sunlight.value.copy(direction);
-      spray.material.color.setHex(night ? 0x8fabc0 : 0xd7f0ee);
+      uniforms.nightScene.value = night ? 1 : 0;
+      uniforms.sunlight.value = direction;
+      spray.mesh.material.color.setHex(night ? 0x8fabc0 : 0xd7f0ee);
     },
     setWake(origin, strength) {
       uniforms.wakeStrength.value = strength;
@@ -174,17 +206,12 @@ export function addLakeAndSky(scene, compact = false) {
       aftAxis.normalize();
       uniforms.boatWake.value.set(stern.x, stern.z, aftAxis.x, aftAxis.z);
     },
-    touch(point,direction,sink){
+    touch(point, direction, sink, entry) {
       const power=THREE.MathUtils.clamp(.8+sink*.35,.8,2.2);
       uniforms.impact.value.set(point.x,point.z,0);
       uniforms.impactPower.value=power;
       uniforms.impactDirection.value.set(direction.x,direction.z);
-      spray.position.copy(point);
-      velocities.length=0;
-      for(let i=0;i<spray.count;i++){
-        const angle=i*2.39996, spread=(1.2+(i%7)*.34)*Math.sqrt(power);
-        velocities.push(new THREE.Vector3(direction.x*2+Math.cos(angle)*spread,(1.8+i%9*.42)*Math.sqrt(power),direction.z*2+Math.sin(angle)*spread));
-      }
+      spray.touch(point, direction, entry);
     },
     setShallows({photo,mask,bounds,landMask,landBounds}){
       if(landMask && landBounds){
@@ -194,31 +221,18 @@ export function addLakeAndSky(scene, compact = false) {
       uniforms.shallowMask.value=mask;uniforms.bottomPhoto.value=photo;
       uniforms.shoreBounds.value.fromArray(bounds);uniforms.shoreReady.value=1;
     },
-    update(camera,t,windSpeed,gustSpeed,angle=0,field,fieldTime=0,platformYaw=0,gustOffset=0,age=-1){
-      uniforms.windOffset.value=field ? gustOffset : -1;
-      if(field){
-        uniforms.localWind.value.set(field.head,field.cross,field.along,field.lateral);
-        uniforms.windPlatform.value.set(Math.cos(platformYaw),Math.sin(platformYaw));
-        uniforms.fieldTime.value=fieldTime;
-        uniforms.windCellMetres.value=field.cellMetres;
-      }
-      env.windAngle.value=uniforms.windAngle.value=angle;
+    update(camera, focus, { visualTime, waveClock, weather, fluctuation, angle, offset, age, splashes, platformYaw, heading }) {
+      setWindField(uniforms, weather.field, waveClock, offset);
+      uniforms.windPlatform.value.set(Math.cos(platformYaw),Math.sin(platformYaw));
+      uniforms.waveClock.value = waveClock;
+      uniforms.windRotation.value.set(Math.cos(angle),Math.sin(angle));
       uniforms.impact.value.z=age<7?age:-100;
-      spray.visible=age>=0 && age<1.8;
-      if(spray.visible){
-        for(let i=0;i<velocities.length;i++){
-          droplet.position.copy(velocities[i]).multiplyScalar(age);
-          droplet.position.y-=4.9*age*age;
-          const size=droplet.position.y>0?.04+(i%4)*.018:0;
-          droplet.scale.set(size,size*1.5,size);droplet.updateMatrix();
-          spray.setMatrixAt(i,droplet.matrix);
-        }
-        spray.instanceMatrix.needsUpdate=true;
-      }
-      env.clockTime.value=uniforms.clockTime.value=t;
-      env.meanWind.value=uniforms.meanWind.value=windSpeed;
-      env.gust.value=uniforms.gust.value=gustSpeed;
-      water.position.set(camera.position.x,0,camera.position.z);
+      uniforms.ringCount.value = spray.update(age, uniforms.impactPower.value, splashes, platformYaw);
+      uniforms.clockTime.value = visualTime;
+      uniforms.meanWind.value = weather.lakeWindSpeed;
+      uniforms.gust.value = fluctuation;
+      water.position.set(focus.x, 0, focus.z);
+      water.rotation.y = platformYaw - heading;
       sky.position.copy(camera.position);
     }
   };

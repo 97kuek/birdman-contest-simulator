@@ -135,74 +135,6 @@ def bake(name, zoom, nx, ny, dem_zoom, grid, center=None):
                 photoZoom=zoom, demZoom=dem_zoom)
 
 
-def bake_pavement():
-    # Rectify the real road surface so it can be sampled close to the wheels.
-    photo = cv2.imread(str(OUT / 'runway.webp'))
-    width, height = 192, 4096
-    along = np.linspace(850, 0, height)[:, None]
-    across = np.linspace(-15, 15, width)[None, :]
-    mpp = METRES_PER_WORLD / (2**17 * 256)
-    px = 910 + (along*math.sin(BEARING) + across*math.cos(BEARING))/mpp
-    py = 1335 + (-along*math.cos(BEARING) + across*math.sin(BEARING))/mpp
-    road = cv2.remap(photo, px.astype('f'), py.astype('f'), cv2.INTER_CUBIC)
-    # Preserve broad patches in the pavement. Remove faded paint from the base so
-    # the markings can be drawn once, at their measured positions.
-    grey = cv2.cvtColor(road, cv2.COLOR_BGR2GRAY)
-    grey = cv2.morphologyEx(grey, cv2.MORPH_OPEN, np.ones((29, 13), np.uint8))
-    grey = cv2.GaussianBlur(grey, (9, 17), 2).astype('f')
-    rng = np.random.default_rng(36)
-    grain = rng.normal(0, 3.0, grey.shape)
-    base = 71 + .46*(grey-np.median(grey)) + grain
-    margin = np.clip((np.abs(across)-14.50)*2, 0, 1)
-    surface = np.clip(base[:, :, None] + np.array([2, 1, 0]) + 13*margin[:, :, None], 0, 255)
-    paint = np.zeros((height, width), np.uint8)
-
-    def pixel(right, forward):
-        return (round((right/30 + .5)*(width-1)), round((1-forward/850)*(height-1)))
-
-    def rectangle(right, start, stripe_width, length):
-        cv2.rectangle(paint, pixel(right-stripe_width/2, start+length),
-                      pixel(right+stripe_width/2, start), 255, -1)
-
-    # GSI photograph and JTSB AI2013-4-2, figure 1: dashed centre, threshold
-    # bars, opposing designators and paired groups on the northern approach.
-    for forward in (3.0, 842.0):
-        for right in (-8.75, -5.25, -1.75, 1.75, 5.25, 8.75):
-            rectangle(right, forward, 1.40, 5)
-    for forward in range(87, 800, 50):
-        rectangle(0, forward, .65, 30)
-    for forward in (419, 423, 427):
-        for right in (-11.8, 11.8):
-            rectangle(right, forward, 4.3, .95)
-    for right in (-9.5, 9.5):
-        rectangle(right, 676, 2.7, 23)
-    for right in (-5.4, 5.4):
-        rectangle(right, 627, 1.4, 11)
-
-    def designator(text, forward, face):
-        # Strokes are rasterised in metres, stretched in the direction of travel.
-        glyph = np.zeros((124, 160), np.uint8)
-        font = cv2.FONT_HERSHEY_SIMPLEX
-        cv2.putText(glyph, text, (6, 102), font, 3.1, 255, 11, cv2.LINE_AA)
-        rows, cols = np.nonzero(glyph)
-        cut = glyph[rows.min():rows.max()+1, cols.min():cols.max()+1]
-        x, y = pixel(-4.6, forward+5.1)
-        x2, y2 = pixel(4.6, forward-5.1)
-        numerals = cv2.resize(cut, (x2-x, y2-y), interpolation=cv2.INTER_AREA)
-        if face == 'south':
-            numerals = cv2.rotate(numerals, cv2.ROTATE_180)
-        paint[y:y2, x:x2] = numerals
-
-    designator('36', 18.2, 'north')
-    designator('18', 830, 'south')
-    opacity = (paint/255)[:, :, None]
-    chalk = np.clip(222 + .22*(grey-np.median(grey)) + grain, 185, 238)
-    surface = surface*(1-opacity) + (chalk[:, :, None] + [0, 2, 3])*opacity
-    if not cv2.imwrite(str(OUT / 'pavement.webp'), surface.astype(np.uint8),
-                       [cv2.IMWRITE_WEBP_QUALITY, 92]):
-        raise OSError('Failed to write pavement.webp')
-
-
 def bake_grass_detail():
     # A small, repeating brightness map restores texture below the photograph's GSD.
     rng = np.random.default_rng(850)
@@ -353,7 +285,6 @@ if __name__ == '__main__':
     layers = [bake('runway', 17, 6, 8, 14, 176),
               bake('river', 14, 6, 6, 13, 192),
               bake('mountains', 11, 6, 6, 10, 192)]
-    bake_pavement()
     bake_grass_detail()
     bake_landmarks()
     bake_foliage()

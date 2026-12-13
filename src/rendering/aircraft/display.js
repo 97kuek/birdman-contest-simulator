@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { drawNorth } from './north-indicator.js';
-import { drawRenGps } from './ren-gps.js';
+import { InstrumentDetail } from './instrument-detail.js';
+import { drawRenGps, gpsRoute } from './ren-gps.js';
 import { readFlightInstruments } from '../../domain/flight-instruments.js';
 
 const WIDTH = 600, HEIGHT = 300;
@@ -18,6 +19,9 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, northInCo
   // glTF puts the top of the authored display at V = 0.
   texture.flipY = false;
   const face = aircraft.getObjectByName('cockpit-screen');
+  const housing = aircraft.getObjectByName('cockpit-instrument-hardware');
+  const mount = face.parent;
+  mount.add(new InstrumentDetail(housing, face), face);
   face.material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
   ctx.textAlign = 'center';
 
@@ -31,7 +35,15 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, northInCo
     text(value, x, top + 133, 100, INK, 245);
     text(unit, x, top + 171, 29);
   }
-  let sample, instruments, previous;
+  // Keep telemetry and accessible descriptions current even in exterior
+  // views. Rasterise only the last sample, when the LCD is actually drawn.
+  let sample, instruments, previous, pending;
+  face.onBeforeRender = () => {
+    if (!pending) return;
+    pending();
+    pending = null;
+    texture.needsUpdate = true;
+  };
   function update(next) {
     sample = next;
     instruments = readFlightInstruments(next, aircraftId);
@@ -47,10 +59,18 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, northInCo
     previous = key;
 
     if (gps) {
-      describe(drawRenGps(ctx, next, instruments, northInCourse, runway) + ' 機首方位 ' + bearing + '度。');
-      texture.needsUpdate = true;
+      const route = gpsRoute(next, runway);
+      pending = () => drawRenGps(ctx, next, instruments, northInCourse, runway, route);
+      describe('対気速度 ' + speed + ' m/s、高度 ' + height + ' m、' + route.label +
+        '、余力' + route.reserve + '%。 機首方位 ' + bearing + '度。');
       return;
     }
+    pending = () => drawPanel(speed, height, north, bearing);
+    const command = rudder === 0 ? '中立' : (rudder > 0 ? '右' : '左') + Math.abs(rudder) + '°';
+    describe('対気速度 ' + speed + ' m/s、推定高度 ' + height + ' m' + '、機首方位 ' + bearing + '度' + (onDeck ? '' : '、ラダー ' + command) + '。');
+  }
+
+  function drawPanel(speed, height, north, bearing) {
     ctx.fillStyle = PAPER;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     drawNorth(ctx, 262, 36, north, 22, INK);
@@ -60,9 +80,6 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, northInCo
     primary('推定高度', height, 'm', 450, top);
     ctx.fillStyle = SECONDARY;
     ctx.fillRect(299, top + 7, 2, 164);
-    texture.needsUpdate = true;
-    const command = rudder === 0 ? '中立' : (rudder > 0 ? '右' : '左') + Math.abs(rudder) + '°';
-    describe('対気速度 ' + speed + ' m/s、推定高度 ' + height + ' m' + '、機首方位 ' + bearing + '度' + (onDeck ? '' : '、ラダー ' + command) + '。');
   }
   return { update, invalidate() { previous = null; }, get sample() { return sample; }, get instruments() { return instruments; } };
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FlightSession } from '../src/application/flight-session.js';
 import { FlightRecords } from '../src/application/flight-records.js';
-import { MAX_LAUNCH_HEADING_DEGREES, WATER_RUNOUT_SECONDS } from '../src/domain/flight.js';
+import { MAX_LAUNCH_HEADING_DEGREES, poseAt, WATER_RUNOUT_SECONDS } from '../src/domain/flight.js';
 
 const hull = [
   [-1, -0.45],
@@ -101,4 +101,19 @@ test('直近3条件のリプレイを残し、古い方位でも距離・試技�
   }
   assert.equal(records.forRun(session.latest.summary).best,
     Math.max(...trials.map(run => Math.round(run.distance * 100))));
+});
+
+test('聯は斜め流入を標準にし、助走から接水後まで同じ設定を使い、自己ベストを分ける', () => {
+  const scores = new FlightRecords(() => null);
+  for (const [requested, rotorMode] of [['axial', undefined], [undefined, 'oblique'], ['coupled', 'coupled'], ['swirl', 'swirl']]) {
+    const session = new FlightSession(hull, 'calm', () => 0, undefined, 'ren', undefined, { rotorMode: requested });
+    session.select('calm', 0);
+    const { run } = session.startAttempt().advance(100, 0, 0, 0);
+    assert.equal(session.onDeck.rotorMode, rotorMode);
+    assert.equal(run.launch.rotorMode, rotorMode);
+    assert.equal(poseAt(run, .287).rotorMode, rotorMode);
+    assert.equal(run.samples.at(-1).rotorMode, rotorMode);
+    assert.ok(Number.isFinite(session.waterPose(run, 1).rpm));
+    assert.equal(scores.record(session.latest.summary).personal, 'first');
+  }
 });

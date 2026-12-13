@@ -64,10 +64,9 @@ export function setupViewerShell() {
   });
 }
 
-// On portrait screens the comparison panel is below the scene. On wider screens it covers its right edge.
+// Keep the runway in the area left visible by the setup or result panel.
 export function trackViewportFraction(host) {
-  const portrait = matchMedia('(max-width:740px) and (orientation:portrait)').matches;
-  if (portrait) return 1;
+  if (matchMedia('(max-width:740px) and (orientation:portrait)').matches) return 1;
   const panel = byId(document.body.dataset.stage === 'setup' ? 'flight-settings' : 'comparison');
   return panel.hidden ? 1 : 1 - (panel.offsetWidth + 32) / host.clientWidth;
 }
@@ -102,9 +101,7 @@ export function bindViewerControls(host, renderer, cameraRig) {
     camera.setViewOffset(width, height, bottomSheet ? 0 : (width - rect.left) * 0.5,
       bottomSheet ? (height - rect.top) * 0.43 : 0, width, height);
   }
-  const panelObserver = new ResizeObserver(framePanel);
-  panelObserver.observe(settings);
-  panelObserver.observe(byId('comparison'));
+  new ResizeObserver(framePanel).observe(settings);
 
   function resize() {
     const width = host.clientWidth, height = host.clientHeight;
@@ -113,7 +110,6 @@ export function bindViewerControls(host, renderer, cameraRig) {
     renderer.setSize(width, height, false);
     camera.userData.renderHeight = renderer.domElement.height;
     framePanel();
-    if (cameraRig.view() === 'tracks') setView('tracks');
   }
   const initialView = location.hash.slice(1);
   resize();

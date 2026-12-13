@@ -1,52 +1,60 @@
 import * as THREE from 'three';
+import { runwayLine, sparAt } from '../domain/ren-wing.js';
 import { CRUISE_AIRCRAFT } from '../domain/powered-cruise.js';
-import { renSparHeight } from '../domain/ren-wing.js';
-import { catcherRunSpeed, catcherStations, catcherVerge, predictedCatcherStation, waitingCatcher, wingGripSpan, rearCatchPoints } from '../domain/runway-support.js';
-import { wingBendShape } from '../domain/wing-structure.js';
+import { catcherTarget, rearGrips, rearPalm, boomFacing, rearScale } from '../domain/runway-grip.js';
+import { catcherStations, waitingCatcher, wingGripSpan, rearCatchPoints } from '../domain/runway-support.js';
 import { createCrewMembers, waitingCrewModel } from './crew-model.js';
-import { poseRunner, reach, resetRunner } from './crew-motion.js';
-import { createWingHandlingLine } from './wing-handling-line.js';
+import { poseRunner, reachHand, resetRunner } from './crew-motion.js';
+import { createWingHandlingLine, createLandingLine } from './wing-handling-line.js';
 import { createRunwaySupportCar } from './runway-support-car.js';
 
 const { clamp, smoothstep } = THREE.MathUtils;
 const boomHeight = CRUISE_AIRCRAFT.ren.shaftHeight;
+function wingRole(side, span, aft) {
+  return {
+    name: side < 0 ? '左翼' : '右翼', key: side < 0 ? 'left' : 'right', wing: true,
+    side, right: side * span, aft, offset: 0,
+  };
+}
+const tail = { name: 'テール', key: 'tail', ...rearCatchPoints.tail, ...rearGrips.tail };
 const catcherRoles = [
-  { name: '左翼', side: -1, x: -13.2, aft: .45, wing: true, stationOffset: 0 },
-  { name: 'フレーム', ...rearCatchPoints.frame, key: 'frame', x: rearCatchPoints.frame.right, gripY: 1.17, gripZ: .67, stationOffset: rearCatchPoints.frame.offset },
-  { name: 'テール', ...rearCatchPoints.tail, key: 'tail', x: rearCatchPoints.tail.right, gripY: CRUISE_AIRCRAFT.ren.shaftHeight, gripZ: 5.75, stationOffset: rearCatchPoints.tail.offset },
-  { name: '右翼', side: 1, x: 13.2, aft: .45, wing: true, stationOffset: 0 },
+  wingRole(-1, wingGripSpan, .28),
+  { name: 'フレーム', key: 'frame', ...rearCatchPoints.frame, ...rearGrips.frame },
+  tail, wingRole(1, wingGripSpan, .28),
 ];
 const frameStarters = [-1, 1].map(side => ({
-  name: side < 0 ? '左フレーム' : '右フレーム', side, x: side * .28,
+  name: side < 0 ? '左フレーム' : '右フレーム', side, right: side * .28,
   aft: 2.08, gripY: boomHeight, gripZ: 1.92, boom: true,
 }));
-const starterRoles = [catcherRoles[0], ...frameStarters, catcherRoles[2], catcherRoles[3]];
-// Illustrative reaction time between wheel lift and the two wing handlers
-// letting go together with the frame and tail starters after the push tapers.
-const wingReleaseDelay = 1;
-const start = new THREE.Vector3(), target = new THREE.Vector3(), pole = new THREE.Vector3();
+const starterRoles = [wingRole(-1, runwayLine.station, .45), ...frameStarters, tail, wingRole(1, runwayLine.station, .45)];
+const target = new THREE.Vector3();
+const shoulder = new THREE.Vector3();
 const up = new THREE.Vector3(0, 1, 0), localGrip = new THREE.Matrix4();
 
-function poseMember(member, speed, dt, hold, modelBase, action, progress, weight = 0) {
+function poseMember(member, speed, dt, hold, modelBase, action, progress, weight = 0, palms) {
   const { role, root } = member;
 
   if (hold && !role.wing) {
     root.updateMatrix();
     localGrip.copy(root.matrix).invert().multiply(modelBase.matrix);
   }
-  if (!member.lastRoot) resetRunner(member);
   if (hold) {
     for (const arm of member.arms) {
       const { sign, grip } = arm;
-      if (role.wing) grip.set(sign * .07, 1.33 + sign * .035, -.26);
-      else if (role.name === 'テール' || role.boom) grip.set(role.side * .045, role.gripY - .03, role.gripZ + sign * .13).applyMatrix4(localGrip);
-      else grip.set(sign * .027, role.gripY + sign * .055, role.gripZ).applyMatrix4(localGrip);
+      if (!role.wing) grip.set(...rearPalm(role, sign)).applyMatrix4(localGrip);
+      else if (palms) grip.copy(sign < 0 ? palms[0] : palms[1]);
+      else grip.set(sign * .07, 1.33 + sign * .035, -.26);
+      if (action === 'Catch' && hold < 1) {
+        // Aim from a neutral shoulder while running. A distant target must
+        // not move the hips or stretch the arm before the last stride.
+        shoulder.set(sign * .186, 1.27, 0);
+        grip.sub(shoulder).clampLength(0, arm.length + arm.lowerLength + .13 * hold).add(shoulder);
+      }
     }
   }
   poseRunner(member, speed, dt, action, progress, weight, 0, 0, hold);
   for (const arm of member.arms) {
     const sign = arm.sign;
-    start.set(sign * .186, .45, 0).applyMatrix4(member.torso.matrix);
     target.copy(arm.freeHand);
     if (hold) {
       target.lerp(arm.grip, hold);
@@ -55,15 +63,15 @@ function poseMember(member, speed, dt, hold, modelBase, action, progress, weight
       // Recoil relative to the departing runner. The aircraft continues ahead.
       target.lerp(arm.lastGrip, 1 - smoothstep(progress, 0, .45));
     }
-    reach(arm, start, target, pole.set(sign * .85, -1, .05));
+    reachHand(arm, member.torso, target, action === 'Catch', hold);
     arm.end.rotation.set(-.15 * (1 - hold), sign * (role.wing ? .90 : .48) * hold, sign * .19 * hold);
   }
 }
 
 export function wingLineAnchor(target, sample, station, modelBase) {
   const side = station < 0 ? 'left' : 'right';
-  const bend = (sample.wing?.[side + 'Tip'] ?? 0) * wingBendShape('ren', Math.abs(station) / 16.1);
-  return target.set(station, renSparHeight(station) + bend, 0).applyMatrix4(modelBase.matrix);
+  const height = sparAt(station, sample.wing?.[side + 'Tip'] ?? 0);
+  return target.set(station, height, 0).applyMatrix4(modelBase.matrix);
 }
 
 function runnerLineAnchor(member, sample, station, modelBase) {
@@ -95,22 +103,29 @@ export function createRunwayCrew(crewModel, van) {
   const starters = members.slice(0, starterRoles.length), catchers = members.slice(starterRoles.length);
   const car = createRunwaySupportCar(van);
   group.add(...members.map(member => member.root), car.group);
+  const lines = {
+    left: { side: -1, ...createLandingLine(crewModel, group, -1) },
+    right: { side: 1, ...createLandingLine(crewModel, group, 1) },
+  };
+  const lineList = Object.values(lines);
   const waitingModels = new Map();
   for (const [i, member] of members.entries()) {
     const catcherIndex = i - starterRoles.length;
     const role = catcherIndex < 0 ? starterRoles[i] : catcherRoles[catcherIndex % catcherRoles.length];
     member.role = role;
-    if (!role.wing) {
-      member.scale *= 1.055;
+    if (catcherIndex >= 0 || !role.wing) {
+      member.scale = catcherIndex >= 0 ? (role.wing ? 1 : rearScale) : member.scale * rearScale;
       member.root.scale.setScalar(member.scale);
     }
     for (const arm of member.arms) arm.end.name = arm.sign < 0 ? '左手' : '右手';
     member.root.name = role.name + (catcherIndex < 0 ? 'スターター' : 'キャッチャー');
-    if (role.wing) member.line = createWingHandlingLine(crewModel, member);
-    if (catcherIndex < 0) continue;
-    if (member.line) member.line.mesh.visible = false;
+    if (catcherIndex < 0) {
+      if (role.wing) member.line = createWingHandlingLine(crewModel, member);
+      continue;
+    }
     member.station = catcherStations[Math.floor(catcherIndex / catcherRoles.length)];
     member.root.name += '・' + member.station + 'm';
+    resetRunner(member);
     poseMember(member, 0, 0, 0);
     if (!waitingModels.has(member.phase)) waitingModels.set(member.phase, waitingCrewModel(member));
     member.waiting = waitingModels.get(member.phase).clone();
@@ -119,28 +134,26 @@ export function createRunwayCrew(crewModel, van) {
     group.add(member.waiting);
   }
 
-  let last, receiver, wingRelease, initialForward, carSpeed = 0;
+  let last, wingRelease, initialForward, carSpeed = 0;
   let starterRight, starterHeading;
   function reset(sample) {
     initialForward = sample.forward;
     starterRight = sample.right;
     starterHeading = sample.heading;
-    receiver = null;
     wingRelease = null;
     for (const member of starters) {
-      const { x, aft, wing, side } = member.role;
-      member.root.position.set(x, 0, -(sample.forward - aft));
+      const { right, aft, wing, side } = member.role;
+      member.root.position.set(right, 0, -(sample.forward - aft));
       member.root.rotation.y = wing ? 0 : side * .92;
     }
     for (const member of catchers) {
-      const { side, stationOffset } = member.role;
-      const waiting = waitingCatcher(member.station, side, stationOffset, sample.forward);
+      const { side, offset } = member.role;
+      const waiting = waitingCatcher(member.station, side, offset, sample.forward);
       member.root.position.set(waiting.right, 0, -waiting.forward);
       member.root.rotation.y = side * Math.PI * .55;
       member.waiting.position.copy(member.root.position);
       member.waiting.rotation.copy(member.root.rotation);
       member.root.visible = false;
-      if (member.line) member.line.mesh.visible = false;
       member.waiting.visible = true;
     }
     for (const member of members) {
@@ -157,7 +170,7 @@ export function createRunwayCrew(crewModel, van) {
 
   function depart(sample, elapsed, dt, modelBase) {
     if (!wingRelease && sample.liftOffAt != null) {
-      const at = Math.min(sample.liftOffAt + wingReleaseDelay, sample.touchdownAt ?? Infinity);
+      const at = Math.min(sample.liftOffAt + runwayLine.releaseDelay, sample.touchdownAt ?? Infinity);
       if (elapsed >= at) {
         // Interpolate the release station even when a tab skips the entire
         // takeoff. Both the animated hands and the call use this same event.
@@ -173,15 +186,15 @@ export function createRunwayCrew(crewModel, van) {
       starterHeading = sample.heading;
     }
     const cos = Math.cos(starterHeading), sin = Math.sin(starterHeading);
+    const release = wingRelease?.forward;
+    const free = release != null;
+    const age = free ? Math.max(0, elapsed - wingRelease.at) : 0;
+    const relax = smoothstep(age, 0, .65);
+    const coast = (wingRelease?.speed ?? 0) * 1.1 * (1 - Math.exp(-age / 1.1));
+    const follow = Math.min(Math.max(0, sample.forward - (release ?? sample.forward)),
+      5.8 * Math.min(age, 16) + 4 * (1 - Math.exp(-Math.max(0, age - 16))));
     for (const member of starters) {
-      const { side, x, aft, wing } = member.role;
-      const release = wingRelease?.forward;
-      const free = release != null;
-      const age = free ? Math.max(0, elapsed - wingRelease.at) : 0;
-      const relax = smoothstep(age, 0, .65);
-      const coast = (wingRelease?.speed ?? 0) * 1.1 * (1 - Math.exp(-age / 1.1));
-      const follow = Math.min(Math.max(0, sample.forward - (release ?? sample.forward)),
-        5.8 * Math.min(age, 16) + 4 * (1 - Math.exp(-Math.max(0, age - 16))));
+      const { side, right: x, aft, wing } = member.role;
       const along = (free ? (wing ? follow : coast) : 0) - aft;
       const outward = wing ? Math.min(5.8, age * .68) : Math.min(19 - Math.abs(x), Math.max(0, age - .35) * 2.7);
       const lateral = x + side * outward;
@@ -191,7 +204,7 @@ export function createRunwayCrew(crewModel, van) {
       const speed = move(member, right, forward, dt, free);
       const action = free ? 'Release' : 'Push';
       const weight = free ? 1 - smoothstep(age, .50, .90)
-        : (member.role.name === 'テール' ? .25 : .53 + .47 * smoothstep(sample.starterForceN, 0, 90));
+        : (member.role === tail ? .25 : .53 + .47 * smoothstep(sample.starterForceN, 0, 90));
       poseMember(member, speed, dt, free ? 0 : 1, modelBase, action, free ? relax : null, weight);
       if (wing) {
         member.line.mesh.visible = !free || age < .55;
@@ -207,10 +220,9 @@ export function createRunwayCrew(crewModel, van) {
 
   function approach(sample, dt, modelBase) {
     for (const member of catchers) {
-      const { side, stationOffset } = member.role;
-      const waiting = waitingCatcher(member.station, side, stationOffset, sample.forward);
-      const runner = sample.catchers?.station === member.station
-        ? sample.catchers[member.role.key ?? (side < 0 ? 'left' : 'right')] : null;
+      const { side, offset, key } = member.role;
+      const waiting = waitingCatcher(member.station, side, offset, sample.forward);
+      const runner = sample.catchers?.station === member.station ? sample.catchers[key] : null;
       const position = runner ?? waiting;
       const speed = move(member, position.right, position.forward, dt, true);
       member.root.visible = Boolean(runner) || waiting.jogging;
@@ -219,43 +231,49 @@ export function createRunwayCrew(crewModel, van) {
       if (member.root.visible) poseMember(member, speed, dt, 0, modelBase);
     }
   }
-  function receive(sample, phase, dt, modelBase) {
-    receiver ??= sample.catchers?.station ?? predictedCatcherStation(sample);
+  // The rollout supplies the same four runners that exert forces on the aircraft.
+  const palms = [new THREE.Vector3(), new THREE.Vector3()];
+  function receive(sample, dt, modelBase) {
+    const team = sample.catchers;
+    const c = Math.cos(sample.heading), s = Math.sin(sample.heading);
     for (const member of catchers) {
-      if (member.station !== receiver) {
-        member.root.visible = false;
-        member.waiting.visible = true;
-        member.waiting.position.copy(member.root.position);
+      const { role, root, waiting } = member;
+      root.visible = member.station === team.station;
+      waiting.visible = !root.visible;
+      if (!root.visible) {
+        waiting.position.copy(root.position);
         continue;
       }
-      const { role, root } = member;
-      member.waiting.visible = false;
-      root.visible = true;
-      const side = role.side;
-      const slow = phase === 'landed' || sample.groundSpeed < 2;
-      const station = side * wingGripSpan;
-      target.set(role.wing ? station : role.x, 0, role.wing ? .28 : role.aft).applyMatrix4(modelBase.matrix);
-      const person = sample.catchers?.[role.wing ? (side < 0 ? 'left' : 'right') : role.key];
-      const x = slow ? target.x : side * catcherVerge;
-      const forward = slow ? -target.z : sample.forward + 6 + role.stationOffset;
-      const dx = x - root.position.x, df = forward + root.position.z;
-      const distance = Math.hypot(dx, df);
-      const fraction = Math.min(1, dt * catcherRunSpeed / (distance || 1));
-      const nextX = person?.right ?? root.position.x + dx * fraction;
-      const nextForward = person?.forward ?? -root.position.z + df * fraction;
-      const hold = person ? Number(person.holding) : slow ? 1 - smoothstep(distance, .35, 1) : 0;
-      const remaining = Math.hypot(target.x - nextX, target.z + nextForward);
-      const reaching = !hold ? 1 - smoothstep(remaining, .25, 1.35) : 0;
-      const gripHeading = -sample.heading + (role.wing ? 0 : side * .92);
-      const speed = move(member, nextX, nextForward, dt, true, gripHeading, hold || reaching);
-      member.catchAge = hold ? member.catchAge + dt : 0;
-      const absorb = clamp(member.catchAge / .65, 0, 1);
-      poseMember(member, speed, dt, hold || reaching * .65, modelBase, 'Catch', absorb,
-        hold ? .65 + .35 * smoothstep(speed, .1, 2) : reaching);
-      if (role.wing) {
-        member.line.mesh.visible = hold > .95;
-        if (member.line.mesh.visible) member.line.pose(runnerLineAnchor(member, sample, station, modelBase), 0, speed);
+      const { side, key } = role;
+      const { right, forward, holding, reach = 0 } = team[key];
+      // Reserve the last tenth of the approach for closing the hands.
+      const reaching = holding ? 1 : smoothstep(reach, 0, .9);
+      const gripHeading = -sample.heading + (role.wing ? 0 : side * boomFacing);
+      const speed = move(member, right, forward, dt, true, gripHeading, reaching);
+      member.catchAge = holding ? member.catchAge + dt : 0;
+      if (role.wing && reaching) {
+        const grip = catcherTarget(sample, role, team[key].target?.direct);
+        const dx = sample.right - right, dz = forward - sample.forward;
+        for (let i = 0; i < 2; i++) {
+          const p = i ? grip.b : grip.a;
+          palms[i].set(dx + c * p.x - s * p.z, p.y, dz + s * p.x + c * p.z)
+            .applyAxisAngle(up, -root.rotation.y).divideScalar(member.scale);
+        }
       }
+      const absorb = clamp(member.catchAge / .65, 0, 1);
+      // Leave the final few millimetres for closing the hands.
+      poseMember(member, speed, dt, holding ? 1 : reaching * .995, modelBase, 'Catch', absorb,
+        holding ? .65 + .35 * smoothstep(speed, .1, 2) : reaching, palms);
+      if (role.wing) lines[key].member = member;
+    }
+  }
+
+  function updateLines(sample, modelBase, weather) {
+    for (const line of lineList) {
+      const { member, side } = line;
+      const anchor = wingLineAnchor(target, sample, side * wingGripSpan, modelBase);
+      line.pose(anchor, sample, weather, member, member && sample.catchers[member.role.key]);
+      line.member = null;
     }
   }
 
@@ -288,11 +306,11 @@ export function createRunwayCrew(crewModel, van) {
     const dx = -Math.tan(car.group.rotation.y) * step;
     car.group.position.x = clamp(car.group.position.x + dx, -12.5, 12.5);
     car.group.position.z -= step;
-    carSpeed = dt ? Math.hypot(step, dx) / dt : 0;
+    carSpeed = Math.hypot(step, dx) / dt;
     car.setDistance(-car.group.position.z, carSpeed);
   }
 
-  function update(sample, phase, elapsed, modelBase) {
+  function update(sample, phase, elapsed, modelBase, weather = 'calm') {
     if (phase === 'ready' || last == null || elapsed < last) {
       reset(sample);
       last = elapsed;
@@ -302,7 +320,8 @@ export function createRunwayCrew(crewModel, van) {
     modelBase.updateMatrix();
     depart(sample, elapsed, dt, modelBase);
     if (phase === 'roll' || phase === 'flight') approach(sample, dt, modelBase);
-    if (phase === 'landed' || phase === 'rollout') receive(sample, phase, dt, modelBase);
+    if (phase === 'landed' || phase === 'rollout') receive(sample, dt, modelBase);
+    updateLines(sample, modelBase, weather);
     followCar(sample, phase, dt);
   }
   function answer(wing, seconds) {

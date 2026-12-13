@@ -1,51 +1,123 @@
-import { LoadingManager } from 'three';
+import { LoadingManager, Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { sceneAssetUrl } from './asset-url.js';
 import { prepareSceneryLod } from './terrain/scenery-lod.js';
 
 const loader = new GLTFLoader(new LoadingManager().setURLModifier(sceneAssetUrl)).setMeshoptDecoder(MeshoptDecoder);
-const models = new Map();
 
-// Both venues use the same instrument. Copies share geometry and materials.
-export function loadAuthoredModel(name) {
-  if (!models.has(name)) {
-    const url = new URL('models/' + name + '.glb', document.baseURI);
-    const pending = loader.loadAsync(url.href).then(({ scene }) => {
-      scene.traverse(part => {
-        if (part.isMesh) part.castShadow = part.receiveShadow = true;
-      });
-      return scene;
-    }).catch(error => {
-      models.delete(name);
-      throw error;
-    });
-    models.set(name, pending);
+// Share in-flight loads, but allow a retry after a failed download or parse.
+export function cachedModel(read) {
+  const models = new Map();
+  return name => {
+    if (!models.has(name)) {
+      models.set(name, read(name).catch(error => {
+        models.delete(name);
+        throw error;
+      }));
+    }
+    return models.get(name);
+  };
+}
+
+const readAuthored = cachedModel(async name => {
+  const url = new URL('models/' + name + '.glb', document.baseURI);
+  const { scene } = await loader.loadAsync(url.href);
+  scene.traverse(part => {
+    if (part.isMesh) part.castShadow = part.receiveShadow = true;
+  });
+  return scene;
+});
+
+export async function loadAuthoredModel(name) {
+  return (await readAuthored(name)).clone();
+}
+
+// Node analyses read the same geometry without decoding images.
+export async function readHeadlessModel(file) {
+  const url = new URL('../../assets/models/' + file, import.meta.url);
+  const data = await process.getBuiltinModule('fs').promises.readFile(url);
+  const raw = file.endsWith('.gz') ? process.getBuiltinModule('zlib').gunzipSync(data) : data;
+  const reader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  reader.register(parser => ({
+    name: 'HeadlessTextures',
+    beforeRoot() {
+      // WebP extension handlers also go through loadTextureImage.
+      parser.loadTextureImage = async () => new Texture();
+    },
+  }));
+  const { scene } = await reader.parseAsync(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength), '');
+  return scene;
+}
+
+// A static server may already have decoded the GLB ('g' vs gzip's 0x1f).
+// Replay just the first nonempty chunk, then let the inflater pull at its own
+// pace. Never tee the full response or keep a second compressed Blob alive.
+export async function modelBytes(response) {
+  if (!response.body || typeof DecompressionStream !== 'function') {
+    const bytes = await response.arrayBuffer();
+    if (new Uint8Array(bytes)[0] !== 0x1f) return bytes;
+    const { gunzipSync } = await import('three/addons/libs/fflate.module.js');
+    return gunzipSync(new Uint8Array(bytes)).buffer;
   }
-  return models.get(name).then(scene => scene.clone());
+  const reader = response.body.getReader();
+  let first;
+  do {
+    first = await reader.read();
+    if (first.done) throw new Error('Empty GLB response');
+  } while (!first.value.length);
+  const compressed = first.value[0] === 0x1f;
+  const stream = new ReadableStream({
+    start(controller) { controller.enqueue(first.value); first = null; },
+    async pull(controller) {
+      const { value, done } = await reader.read();
+      if (done) controller.close();
+      else controller.enqueue(value);
+    },
+    cancel: reason => reader.cancel(reason),
+  });
+  return new Response(compressed ? stream.pipeThrough(new DecompressionStream('gzip')) : stream).arrayBuffer();
 }
 
 // Large venues stay separate downloads. Native decompression is preferred on
 // mobile; the bundled fallback also accepts already-decoded static responses.
-export async function loadVenueModel(name) {
+async function downloadVenue(name) {
   const url = new URL(sceneAssetUrl('models/' + name + '.glb.gz'));
-  const response = await fetch(url);
-  if (!response.ok) throw new Error('Could not load ' + url.pathname + ' (' + response.status + ')');
-  let bytes = await response.arrayBuffer();
-  const magic = new Uint8Array(bytes, 0, 2);
-  if (magic[0] === 0x1f && magic[1] === 0x8b) {
-    if (typeof DecompressionStream === 'function') {
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-      bytes = await new Response(stream).arrayBuffer();
-    } else {
-      const { gunzipSync } = await import('three/addons/libs/fflate.module.js');
-      bytes = gunzipSync(new Uint8Array(bytes)).buffer;
+  const links = [];
+  try {
+    // Fetch the selected site's images in parallel. Older image-element
+    // loaders use another request destination, so leave them to GLTFLoader.
+    if (typeof __VENUE_PHOTOS__ !== 'undefined' && typeof createImageBitmap === 'function'
+        && 'fetchPriority' in HTMLLinkElement.prototype) {
+      for (const path of __VENUE_PHOTOS__[name] ?? []) {
+        const link = document.createElement('link');
+        link.rel = 'preload';
+        link.as = 'fetch';
+        link.crossOrigin = 'anonymous';
+        link.fetchPriority = 'low';
+        link.href = sceneAssetUrl(new URL(path, url).href);
+        document.head.append(link);
+        links.push(link);
+      }
     }
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Could not load ' + url.pathname + ' (' + response.status + ')');
+    const bytes = await modelBytes(response);
+    const { scene } = await loader.parseAsync(bytes, new URL('.', url).href);
+    return scene;
+  } finally {
+    for (const link of links) link.remove();
   }
-  const { scene } = await loader.parseAsync(bytes, new URL('.', url).href);
+}
+
+export async function loadVenueModel(name) {
+  const scene = typeof document === 'undefined'
+    ? await readHeadlessModel(name + '.glb.gz')
+    : await downloadVenue(name);
+  const scenery = name.endsWith('-scenery');
   scene.traverse(part => {
     if (!part.isMesh) return;
-    if (!name.endsWith('-scenery')) part.castShadow = part.receiveShadow = true;
+    if (!scenery) part.castShadow = part.receiveShadow = true;
     const material = part.material;
     if (material.map) material.map.anisotropy = 8;
     const offset = material.userData.offset;
@@ -54,6 +126,6 @@ export async function loadVenueModel(name) {
       [material.polygonOffsetFactor, material.polygonOffsetUnits] = offset;
     }
   });
-  if (name.endsWith('-scenery')) prepareSceneryLod(scene);
+  if (scenery) prepareSceneryLod(scene);
   return scene;
 }

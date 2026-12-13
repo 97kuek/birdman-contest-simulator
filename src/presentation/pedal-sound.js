@@ -1,4 +1,4 @@
-import { propTurnsPerCrank } from '../domain/ren-practice.js';
+import { propTurnsPerCrank } from '../domain/ren-drive.js';
 
 // Both loops represent one crank revolution per second at their native rate.
 // The propeller keeps its own RPM even when the freewheel disengages the crank.
@@ -38,11 +38,11 @@ export function createPedalSound(context, destination) {
     voice.source.playbackRate.setTargetAtTime(Math.max(.02, rate), now, .055);
     voice.gain.gain.setTargetAtTime(volume, now, .045);
   }
-  return function update(rpm, watts, distance) {
+  return function update(rpm, watts, distance, cadence = rpm / propTurnsPerCrank) {
     const rate = Math.max(0, rpm) / (60 * propTurnsPerCrank);
     const range = 1 / (1 + distance / 6);
     const strength = Math.sqrt(Math.max(0, watts) / 203);
     set(propeller, rate, Math.min(1.5, rate ** 1.5) * .36 * range);
-    set(chain, rate, rate > 0 ? .65 * Math.min(1.5, strength) * range : 0);
+    set(chain, cadence / 60, cadence > 0 ? .65 * Math.min(1.5, strength) * range : 0);
   };
 }

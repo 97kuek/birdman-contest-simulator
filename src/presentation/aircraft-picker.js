@@ -1,4 +1,4 @@
-import { byId } from './dom.js';
+import { bindButtonShortcuts, byId } from './dom.js';
 
 export const aircraftCards = {
   ryukai: {
@@ -49,12 +49,6 @@ export function bindAircraftPicker(initialId, isPreparing, select) {
     button.disabled = false;
     button.onclick = () => step(direction);
   }
-  window.addEventListener('keydown', event => {
-    if (!isPreparing() || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
-        event.target.closest?.('input, select, textarea, dialog, [popover], [contenteditable=true]')) return;
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    event.preventDefault();
-    if (!event.repeat) step(event.key === 'ArrowLeft' ? -1 : 1);
-  });
+  bindButtonShortcuts([previous, following], isPreparing);
   showAircraft(initialId);
 }

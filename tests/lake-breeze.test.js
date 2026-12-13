@@ -26,8 +26,9 @@ test('湖風と陸風は逆向き、突風の三成分は空間・時刻に沿�
   const surface = windAt('day-hard', { ...nearWater, height: 0 }, 15);
   const high = windAt('day-hard', { ...nearWater, height: 8 }, 15);
   close(surface.updraft, 0);
-  close(surface.crosswind, high.crosswind);
-  close(surface.headwind, high.headwind);
+  close(surface.crosswind, 0);
+  close(surface.headwind, 0);
+  assert.ok(Math.abs(high.crosswind) > 0 && high.headwind > 0);
   const field = WEATHER['day-hard'].field;
   const at = { right: 17.9, forward: 50.3 };
   // Follow a patch downwind to see the same disturbance at its new position.
@@ -116,4 +117,25 @@ test('斜めの助走中も、三次元の対地速度と風の差から対気�
   const wind = windAt(session.weather, s, s.windTime);
   close(s.speed, Math.hypot(s.groundSpeed * Math.cos(s.track) + wind.headwind,
     s.groundSpeed * Math.sin(s.track) + wind.crosswind, s.verticalSpeed - wind.updraft));
+});
+
+test('変動風は10 mの風向を保ち、低空では開けた草地の方が水面より減速する', () => {
+  for (const mode of ['day-hard', 'night-normal']) {
+    const point = { right: -18, forward: 135, gustOffset: 5.1 };
+    const ref = windAt(mode, point, 17);
+    for (const [windSurface, z0] of [['lake', .001], ['runway', .03]]) {
+      for (const height of [-1, 0, .17, 1, 3, 10, 12]) {
+        const local = windAt(mode, { ...point, height, windSurface }, 17);
+        const scale = Math.log((Math.max(0, height) + z0) / z0) / Math.log((10 + z0) / z0);
+        close(local.headwind, ref.headwind * scale);
+        close(local.crosswind, ref.crosswind * scale);
+        if (height >= 3) close(local.updraft, ref.updraft);
+        if (height <= 0) close(local.updraft, 0);
+      }
+    }
+  }
+  for (const mode of ['calm', 'reference', 'head', 'tail', 'cross', 'gust']) {
+    const point = { pathLength: 70, windSurface: 'runway', height: .1 };
+    assert.deepEqual(windAt(mode, point, 10), windAt(mode, { ...point, height: 10 }, 10));
+  }
 });

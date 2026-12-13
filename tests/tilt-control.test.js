@@ -20,7 +20,7 @@ test('縦・左右の横持ち・上下逆でも、画面右端を下げれば�
   }
 });
 
-function mobileControls(t, saved, permission) {
+function mobileControls(t, saved, permission, beforeChange) {
   const elements = {
     'mobile-intro': { showModal() {}, close() {} },
     'input-mode': { options: [{}] },
@@ -44,7 +44,7 @@ function mobileControls(t, saved, permission) {
     });
   }
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const control = setupTiltControl();
+  const control = setupTiltControl(beforeChange);
   return {
     control, mode: elements['input-mode'], accept: elements['accept-mobile-input'].onclick,
     saved: () => saved,
@@ -84,4 +84,23 @@ test('設定画面から傾きを選んで計測がタイムアウトしたら�
   mobile.sample(20, 0);
   assert.equal(mobile.mode.value, 'touch');
   assert.equal(mobile.saved(), 'touch');
+});
+
+test('描画を挟まない傾け戻しでも変更前の操舵を処理し、中立の揺れは計算を増やさない', async t => {
+  const commands = [];
+  const mobile = mobileControls(t, 'tilt', async () => 'granted', () => {
+    commands.push([mobile.control.value(1), mobile.control.value(2)]);
+  });
+  mobile.control.prepare();
+  await Promise.resolve();
+  mobile.sample(0, 0);
+  mobile.control.calibrate();
+  mobile.sample(1, 2);
+  mobile.sample(0, -24);
+  mobile.sample(0, -26);
+  mobile.sample(23, 0);
+  mobile.sample(0, 0);
+  mobile.control.end();
+  mobile.sample(0, 30);
+  assert.deepEqual(commands, [[0, 0], [0, -1], [1, 0]]);
 });

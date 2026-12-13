@@ -1,15 +1,23 @@
 import { aircraftDynamics, releaseState, CG_HEIGHT } from './aircraft-dynamics.js';
-import { poweredFlightDynamics } from './powered-flight.js';
-import { nextBuoy, practiceBuoys, pedalEffort, riderClimate, riderCriticalPower, propTurnsPerCrank, reserveCapacityJ } from './ren-practice.js';
+import { clamp, interpolate, STEPS_PER_SECOND } from './simulation.js';
+import { advanceWake, createWake } from './ren-aerodynamics.js';
+import { poweredFlightDynamics, wingFoldFraction } from './powered-flight.js';
+import { nextBuoy, practiceBuoys, availablePower, updateReserve, riderClimate, riderCriticalPower, reserveCapacityJ } from './ren-practice.js';
+import { carryRotorSpin, coupledRotor } from './ren-rotor-motion.js';
+import { riderReaction } from './ren-rider-motion.js';
+import { wheelPose } from './ren-wheels.js';
+import { advanceDrive, driveSnapshot, driveState, replayDrive, pedalPower, propTurnsPerCrank } from './ren-drive.js';
 import { RAD_PER_RPM } from './units.js';
 import { aircraftProfile } from './aircraft-profiles.js';
-import { advanceElevator, replayElevator } from './elevator.js';
+import { advanceControls, controlHistory, heldCommand, recordCommand, replayControl } from './control-travel.js';
 import { aircraftShoreContact } from './shoreline.js';
 import { cgShiftFromBody, referenceTiming, resolveOpening } from './pilot-shift.js';
 import { rampWingMotion } from './ramp-wing.js';
 import { poweredLaunch, SPINUP_SECONDS } from './powered-launch.js';
 import { launchProfile } from './launch.js';
-import { geometryAt, hullAtControls, landingMeasurement } from './water-contact.js';
+import { createContactQuery } from './contact-query.js';
+import { lakeWaves, surfaceAt } from './lake-waves.js';
+import { hullAtControls, geometryAt, landingMeasurement, projectRotor, rotorImpactFraction } from './water-contact.js';
 
 export { BASE_DESIGN, QX25_DESIGN, REN_DESIGN, RUDDER_LIMIT_DEG } from './aircraft-profiles.js';
 export { referenceTiming } from './pilot-shift.js';
@@ -17,7 +25,7 @@ export { CG_HEIGHT } from './aircraft-dynamics.js';
 export { LAUNCH, launchProfile, MAX_LAUNCH_HEADING_DEGREES, rampAt, RAMP_LENGTH } from './launch.js';
 export { hull2D, WATER_RUNOUT_SECONDS, waterRunoutPose } from './water-contact.js';
 
-export const STEPS_PER_SECOND = 120;
+export { STEPS_PER_SECOND };
 const DT = 1 / STEPS_PER_SECOND;
 export const SAMPLES_PER_SECOND = 20;
 export const FLIGHT_LIMIT_SECONDS = 120;
@@ -28,12 +36,8 @@ const STEP_ROUNDING_TOLERANCE = 1e-9;
 // Switches used by the calibration experiments to isolate early-flight assumptions.
 export const previousFactors = Object.freeze({ release: false, pilot: false, wind: false });
 
-export function advanceState(state, rates, seconds, elevatorDeg) {
-  return {
-    ...(state.omega === undefined ? {} : {
-      omega: Math.max(0, state.omega + seconds * rates.omega),
-      propellerAngle: state.propellerAngle + seconds * rates.propellerAngle,
-    }),
+export function advanceState(state, rates, seconds, elevatorDeg, transferRider) {
+  const next = {
     pathLength: state.pathLength + seconds * rates.pathLength, height: state.height + seconds * rates.height,
     u: state.u + seconds * rates.u, w: state.w + seconds * rates.w,
     leftTip: state.leftTip + seconds * rates.leftTip, rightTip: state.rightTip + seconds * rates.rightTip,
@@ -43,17 +47,21 @@ export function advanceState(state, rates, seconds, elevatorDeg) {
     right: state.right + seconds * rates.right, forward: state.forward + seconds * rates.forward,
     v: state.v + seconds * rates.v, p: state.p + seconds * rates.p, r: state.r + seconds * rates.r,
   };
-}
-
-function recordCommand(log, command, start, end) {
-  if (!command) return;
-  const last = log.at(-1);
-  if (last?.direction === command && last.end === start) last.end = end;
-  else log.push({ start, end, direction: command });
+  if (state.omega !== undefined) {
+    next.wake = advanceWake(state.wake, rates.wake, seconds);
+    if (rates.shaft) {
+      rates.shaft.step(state, next, rates, seconds, transferRider);
+      return next;
+    }
+    Object.assign(next, advanceDrive(state, rates.shaftTorque, rates.watts, seconds));
+  }
+  transferRider?.(state, next, seconds);
+  return next;
 }
 
 export function createFlight(design, hull, {
-  contestOpening = true, opening, releaseAttitude, releaseExperiment, rigidWing = false, release = true, pilot = true, wind = true, weather = 'reference', gustOffset = 0, push = 1, coast = 0, direction = 0,
+  separationLag, instantRudder, observeWingFlow,
+  contestOpening = true, waves = true, waveResponse, opening, releaseAttitude, releaseExperiment, riderMotion = true, rigidWing = false, release = true, pilot = true, wind = true, weather = 'reference', gustOffset = 0, push = 1, coast = 0, direction = 0,
   aircraftId = design.aircraftId ?? 'ryukai', firstLand, platformContact, runway, launch: preparedLaunch, releaseDrive, referenceControl: requestedReference = false, returnSeconds = referenceTiming.returnSeconds, onsetMetres = referenceTiming.onsetMetres,
 } = {}) {
   if (!(returnSeconds > 0) || !Number.isFinite(returnSeconds) || !Number.isFinite(onsetMetres)) {
@@ -69,108 +77,164 @@ export function createFlight(design, hull, {
   design = { ...design };
   const powered = profile.propulsion;
   const base = preparedLaunch ?? launchProfile(push, coast, direction, profile.deckClearance);
-  const launch = powered && !preparedLaunch ? poweredLaunch(profile, base, weather, gustOffset) : base;
+  const launch = powered && !preparedLaunch ? poweredLaunch(profile, base, weather, gustOffset, separationLag) : base;
   releaseDrive ??= launch.driveAt?.(SPINUP_SECONDS + launch.duration);
-  const damage = {};
-  const { loadsAt, rates, location, prescribedCourse } = powered
+  const lake = !runway && waves && lakeWaves(weather, gustOffset, waveResponse);
+  const waveFlow = lake?.airAt;
+  const waveAir = waveFlow && waveResponse?.airMotion !== false;
+  const damage = { departure: runway?.departure, waveFlow, separationLag, instantRudder, observeWingFlow };
+  const { loadsAt, rates, location, prescribedCourse, inertia } = powered
     ? poweredFlightDynamics(profile, launch, weather, gustOffset, undefined, damage)
-    : aircraftDynamics(design, launch, { aircraftId, opening: resolveOpening(opening), releaseExperiment, rigidWing, pilot, wind, weather, gustOffset, referenceControl, returnSeconds, onsetMetres,
+    : aircraftDynamics(design, launch, { aircraftId, waveFlow, opening: resolveOpening(opening), releaseExperiment, rigidWing, pilot, wind, weather, gustOffset, referenceControl, returnSeconds, onsetMetres,
     contestOpening: contestOpening && pilot && aircraftId === 'ryukai' });
+  const transferRider = powered && riderMotion ? riderReaction(profile, inertia) : undefined;
   let state = releaseState(launch, release, pilot, profile, releaseAttitude);
+  if (launch.releaseGear) {
+    const { pitch, height, q, w } = launch.releaseGear;
+    Object.assign(state, { pitch, height, q, w });
+    runway.departure.release(launch.releaseGear, inertia, location);
+  }
   const climate = powered && riderClimate(weather, gustOffset);
   let demand = powered?.power, watts = (runway && releaseDrive?.watts) ?? demand, courseLeg = 0, courseTime = null;
-  if (powered) Object.assign(state, { omega: (releaseDrive?.rpm ?? powered.rpm) * RAD_PER_RPM, propellerAngle: releaseDrive?.propellerAngle ?? 0, crankAngle: releaseDrive?.crankAngle ?? 0, reserve: releaseDrive?.reserve ?? reserveCapacityJ });
+  if (powered) Object.assign(state, { ...launch.releaseWing, wake: launch.wake ?? createWake(0, launch.rotorMode === 'swirl'),
+    ...driveState(releaseDrive ?? powered), workRate: watts, reserve: releaseDrive?.reserve ?? reserveCapacityJ });
   const rampWing = rigidWing || powered ? null : rampWingMotion(launch, state, loadsAt, DT);
   if (rampWing) Object.assign(state, rampWing.release);
   if (releaseExperiment?.freeLateral) {
     const { bank = 0, rollRate = 0, lateralVelocity = 0, yawRate = 0 } = releaseExperiment;
     if (![bank, rollRate, lateralVelocity, yawRate].every(Number.isFinite)) throw new RangeError('Release lateral state must be finite.');
-    state.bank = bank;
-    state.p = rollRate;
-    state.v = lateralVelocity;
-    state.r = yawRate;
+    Object.assign(state, { bank, p: rollRate, v: lateralVelocity, r: yawRate });
   }
+  state.rudderDeg = 0;
   let loads = loadsAt(state, 0);
   let criticalPower = powered && riderCriticalPower(climate, loads.air.speed);
-  let rudderDeg = 0;
   let failure = null, wreckWater = null;
   const shoreContact = aircraftShoreContact(hull, firstLand);
   let origin = 0, step = 0, result = null, disqualified = null;
   const inputs = [], turnInputs = [], powerInputs = [];
+  const driveTransitions = {};
+  const endControls = {};
+  const history = powered && controlHistory(inputs, turnInputs);
+
+  const finished = () => result || disqualified || failure;
+  const flightTime = () => failure?.t ?? disqualified?.t ?? result?.duration ?? step * DT;
 
   function wingPose(state, loads) {
     if (!loads.structure) return undefined;
     const { leftTwist, rightTwist, leftMoment, rightMoment, utilization } = loads.structure;
     return { leftTip: state.leftTip, rightTip: state.rightTip, leftTwist, rightTwist,
       leftMoment, rightMoment, limitMoment: loads.structure.limitMoment, utilization, failedSide: damage.failure?.side ?? null,
-      ...(damage.failure && { foldFraction: Math.min(1, Math.max(0, (origin + step * DT - damage.failure.time) / .25)) }) };
+      ...(powered && { leftTension: loads.structure.leftTension, rightTension: loads.structure.rightTension }),
+      ...(runway && { leftTipRate: state.leftTipRate, rightTipRate: state.rightTipRate }),
+      ...(damage.failure && { foldFraction: wingFoldFraction(origin + step * DT, damage.failure) }) };
   }
 
-  function contactShape(state, loads) {
-    const shape = hullAtControls(hull, rudderDeg, state.elevatorDeg, wingPose(state, loads));
-    return geometryAt(state.pitch, shape, state.bank);
+  const waterHull = powered && !runway && hull.water;
+  const body = waterHull || hull;
+  const project = createContactQuery(body);
+  const localSurface = (state, t) => surfaceAt(lake, location(state), t + (launch.windTimeOffset ?? 0));
+  function contactShape(state, loads, t = origin + step * DT) {
+    const wing = wingPose(state, loads);
+    const shape = project(state.pitch, state.bank, state.rudderDeg, state.elevatorDeg, wing);
+    if (waterHull) projectRotor(shape, waterHull.rotor, state);
+    // Only leave the planar fast path when a crest can reach the airframe.
+    if (!lake || state.height + Math.min(shape.bottom, shape.rotorFloor ?? Infinity) > lake.bound + .02) return shape;
+    const geometry = hullAtControls(body, state.rudderDeg, state.elevatorDeg, wing);
+    const local = geometryAt(state.pitch, geometry, state.bank, localSurface(state, t));
+    return waterHull ? projectRotor(local, waterHull.rotor, state) : local;
   }
 
-  function sample(t, state, loads, shape = contactShape(state, loads)) {
-    const { pathLength, height, u, v, w, pitch, bank, bodyShift, elevatorDeg, p, q, r } = state;
-    const position = location(state);
-    const { heading, right, forward } = position;
+  function sample(t, state, loads, shape = contactShape(state, loads, t)) {
+    const { pathLength, height, u, v, w, pitch, bank, bodyShift, elevatorDeg, rudderDeg, p, q, r } = state;
+    const { heading, right, forward } = location(state);
     const { speed, headwind, updraft, beta } = loads.air;
     const track = prescribedCourse ? heading : heading + Math.atan2(v, u);
     return {
-      t, pathLength, right, forward, gustOffset, heading, track, bank,
-      ...(powered && { windTime: t + (launch.windTimeOffset ?? 0), watts, criticalPower, reserve: state.reserve, crankAngle: state.crankAngle, ...(!runway && { courseLeg, courseTime }), rpm: state.omega / RAD_PER_RPM, propellerAngle: state.propellerAngle }),
-      distance: powered ? pathLength : Math.hypot(right - launch.edgeRight, forward - launch.edgeForward), height, bottomHeight: state.height + shape.bottom,
+      t, pathLength, right, forward, gustOffset, heading, track, bank, ...(waveAir && { waveAir: true }),
+      ...(lake && { waveWeather: weather }), ...(!powered && { crosswind: loads.air.crosswind }),
+      ...(powered && { windSurface: launch.windSurface, windTime: t + (launch.windTimeOffset ?? 0),
+        ...(launch.rotorMode && { rotorMode: launch.rotorMode }),
+        ...(runway?.departure?.wheelsAt(t) ?? wheelPose(launch.releaseTravel ?? 0, launch.speed, t)),
+        ...driveSnapshot(state, pedalPower(watts, state.inputOmega, state.activation)),
+        criticalPower, ...(!runway && { courseLeg, courseTime }) }),
+      distance: powered ? pathLength : Math.hypot(right - launch.edgeRight, forward - launch.edgeForward), height, bottomHeight: runway ? Math.max(0, state.height + shape.bottom) : state.height + shape.bottom,
       pitch, speed, groundSpeed: Math.hypot(u, v), verticalSpeed: w, pitchRate: q, bodyShift, shift: cgShiftFromBody(bodyShift, profile), headwind, updraft,
       wing: wingPose(state, loads), rudderDeg, elevatorDeg, sideslipDeg: beta, rollRate: p, yawRate: r,
     };
   }
 
-  const samples = [sample(0, state, loads)];
+  let currentShape = contactShape(state, loads);
+  const samples = [sample(0, state, loads, currentShape)];
   let clearance = samples[0].bottomHeight;
 
-  function integrate(pilotInput, turnInput) {
+  function integrate(pilotInput, turnInput, withinStep = false) {
     // Fixed-step midpoint integration keeps the trajectory independent of display cadence.
     const t = origin + step * DT;
-    if (powered) criticalPower = riderCriticalPower(climate, loads.air.speed);
-    const effort = powered && pedalEffort(demand, state.reserve, DT, criticalPower);
-    if (powered) watts = effort.watts;
-    const halfAngle = advanceElevator(state.elevatorDeg, pilotInput, DT / 2, profile);
-    const midpoint = advanceState(state, rates(state, t, pilotInput, turnInput, loads, watts), DT / 2, halfAngle);
-    const endAngle = advanceElevator(state.elevatorDeg, pilotInput, DT, profile);
-    const next = advanceState(state, rates(midpoint, t + DT / 2, pilotInput, turnInput, undefined, watts), DT, endAngle);
     if (powered) {
-      next.reserve = effort.reserve;
-      next.crankAngle = state.crankAngle + (watts > 0 ? (next.propellerAngle - state.propellerAngle) / propTurnsPerCrank : 0);
+      criticalPower = riderCriticalPower(climate, loads.air.speed);
+      watts = availablePower(demand, state.reserve, DT, criticalPower);
     }
+    const changes = withinStep ? history : null;
+    const controlsAt = (pose, seconds) => advanceControls(state, pose, pilotInput, turnInput, seconds, profile, changes, t);
+    const advance = (derivative, seconds) => advanceState(state, derivative, seconds, undefined, transferRider);
+    const midpoint = advance(rates(state, t, pilotInput, turnInput, loads, watts), DT / 2);
+    if (powered) advanceControls(state, endControls, pilotInput, turnInput, DT, profile, changes, t, midpoint);
+    else controlsAt(midpoint, DT / 2);
+    const midRates = rates(midpoint, t + DT / 2, pilotInput, turnInput, undefined, watts);
+    const next = advance(midRates, DT);
+    if (powered) {
+      next.elevatorDeg = endControls.elevatorDeg;
+      next.rudderDeg = endControls.rudderDeg;
+      next.reserve = updateReserve(next.workRate, state.reserve, DT, criticalPower);
+    } else controlsAt(next, DT);
     step++;
-    let nextLoads = loadsAt(next, origin + step * DT);
-    const nextShape = contactShape(next, nextLoads);
+    const nextTime = origin + step * DT;
+    let nextLoads = loadsAt(next, nextTime, turnInput, watts);
+    let nextShape = contactShape(next, nextLoads);
     let nextClearance = next.height + nextShape.bottom;
-    if (runway?.departure?.supportWheel(next, nextShape, nextClearance, watts, step * DT)) {
-      nextLoads = loadsAt(next, origin + step * DT);
+    const preImpactRoll = next.p;
+    if (runway?.departure?.supportWheel(next, nextShape, nextClearance, watts, step * DT, state, DT)) {
+      if (coupledRotor(launch.rotorMode)) carryRotorSpin(next, next.p - preImpactRoll);
+      nextLoads = loadsAt(next, nextTime, turnInput, watts);
+      nextShape = contactShape(next, nextLoads);
       nextClearance = next.height + nextShape.bottom;
+      if (runway.departure.atWheel(next, nextShape)) nextClearance = Math.max(0, nextClearance);
     }
     // A runway launch starts with wheels exactly on the surface and moving away.
-    const touching = runway ? nextClearance < -1e-8 : nextClearance <= 0 || clearance <= 0;
-    const surfaceFraction = touching ? (clearance <= 0 ? 0 : clearance / (clearance - nextClearance)) : 1;
+    let touching = runway ? nextClearance < -1e-8 : nextClearance <= 0 || clearance <= 0;
+    let surfaceFraction = touching ? (clearance <= 0 ? 0 : clearance / (clearance - nextClearance)) : 1;
     function stateAt(f) {
       if (f === 1) return next;
-      const hit = { ...state };
-      for (const key of Object.keys(hit)) hit[key] += f * (next[key] - state[key]);
-      hit.elevatorDeg = advanceElevator(state.elevatorDeg, pilotInput, f * DT, profile);
-      return hit;
+      return controlsAt(interpolate(state, next, f), f * DT);
+    }
+    if ((waterHull || lake) && clearance > 0) {
+      const during = lake ? f => localSurface(stateAt(f), t + f*DT) : undefined;
+      const blade = waterHull ? rotorImpactFraction(waterHull.rotor, state, next, currentShape, nextShape, during) : Infinity;
+      const from = state.height + (currentShape.bodyBottom ?? currentShape.bottom);
+      const to = next.height + (nextShape.bodyBottom ?? nextShape.bottom);
+      let bodyHit = to <= 0 ? from / (from - to) : Infinity;
+      if (lake && to <= 0) {
+        // A changing wave can switch the lowest vertex during the step.
+        let low = 0, high = 1;
+        for (let i = 0; i < 13; i++) {
+          const f = (low + high) / 2, pose = stateAt(f), at = t + f * DT;
+          const shape = contactShape(pose, loadsAt(pose, at, turnInput, watts), at);
+          if (pose.height + (shape.bodyBottom ?? shape.bottom) <= 0) high = f;
+          else low = f;
+        }
+        bodyHit = high;
+      }
+      touching = Math.min(blade, bodyHit) <= 1;
+      surfaceFraction = Math.min(1, blade, bodyHit);
     }
     // Compare events on the same substep so a later overload cannot erase a landing.
-    const startUse = loads.structure?.utilization ?? 0;
-    const endUse = nextLoads.structure?.utilization ?? 0;
     let breakFraction = Infinity;
-    if (!damage.failure && startUse >= 1) breakFraction = 0;
-    else if (!damage.failure && endUse >= 1) {
+    if (!damage.failure && loads.structure?.utilization >= 1) breakFraction = 0;
+    else if (!damage.failure && nextLoads.structure?.utilization >= 1) {
       let low = 0, high = 1;
       for (let i = 0; i < 14; i++) {
         const mid = (low + high) / 2;
-        const usage = loadsAt(stateAt(mid), t + mid * DT).structure.utilization;
+        const usage = loadsAt(stateAt(mid), t + mid * DT, turnInput, watts).structure.utilization;
         if (usage >= 1) high = mid;
         else low = mid;
       }
@@ -179,7 +243,7 @@ export function createFlight(design, hull, {
     const fraction = Math.min(surfaceFraction, breakFraction);
     const hit = stateAt(fraction);
     const hitTime = t + fraction * DT;
-    const hitLoads = fraction === 1 ? nextLoads : loadsAt(hit, hitTime);
+    const hitLoads = fraction === 1 ? nextLoads : loadsAt(hit, hitTime, turnInput, watts);
     if (shoreContact || platformContact || runway) {
       const wheelClearance = powered ? profile.deckClearance + CG_HEIGHT : 0;
       const from = { wheelClearance, ...location(state), height: state.height, pitch: state.pitch, bank: state.bank, wing: wingPose(state, loads) };
@@ -191,7 +255,7 @@ export function createFlight(design, hull, {
       if (first <= 1) {
         const contactTime = t + fraction * first * DT;
         const contactState = stateAt(fraction * first);
-        disqualified = sample(contactTime, contactState, loadsAt(contactState, contactTime));
+        disqualified = sample(contactTime, contactState, loadsAt(contactState, contactTime, turnInput, watts));
         if (first === exit) disqualified.contactReason = 'off-runway';
         else if (platform <= shore) disqualified.contactReason = 'platform-contact';
         return;
@@ -201,9 +265,12 @@ export function createFlight(design, hull, {
       failure = sample(hitTime, hit, hitLoads);
       failure.wing.failedSide = hitLoads.structure.failedSide;
       if (powered) {
+        const { failureMode, leftSupport, rightSupport, supportCapacity } = hitLoads.structure;
+        Object.assign(failure.wing, { failureMode, leftSupport, rightSupport, supportCapacity });
         state = hit;
         loads = hitLoads;
-        clearance = hit.height + contactShape(hit, hitLoads).bottom;
+        currentShape = contactShape(hit, hitLoads, hitTime);
+        clearance = hit.height + currentShape.bottom;
         origin = hitTime;
         step = 0;
         failure.wing.foldFraction = 0;
@@ -214,20 +281,39 @@ export function createFlight(design, hull, {
       courseLeg = nextBuoy(courseLeg, location(hit));
       if (courseLeg === practiceBuoys.length) courseTime = hitTime;
     }
+    // At 20 Hz a complete pedal restart can fit between two snapshots.
+    // Retain only transient drivetrain points at the full physics rate.
+    if (powered && !runway && !damage.failure &&
+        (state.activation !== hit.activation || state.inputOmega !== state.omega || hit.inputOmega !== hit.omega)
+        && (state.inputOmega > 0 || hit.inputOmega > 0)) {
+      const trace = driveTransitions[samples.length - 1] ??= [];
+      if (t > (trace.at(-1) ?? samples.at(-1)).t) trace.push({ t, ...driveSnapshot(state) });
+      if (!touching && step % STEPS_PER_SAMPLE) trace.push({ t: nextTime, ...driveSnapshot(next) });
+    }
     if (touching) {
-      const shape = contactShape(hit, hitLoads);
+      const shape = contactShape(hit, hitLoads, hitTime);
       hit.height = -shape.bottom;
       const last = sample(hitTime, hit, hitLoads, shape);
       if (runway) {
+        // Retain the elastic momentum across the flight / wheel boundary.
+        if (last.wing) Object.assign(last.wing, { leftTipRate: hit.leftTipRate, rightTipRate: hit.rightTipRate });
         Object.assign(last, { contactSide: shape.contactSide, contactAft: shape.contactAft });
         samples.push(last);
-        result = { samples, duration: last.t };
+        result = { samples, duration: last.t, touchdownWake: hit.wake };
         return;
       }
       const { distance, ...positions } = landingMeasurement(last, shape, launch);
       if (firstLand?.(positions.contactRight, positions.contactForward, positions.contactRight, positions.contactForward) != null) {
         disqualified = last;
         return;
+      }
+      if (lake) last.contactLevel = shape.contactLevel;
+      if (shape.propellerContact) last.propellerContact = true;
+      if (powered && last.wing) {
+        const { leftSupport, rightSupport, supportCapacity } = hitLoads.structure;
+        Object.assign(last.wing, { leftSupport, rightSupport, supportCapacity });
+        last.airWeather = weather;
+        last.crosswind = hitLoads.across - hit.v;
       }
       Object.assign(last, { aircraftId, airborneLiftN: (hitLoads.lift ?? hitLoads.wingLift ?? 0) * Math.cos(hit.bank), contactSide: shape.contactSide, contactAft: shape.contactAft });
       if (damage.failure) {
@@ -236,13 +322,14 @@ export function createFlight(design, hull, {
       }
       samples.push(last);
       result = { ...positions, aircraftId, weather, gustOffset, launch, design, samples, inputs, turnInputs, duration: last.t, distance: powered ? last.pathLength : distance,
-        ...(powered && { powerInputs }) };
+        ...(powered && { powerInputs, driveTransitions }) };
       return;
     }
     state = next;
     loads = nextLoads;
     clearance = nextClearance;
-    if (!damage.failure && step % STEPS_PER_SAMPLE === 0) samples.push(sample(origin + step * DT, state, loads, nextShape));
+    currentShape = nextShape;
+    if (!damage.failure && step % STEPS_PER_SAMPLE === 0) samples.push(sample(nextTime, state, loads, nextShape));
   }
   return {
     samples, rampWingAt: rampWing?.at,
@@ -257,33 +344,44 @@ export function createFlight(design, hull, {
     get result() { return result; },
     get failure() { return failure; },
     get disqualified() { return disqualified; },
-    get time() { return failure?.t ?? disqualified?.t ?? result?.duration ?? step * DT; },
-    current() { return failure ?? disqualified ?? result?.samples.at(-1) ?? sample(step * DT, state, loads); },
+    get time() { return flightTime(); },
+    current() { return failure ?? disqualified ?? result?.samples.at(-1) ?? sample(step * DT, state, loads, currentShape); },
     advanceTo(seconds, pilotInput = 0, turnInput = 0, pedalWatts = powered?.power) {
       if (powered && (!Number.isFinite(seconds) || !Number.isFinite(pedalWatts) || pedalWatts < 0 || pedalWatts > powered.power * 2)) {
         throw new RangeError('Powered flight requires finite time and zero to twice design power.');
       }
       const target = Math.floor((powered ? seconds : Math.min(seconds, FLIGHT_LIMIT_SECONDS)) * STEPS_PER_SECOND + STEP_ROUNDING_TOLERANCE);
-      if (target <= step || result || disqualified || failure) return;
+      if (finished() || target < step) return;
       const start = step * DT;
-      demand = pedalWatts;
-      turnInput = Math.max(-1, Math.min(1, turnInput));
-      pilotInput = Math.max(-1, Math.min(1, pilotInput));
-      const turnDegrees = turnInput * profile.rudderLimitDeg;
-      if (turnDegrees !== rudderDeg) {
-        rudderDeg = turnDegrees;
-        clearance = state.height + contactShape(state, loads).bottom;
-      }
-      while (step < target && !result && !disqualified && !failure) integrate(pilotInput, turnInput);
-      const end = failure?.t ?? disqualified?.t ?? result?.duration ?? step * DT;
-      recordCommand(inputs, pilotInput, start, end);
-      recordCommand(turnInputs, turnInput, start, end);
+      turnInput = clamp(turnInput, -1, 1);
+      pilotInput = clamp(pilotInput, -1, 1);
+      // Controls are held up to the supplied time. Keep fractional edges
+      // even when several sensor samples arrive inside one physics tick.
+      let withinStep = false;
       if (powered) {
-        const last = powerInputs.at(-1);
-        if (last?.watts === demand) last.end = end;
-        else powerInputs.push({ start, end, watts: demand });
+        const until = Math.abs(seconds * STEPS_PER_SECOND - target) <= STEP_ROUNDING_TOLERANCE ? target * DT : seconds;
+        if (until <= history.time) return;
+        withinStep = history.record(start, until, pilotInput, turnInput);
       }
-      if (!powered && !result && !disqualified && !failure && step >= FLIGHT_LIMIT_SECONDS * STEPS_PER_SECOND) {
+      if (target === step) return;
+      demand = pedalWatts;
+      const turnDegrees = turnInput * profile.rudderLimitDeg;
+      if (!profile.rudderControl && turnDegrees !== state.rudderDeg) {
+        state.rudderDeg = turnDegrees;
+        currentShape = contactShape(state, loads);
+        clearance = state.height + currentShape.bottom;
+      }
+      if (withinStep) integrate(pilotInput, turnInput, true);
+      while (step < target && !finished()) integrate(pilotInput, turnInput);
+      const end = flightTime();
+      if (powered) {
+        recordCommand(powerInputs, 'watts', demand, start, end);
+        if (finished()) history.trim(end);
+      } else {
+        if (pilotInput) recordCommand(inputs, 'direction', pilotInput, start, end);
+        if (turnInput) recordCommand(turnInputs, 'direction', turnInput, start, end);
+      }
+      if (!powered && !finished() && step >= FLIGHT_LIMIT_SECONDS * STEPS_PER_SECOND) {
         throw new Error('Flight did not reach the water within the simulation window.');
       }
     },
@@ -298,35 +396,57 @@ export function simulateFlight(design, hull, options) {
 
 export function poseAt(run, t) {
   if (t >= run.duration) return run.samples.at(-1);
-  // The rudder follows the held command; the elevator travels between deflections.
   const profile = aircraftProfile(run.aircraftId);
   const time = Math.max(0, t);
-  const held = inputs => inputs?.find(input => input.start <= time && time < input.end)?.direction ?? 0;
-  const rudderDeg = held(run.turnInputs) * profile.rudderLimitDeg;
-  // Power is a held command. Rotor phase stays unwrapped between samples.
-  const power = profile.propulsion && (run.powerInputs?.find(input => input.start <= time && time < input.end)?.watts
-    ?? profile.propulsion.power);
-  if (t <= 0) return { ...run.samples[0], rudderDeg, ...(profile.propulsion && { watts: run.samples[0].reserve == null ? power : pedalEffort(power, run.samples[0].reserve, DT, run.samples[0].criticalPower).watts }) };
-  const i = Math.min(Math.floor(t * SAMPLES_PER_SECOND), run.samples.length - 2);
-  const a = run.samples[i], b = run.samples[i + 1], fraction = (t - a.t) / (b.t - a.t);
-  const elevatorDeg = replayElevator(a, t, run.inputs ?? [], profile);
-  const lerp = key => a[key] + fraction * (b[key] - a[key]);
-  return {
-    t, gustOffset: run.gustOffset ?? 0, right: lerp('right'), forward: lerp('forward'), heading: lerp('heading'), bank: lerp('bank'), track: lerp('track'),
-    ...(profile.propulsion && { windTime: time + (run.launch?.windTimeOffset ?? 0), watts: a.reserve == null ? power : pedalEffort(power, lerp('reserve'), DT, a.criticalPower).watts,
-      rpm: lerp('rpm'), propellerAngle: lerp('propellerAngle'),
-      ...(a.reserve !== undefined && { reserve: lerp('reserve'), crankAngle: lerp('crankAngle'), courseLeg: a.courseLeg, courseTime: a.courseTime }) }),
-    wing: interpolateWing(a.wing, b.wing, fraction),
-    rudderDeg, elevatorDeg, sideslipDeg: lerp('sideslipDeg'), rollRate: lerp('rollRate'), pitchRate: lerp('pitchRate'), yawRate: lerp('yawRate'),
-    distance: lerp('distance'), pathLength: lerp('pathLength'), height: lerp('height'), bottomHeight: lerp('bottomHeight'),
-    pitch: lerp('pitch'), speed: lerp('speed'), groundSpeed: lerp('groundSpeed'), verticalSpeed: lerp('verticalSpeed'),
-    bodyShift: a.bodyShift === undefined ? undefined : lerp('bodyShift'), shift: lerp('shift'), headwind: lerp('headwind'), updraft: lerp('updraft'),
+  const power = profile.propulsion && (heldCommand(run.powerInputs, time)?.watts ?? profile.propulsion.power);
+  const i = t <= 0 ? 0 : Math.min(Math.floor(t * SAMPLES_PER_SECOND), run.samples.length - 2);
+  const a = run.samples[i];
+  const rudderDeg = profile.rudderControl
+    ? replayControl(a.rudderDeg ?? 0, a.t, time, run.turnInputs ?? [], profile.rudderLimitDeg, profile.rudderControl)
+    : (heldCommand(run.turnInputs, time)?.direction ?? 0) * profile.rudderLimitDeg;
+  const wattsAt = (reserve, cadence, activation) => {
+    const available = a.reserve == null ? power : availablePower(power, reserve, DT, a.criticalPower);
+    return cadence === undefined ? available : pedalPower(available, cadence * propTurnsPerCrank * RAD_PER_RPM, activation);
   };
-}
+  if (t <= 0) return { ...a, rudderDeg, ...(profile.propulsion && { watts: wattsAt(a.reserve, a.cadence, a.activation) }) };
 
-function interpolateWing(a, b, fraction) {
-  if (!a || !b) return undefined;
-  const mix = key => a[key] + fraction * (b[key] - a[key]);
-  return { leftTip: mix('leftTip'), rightTip: mix('rightTip'), leftTwist: mix('leftTwist'), rightTwist: mix('rightTwist'),
-    leftMoment: mix('leftMoment'), rightMoment: mix('rightMoment'), utilization: mix('utilization'), failedSide: null };
+  const b = run.samples[i + 1], fraction = (t - a.t) / (b.t - a.t);
+  const elevatorDeg = replayControl(a.elevatorDeg, a.t, t, run.inputs ?? [], profile.elevatorLimitDeg, profile.elevatorControl);
+  const blend = fields => interpolate(a, b, fraction, fields);
+  const pose = { t, ...(a.waveAir && { waveAir: true }), gustOffset: run.gustOffset ?? 0, ...blend(['right', 'forward', 'heading', 'bank', 'track']) };
+  if (a.waveWeather) pose.waveWeather = a.waveWeather;
+  if (!profile.propulsion && a.crosswind !== undefined) pose.crosswind = a.crosswind + fraction * (b.crosswind - a.crosswind);
+  if (profile.propulsion) {
+    // Power is held and rotor phase stays unwrapped between samples.
+    let from = a, to = b;
+    for (const point of run.driveTransitions?.[i] ?? []) {
+      if (time < point.t) { to = point; break; }
+      from = point;
+    }
+    replayDrive(pose, from, to, time);
+    if (a.frontWheelAngle !== undefined) Object.assign(pose, blend(['frontWheelAngle', 'rearWheelAngle', 'frontRimSpeed', 'rearRimSpeed']));
+    if (a.frontCompression != null || b.frontCompression != null) {
+      for (const key of ['frontCompression', 'rearCompression'])
+        pose[key] = (a[key] ?? 0) * (1 - fraction) + (b[key] ?? 0) * fraction;
+    }
+    if (a.rotorMode) pose.rotorMode = a.rotorMode;
+    pose.windSurface = a.windSurface;
+    pose.windTime = time + (run.launch?.windTimeOffset ?? 0);
+    if (a.reserve !== undefined) Object.assign(pose, { courseLeg: a.courseLeg, courseTime: a.courseTime });
+    pose.watts = wattsAt(pose.reserve, pose.cadence, pose.activation);
+  }
+  const wing = a.wing && b.wing ? interpolate(a.wing, b.wing, fraction, [
+    'leftTip', 'rightTip', 'leftTwist', 'rightTwist', 'leftMoment', 'rightMoment', 'utilization',
+  ]) : undefined;
+  if (wing) wing.failedSide = null;
+  if (wing && a.wing.leftTipRate !== undefined && b.wing.leftTipRate !== undefined)
+    Object.assign(wing, interpolate(a.wing, b.wing, fraction, ['leftTipRate', 'rightTipRate']));
+  if (wing && a.wing.leftTension !== undefined && b.wing.leftTension !== undefined)
+    Object.assign(wing, interpolate(a.wing, b.wing, fraction, ['leftTension', 'rightTension']));
+  const motion = blend([
+    'sideslipDeg', 'rollRate', 'pitchRate', 'yawRate', 'distance', 'pathLength', 'height', 'bottomHeight',
+    'pitch', 'speed', 'groundSpeed', 'verticalSpeed', 'bodyShift', 'shift', 'headwind', 'updraft',
+  ]);
+  if (a.bodyShift === undefined) motion.bodyShift = undefined;
+  return { ...pose, wing, rudderDeg, elevatorDeg, ...motion };
 }

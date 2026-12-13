@@ -1,19 +1,28 @@
-// A crew-supported, level fuselage follows the inclined deck until the wheel
-// unloads or runs out of deck. Time is relative to GO throughout this module.
+import { clamp, interpolate } from './simulation.js';
+// Platform crews hold pitch along the sloped deck. On a runway the
+// axle reactions determine pitch and heave. All times are relative to GO.
+import { ROLLING_COEFFICIENT } from './ren-wheels.js';
+import { runwayRoll } from './runway-roll.js';
+import { GRAVITY } from './units.js';
+import { gripBend, lineLength, weightPerMetre } from './recovery-line.js';
+import { wingGripSpan } from './runway-support.js';
+import { sparAt, lineBend, dryWing, renBendStiffness, REN_STRUCTURE } from './ren-wing.js';
 import { releaseState } from './aircraft-dynamics.js';
 import { RAMP_LENGTH } from './launch.js';
+import { advanceWake, createWake } from './ren-aerodynamics.js';
 import { poweredFlightDynamics } from './powered-flight.js';
-import { propTurnsPerCrank, reserveCapacityJ, pedalEffort, riderClimate, riderCriticalPower } from './ren-practice.js';
-import { RAD_PER_RPM } from './units.js';
+import { reserveCapacityJ, availablePower, updateReserve, riderClimate, riderCriticalPower } from './ren-practice.js';
+import { advanceDrive, driveSnapshot, pedalPower } from './ren-drive.js';
 
 export const SPINUP_SECONDS = 4.1;
 const STEP = 1 / 60;
 const MAX_PUSH_N = 75;
-const ROLLING_COEFFICIENT = .025;
+
 const HANDOFF_TRAVEL = 7.6;
 
-function interpolate(a, b, fraction) {
-  return Object.fromEntries(Object.keys(a).map(key => [key, a[key] + (b[key] - a[key]) * fraction]));
+// Only the integrator and the airborne handoff need the panel wake.
+export function groundFrame({ wake, ...frame }) {
+  return frame;
 }
 
 function sampleAt(samples, key, value) {
@@ -32,85 +41,130 @@ function sampleAt(samples, key, value) {
 // With zero remaining deck length the reference point is the start of a
 // level track, so positive wheel travel advances from that point.
 export function levelRunwayTrack(profile, right, forward, heading) {
-  return { edgeRight: right - profile.releaseWheelAft * Math.sin(heading),
+  return { windSurface: 'runway', edgeRight: right - profile.releaseWheelAft * Math.sin(heading),
     edgeForward: forward - profile.releaseWheelAft * Math.cos(heading), edgeHeight: 0,
     heading, rightStep: Math.sin(heading), forwardStep: Math.cos(heading), dropStep: 0,
     deckClearance: profile.deckClearance, length: 0, pushed: 0, push: 0,
     duration: 0, windTimeOffset: 0, speed: 0 };
 }
 
-export function poweredGroundRoll(profile, base, weather, gustOffset, windField) {
-  const plane = profile.propulsion, dynamics = poweredFlightDynamics(profile, base, weather, gustOffset, windField);
+// Displacements are relative to the loaded flight outline, not a straight spar.
+export function parkedWing(profile, pullN = 0) {
+  const tip = -REN_STRUCTURE.trimTip - (dryWing.heave * GRAVITY + lineBend * pullN) / renBendStiffness(profile.mass, GRAVITY);
+  return { leftTip: tip, rightTip: tip, leftTipRate: 0, rightTipRate: 0 };
+}
+
+export function wingState(s) {
+  return { leftTip: s.leftTip, rightTip: s.rightTip, leftTipRate: s.leftTipRate, rightTipRate: s.rightTipRate };
+}
+
+function advanceWing(s, mid, rate, dt) {
+  return { leftTip: s.leftTip + dt * mid.leftTipRate, rightTip: s.rightTip + dt * mid.rightTipRate,
+    leftTipRate: s.leftTipRate + dt * rate.leftTipRate, rightTipRate: s.rightTipRate + dt * rate.rightTipRate };
+}
+
+export function poweredGroundRoll(profile, base, weather, gustOffset, windField, { separationLag, departure, starterForce, riderMotion } = {}) {
+  const dynamics = poweredFlightDynamics(profile, base, weather, gustOffset, windField, { ground: starterForce ? 'guided' : true, separationLag, departure });
+  const runway = starterForce && runwayRoll(profile, dynamics.inertia, ROLLING_COEFFICIENT, starterForce, riderMotion);
   const climate = riderClimate(weather, gustOffset);
   const reference = releaseState(base, true, true, profile);
   const horizontal = Math.hypot(base.rightStep, base.forwardStep);
   const pushed = Math.min(HANDOFF_TRAVEL, base.pushed);
-  function forces(s, watts) {
+  function initialState(t = 0) {
+    const pullN = departure?.lineForceAt(t) ?? 0;
+    const wing = parkedWing(profile, pullN);
+    let cordWeight = 0;
+    if (base.windSurface === 'runway') {
+      // A low attachment leaves some cord on the pavement. Solve the
+      // unloaded equilibrium before spin-up so no artificial bounce starts.
+      const compliance = gripBend / renBendStiffness(profile.mass, GRAVITY);
+      const height = profile.deckClearance + sparAt(wingGripSpan, wing.leftTip);
+      const hanging = height / (1 + weightPerMetre * gripBend * compliance);
+      cordWeight = weightPerMetre * Math.min(lineLength, hanging);
+      wing.leftTip -= cordWeight * compliance;
+      wing.rightTip -= cordWeight * compliance;
+    }
+    const wheelSupport = profile.mass * GRAVITY + 2 * (pullN + cordWeight);
+    return { ...wing, ...runway?.park(wheelSupport), wake: createWake(0, base.rotorMode === 'swirl'), t, speed: 0, travel: 0,
+      omega: 0, inputOmega: 0, propellerAngle: 0, crankAngle: 0, workRate: 0, activation: 0,
+      reserve: reserveCapacityJ, watts: 0, wheelSupport };
+  }
+  function forces(s, watts, held = false) {
     const remaining = (base.length ?? RAMP_LENGTH) - s.travel;
-    const state = { ...reference, omega: s.omega, height: reference.height + remaining * base.dropStep,
+    const state = { ...reference, ...wingState(s), supportedNormal: GRAVITY, wake: s.wake, omega: s.omega, propellerAngle: s.propellerAngle,
+      inputOmega: s.inputOmega, height: reference.height + remaining * base.dropStep,
       forward: reference.forward - remaining * base.forwardStep, right: reference.right - remaining * base.rightStep,
       u: s.speed * horizontal, w: -s.speed * base.dropStep };
+    if (runway) Object.assign(state, { height: s.height, pitch: s.pitch, q: s.q, w: s.w, supportedNormal: undefined });
     const loads = dynamics.loadsAt(state, s.t);
     const rate = dynamics.rates(state, s.t, 0, 0, loads, watts);
-    const support = -plane.mass * (rate.u * base.dropStep + rate.w * horizontal);
+    if (runway) return { ...rate, airspeed: loads.air.speed, axes: loads.axes, acceleration: rate.u + starterForce(s) / profile.mass };
     const buildup = .15 + .85 * Math.min(1, s.travel / 3);
-    const push = MAX_PUSH_N * buildup * base.push * Math.max(0, Math.min(1, (pushed - s.travel) / 1.5));
-    return { airspeed: loads.air.speed, support, pitchAcceleration: rate.q, acceleration: rate.u * horizontal - rate.w * base.dropStep +
-      (push - ROLLING_COEFFICIENT * Math.max(0, support)) / plane.mass, rotor: rate.omega };
+    const push = MAX_PUSH_N * buildup * base.push * clamp((pushed - s.travel) / 1.5, 0, 1);
+    return { wake: rate.wake, airspeed: loads.air.speed, shaftTorque: rate.shaftTorque,
+      ...dynamics.inertia.groundResponse(rate, push, ROLLING_COEFFICIENT, horizontal, base.dropStep, held) };
   }
-  function advance(s, dt, demand, held = false, brakingN = 0) {
-    const start = forces(s, s.watts);
-    const effort = pedalEffort(demand, s.reserve, dt, riderCriticalPower(climate, start.airspeed));
-    const mid = { ...s, t: s.t + dt/2, omega: s.omega + start.rotor * dt/2,
-      speed: held ? 0 : Math.max(0, s.speed + (start.acceleration - brakingN / plane.mass) * dt/2), travel: s.travel + s.speed * dt/2 };
-    const rate = forces(mid, effort.watts);
-    return { t: s.t + dt, wheelSupport: Math.max(0, rate.support), speed: held ? 0 : Math.max(0, s.speed + (rate.acceleration - brakingN / plane.mass) * dt),
-      travel: s.travel + mid.speed * dt, omega: s.omega + rate.rotor * dt,
-      angle: s.angle + mid.omega * dt, reserve: effort.reserve, watts: effort.watts };
+  function advance(s, dt, demand, held = false, start = forces(s, s.watts, held)) {
+    const critical = riderCriticalPower(climate, start.airspeed);
+    const request = availablePower(demand, s.reserve, dt, critical);
+    const mid = { ...s, ...advanceWing(s, s, start, dt/2), wake: advanceWake(s.wake, start.wake, dt/2), t: s.t + dt/2,
+      ...advanceDrive(s, start.shaftTorque, request, dt/2),
+      speed: held ? 0 : Math.max(0, s.speed + start.acceleration * dt/2), travel: s.travel + s.speed * dt/2 };
+    if (runway) {
+      mid.pitch += s.q * dt/2;
+      mid.height += s.w * dt/2;
+    }
+    const rate = forces(mid, request, held);
+    const drive = advanceDrive(s, rate.shaftTorque, request, dt);
+    const motion = runway ? runway.step(s, mid, rate, dt, held, drive) : {
+      wheelSupport: Math.max(0, rate.support), speed: held ? 0 : Math.max(0, s.speed + rate.acceleration * dt),
+      travel: s.travel + mid.speed * dt };
+    return { ...advanceWing(s, mid, rate, dt), ...motion, ...drive, t: s.t + dt, wake: advanceWake(s.wake, rate.wake, dt),
+      reserve: updateReserve(drive.workRate, s.reserve, dt, critical), watts: pedalPower(request, drive.inputOmega, drive.activation) };
   }
-  return { forces, advance };
+  return { initialState, forces, advance };
 }
 
-export function poweredLaunch(profile, base, weather, gustOffset) {
-  const groundRoll = poweredGroundRoll(profile, base, weather, gustOffset);
+export function poweredLaunch(profile, base, weather, gustOffset, separationLag) {
+  const groundRoll = poweredGroundRoll(profile, base, weather, gustOffset, undefined, { separationLag });
   const pushed = Math.min(HANDOFF_TRAVEL, base.pushed);
-  const forces = s => groundRoll.forces(s, 300);
-  let s = { t: -SPINUP_SECONDS, speed: 0, travel: 0, omega: 0, angle: 0, reserve: reserveCapacityJ, watts: 300 };
-  const samples = [s];
-  const advance = (dt, held) => groundRoll.advance(s, dt, 300, held);
+  let s = groundRoll.initialState(-SPINUP_SECONDS);
+  const samples = [groundFrame(s)];
   while (s.t < 0) {
-    s = advance(Math.min(STEP, -s.t), true);
-    samples.push(s);
+    s = groundRoll.advance(s, Math.min(STEP, -s.t), 300, true);
+    samples.push(groundFrame(s));
   }
   const go = samples.length - 1;
-  let normal = forces(s).support;
+  let start = groundRoll.forces(s, s.watts);
+  const acceleration = start.acceleration;
   for (;;) {
-    const next = advance(STEP, false), nextNormal = forces(next).support;
+    const next = groundRoll.advance(s, STEP, 300, false, start);
+    const end = groundRoll.forces(next, next.watts);
+    const normal = start.support, nextNormal = end.support;
     if (next.travel >= RAMP_LENGTH || nextNormal <= 0) {
       const edge = (RAMP_LENGTH - s.travel) / (next.travel - s.travel);
       const unload = nextNormal <= 0 ? normal / (normal - nextNormal) : Infinity;
       s = interpolate(s, next, Math.max(0, Math.min(1, edge, unload)));
-      samples.push(s);
+      samples.push(groundFrame(s));
       break;
     }
     if (next.t > 20 || next.speed <= 0) throw new RangeError('Powered launch failed to clear the deck.');
-    samples.push(next);
+    samples.push(groundFrame(next));
     s = next;
-    normal = nextNormal;
+    start = end;
   }
   const ground = samples.slice(go);
   const remaining = RAMP_LENGTH - s.travel;
   const timeAtTravel = travel => sampleAt(ground, 'travel', travel).t;
   const handoff = sampleAt(ground, 'travel', pushed);
-  return { ...base, speed: s.speed, duration: s.t, pushed: handoff.travel,
-    handoffSpeed: handoff.speed, acceleration: forces(ground[0]).acceleration,
+  return { ...base, releaseWing: wingState(s), wake: s.wake, speed: s.speed, duration: s.t, pushed: handoff.travel,
+    handoffSpeed: handoff.speed, acceleration,
     releaseTravel: s.travel, releaseHeightOffset: remaining * base.dropStep,
     releaseRightOffset: -remaining * base.rightStep, releaseForwardOffset: -remaining * base.forwardStep,
     windTimeOffset: s.t, handoffTime: handoff.t, timeAtTravel,
-    rampSampleAt: time => sampleAt(ground,'t',time),
+    rampSampleAt: time => sampleAt(samples,'t',time),
     driveAt(secondsSinceSpinup) {
       const v = sampleAt(samples,'t',secondsSinceSpinup - SPINUP_SECONDS);
-      return { rpm: v.omega / RAD_PER_RPM, reserve: v.reserve, watts: secondsSinceSpinup > 0 ? 300 : 0,
-        propellerAngle: v.angle, crankAngle: v.angle / propTurnsPerCrank };
+      return driveSnapshot(v);
     } };
 }

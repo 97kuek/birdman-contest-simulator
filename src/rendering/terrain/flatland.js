@@ -1,30 +1,73 @@
 import * as THREE from 'three';
-import { terrainAssets } from './assets.js';
+import { terrainAssets, terrainMaterials } from './assets.js';
 
 let grainPromise;
 
-export function loadSurfaceGrain() {
-  return grainPromise ??= terrainAssets('terrain').texture('flatland-grain.webp').then(texture => {
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.anisotropy = 8;
-    return texture;
+// Start these alongside the GLB so a slow model parse doesn't delay terrain
+// requests. Only the grain tile is shared between the two sites.
+export async function loadGroundTextures(assets) {
+  grainPromise ??= terrainAssets('terrain').texture('flatland-grain.webp').catch(error => {
+    grainPromise = undefined;
+    throw error;
   });
+  const [grain, mask] = await Promise.all([grainPromise, assets.texture('flatland-mask.png')]);
+  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+  grain.anisotropy = 8;
+  mask.flipY = false;
+  mask.anisotropy = 4;
+  return { grain, mask };
+}
+
+// Sand, stones and cut grass share the existing grain atlas. One UV repeat spans
+// grainScale metres in the Blender mesh, independent of camera movement.
+function addCloseGrain(material, grain, scale) {
+  const previous = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  // Local axes stay fixed to the Blender surface at grazing viewing angles.
+  const grass = material.userData.sourceImage === 'fujikawa/mown-grass.webp';
+  material.customProgramCacheKey = () => key + (grass ? '|cutGrass' : '|closeGrain');
+  material.onBeforeCompile = function (shader, renderer) {
+    previous.call(this, shader, renderer);
+    shader.uniforms.closeGrain = { value: grain };
+    shader.uniforms.grainScale = { value: scale };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 grainUv;\nuniform float grainScale;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        grainUv = position.xz / grainScale;
+        #ifdef USE_INSTANCING
+          grainUv += fract(instanceMatrix[3].xz) + position.y * vec2(.52, .73) / grainScale;
+        #endif`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 grainUv;\nuniform sampler2D closeGrain;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 dx = dFdx(grainUv), dy = dFdy(grainUv);
+        // At grazing angles the far end of a pixel can cover several
+        // centimetres while its width still resolves individual blades.
+        // Fade by the geometric mean. Retain full gradients for filtering.
+        float footprint = sqrt(abs(dx.x*dy.y - dx.y*dy.x));
+        vec2 detailUv = mat2(.8,-.6,.6,.8) * grainUv * ${grass ? 'vec2(.94,.23)' : 'vec2(.37)'};
+        vec2 detailDx = dFdx(detailUv), detailDy = dFdy(detailUv);
+        if (footprint < .055) {
+          vec3 grain = textureGrad(closeGrain, grainUv, dx, dy).rgb - .5;
+          float contrast = dot(grain, vec3(.8,.43,1.55));
+          if (footprint < .036) {
+            vec3 flecks = textureGrad(closeGrain, detailUv, detailDx, detailDy).rgb - .5;
+            float relief = dot(flecks, vec3(1.5,-1.1,1.2));
+            contrast += relief * (1.0 - smoothstep(.005,.036,footprint));
+          }
+          float amount = 1.0 - smoothstep(.009,.055,footprint);
+          diffuseColor.rgb *= clamp(1.0 + contrast * amount, .38, 1.85);
+        }`);
+  };
 }
 
 // The Blender material stores a north-up land-use mask and its footprint in metres.
 // The three mask channels identify cultivated/playing fields, roads, and shingle.
-export async function addFlatlandDetail(landscape, directory) {
-  const materials = new Set();
-  landscape.traverse(part => {
-    if (part.material?.userData.flatlandMask) materials.add(part.material);
-  });
-  return Promise.all([...materials].map(async material => {
+export function addFlatlandDetail(landscape, { grain, mask }) {
+  for (const material of terrainMaterials(landscape)) {
     const spec = material.userData;
-    const [grain, mask] = await Promise.all([
-      loadSurfaceGrain(), terrainAssets(directory).texture(spec.flatlandMask),
-    ]);
-    mask.flipY = false;
-    mask.anisotropy = 4;
+    if (spec.grainScale) addCloseGrain(material, grain, spec.grainScale);
+    if (!spec.flatlandMask) continue;
     const previous = material.onBeforeCompile;
     const previousKey = material.customProgramCacheKey();
     material.customProgramCacheKey = () => previousKey + '|flatland';
@@ -46,21 +89,27 @@ export async function addFlatlandDetail(landscape, directory) {
           uniform float rowSpacing, rowContrast;
           varying float landViewDepth;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
+          // Derivatives must be taken outside the divergent mask branches.
+          vec2 uvDx = dFdx(vMapUv), uvDy = dFdy(vMapUv);
           if (landViewDepth < 360.0) {
-            vec3 landUse = texture2D(flatlandMask, vMapUv).rgb;
-            vec2 metres = vMapUv * fieldMetres;
-            vec2 field = vec2(dot(metres, fieldAxis), dot(metres, vec2(-fieldAxis.y, fieldAxis.x)));
-            vec3 grains = texture2D(surfaceGrain, field / 5.1).rgb - .5;
-            float row = field.x / rowSpacing;
-            float footprint = fwidth(row);
-            float bands = cos(6.2831853 * row + .20 * sin(field.y * .094))
-              * (1.0 - smoothstep(.16, .49, footprint));
-            float landContrast = dot(landUse, vec3(grains.g * .86 + bands * rowContrast,
-              grains.r * .75, grains.b * 1.2));
-            diffuseColor.rgb *= 1.0 + landContrast * (1.0 - smoothstep(95.0, 360.0, landViewDepth));
+            vec3 landUse = textureGrad(flatlandMask, vMapUv, uvDx, uvDy).rgb;
+            if (any(greaterThan(landUse, vec3(0.)))) {
+              mat2 rows = mat2(fieldAxis.x,-fieldAxis.y,fieldAxis.y,fieldAxis.x);
+              vec2 field = rows * (vMapUv * fieldMetres);
+              vec2 dx = rows * (uvDx * fieldMetres), dy = rows * (uvDy * fieldMetres);
+              vec2 pixel = abs(dx) + abs(dy);
+              vec3 grains = textureGrad(surfaceGrain, field / 5.1, dx / 5.1, dy / 5.1).rgb - .5;
+              mat2 patchScale = mat2(.8, -.6, .6, .8) / 24.7;
+              vec3 patches = textureGrad(surfaceGrain, patchScale * field, patchScale * dx, patchScale * dy).rgb - .5;
+              grains += patches * .55 * (1.0 - smoothstep(.65, 2.8, length(pixel)));
+              float bands = cos(6.2831853 * field.x / rowSpacing + .20 * sin(field.y * .094))
+                * (1.0 - smoothstep(.16, .49, pixel.x / rowSpacing));
+              float landContrast = dot(landUse, vec3(grains.g * .86 + bands * rowContrast,
+                grains.r * .75, grains.b * 1.2));
+              diffuseColor.rgb *= 1.0 + landContrast * (1.0 - smoothstep(95.0, 360.0, landViewDepth));
+            }
           }`);
     };
     material.needsUpdate = true;
-    return mask;
-  }));
+  }
 }

@@ -1,3 +1,4 @@
+import { lakeRange, quantizeRange } from './ultrasonic.js';
 import { CG_HEIGHT } from './aircraft-dynamics.js';
 import { LAUNCH, RAMP_LENGTH } from './launch.js';
 import { RADIANS_PER_DEGREE } from './units.js';
@@ -5,7 +6,7 @@ import { RADIANS_PER_DEGREE } from './units.js';
 // Centreline mounts in the model, metres forward/up from its CG. The pitot tip
 // follows the rendered mast. The electronics board positions are approximations.
 const PITOT_UP = 1.021 - CG_HEIGHT;
-const UNDER = { forward: 0.32, up: 0.008 - CG_HEIGHT };
+export const UNDER = { forward: 0.32, up: 0.008 - CG_HEIGHT };
 const MAIN = { forward: 0.42, up: 0.15 - CG_HEIGHT };
 const AIR = { forward: 0.13, up: 1.019 - CG_HEIGHT };
 const PRESSURE_MOUNTS = [UNDER, MAIN, AIR];
@@ -14,7 +15,6 @@ const STANDING_CG = LAUNCH.edgeHeight + CG_HEIGHT + LAUNCH.deckClearance
   - RAMP_LENGTH * Math.sin(LAUNCH.deckDeg * RADIANS_PER_DEGREE);
 const STANDING_PITCH = LAUNCH.pitchDeg * RADIANS_PER_DEGREE;
 const PLATFORM_DATUM = 10.6; // 25th_Main1_denso.ino, const_platform_m
-const SONAR_LIMIT = 8; // EM_Under_denso.ino returns the sentinel 10 m beyond 8 m.
 
 // Ideal centreline pitot, with axial pressure recovery approximated by projection.
 // Pitch-up moves the mast tip aft. Roll/yaw make no axial velocity at a centreline mount.
@@ -36,17 +36,16 @@ function pressureAltitude(s, sp, upVertical) {
   return estimates.sort((a, b) => a - b)[1];
 }
 
-function sonarRange(s, onDeck, cp, sp, cb, upVertical) {
-  // Intersect a body-down ray with the mean lake surface or the sloped platform.
-  const slope = onDeck ? DECK_SLOPE : 0;
+function deckRange(s, cp, sp, cb, upVertical) {
+  const slope = DECK_SLOPE;
   const ch = Math.cos(s.heading ?? 0), sh = Math.sin(s.heading ?? 0);
   const upForward = -sp * cb * ch - Math.sin(s.bank ?? 0) * sh;
   const upNormal = upVertical + slope * upForward;
   if (upNormal <= 0) return null;
-  const cgClearance = onDeck ? s.height - LAUNCH.edgeHeight + slope * s.forward : s.height;
+  const cgClearance = s.height - LAUNCH.edgeHeight + slope * s.forward;
   const forwardNormal = sp + slope * cp * ch;
   const range = Math.max(0, (cgClearance + UNDER.forward * forwardNormal) / upNormal + UNDER.up);
-  return range <= SONAR_LIMIT ? Math.floor(range * 100 + 1e-9) / 100 : null;
+  return quantizeRange(range);
 }
 
 function instrumentAudio(silent, airspeed, range) {
@@ -68,7 +67,7 @@ export function readFlightInstruments(sample, aircraftId = 'ryukai') {
   const upVertical = cp * cb;
   const airspeed = pitotSpeed(sample, cp, sp);
   const barometricAltitude = pressureAltitude(sample, sp, upVertical);
-  const ultrasonicRange = sonarRange(sample, onDeck, cp, sp, cb, upVertical);
+  const ultrasonicRange = onDeck ? deckRange(sample, cp, sp, cb, upVertical) : lakeRange(sample, UNDER);
   // Height-based interpolation follows the handoff's 0.3–1.5 m transition,
   // without assuming that the saved sketch's filter state was flown at the contest.
   const weight = onDeck || ultrasonicRange === null ? 0

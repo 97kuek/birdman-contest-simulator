@@ -9,6 +9,7 @@ import struct
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import bmesh
 import bpy
 from mathutils import Matrix
 
@@ -22,28 +23,68 @@ mount = bpy.data.objects["cockpit-display-mount"]
 instrument = mount.instance_collection
 mount.instance_type = "NONE"
 mount.instance_collection = None
-hardware = []
-for part in instrument.all_objects:
-    if part.type != "MESH":
-        raise ValueError(f"Instrument part must be a mesh: {part.name}")
-    obj = bpy.data.objects.new(part.name, part.data)
-    mount.users_collection[0].objects.link(obj)
-    obj.parent = mount
-    obj.matrix_parent_inverse = Matrix.Identity(4)
-    obj.matrix_local = Matrix.Translation(-instrument.instance_offset) @ part.matrix_world
+# Join in the linked instrument's coordinates, before attaching to a particular
+# aircraft. Both gliders must export a byte-identical optional detail model.
+detail = "instrument-gps" if name == "ren" else "instrument-air-data"
+
+
+def combine(parts):
+    bpy.ops.object.select_all(action="DESELECT")
+    objects = []
+    for part in parts:
+        obj = bpy.data.objects.new(part.name, part.data)
+        mount.users_collection[0].objects.link(obj)
+        obj.matrix_world = Matrix.Translation(-instrument.instance_offset) @ part.matrix_world
+        obj.select_set(True)
+        objects.append(obj)
+    body = objects[0]
+    body.data = body.data.copy()
+    bpy.context.view_layer.objects.active = body
+    if len(objects) > 1:
+        bpy.ops.object.join()
+    return body
+
+
+def attach(obj, part_name):
+    obj.name = part_name
     obj["excludeFromHull"] = True
-    if part.get("partName") == "cockpit-screen":
-        obj.name = "cockpit-screen"
-    else:
-        hardware.append(obj)
-bpy.ops.object.select_all(action="DESELECT")
-for obj in hardware:
-    obj.select_set(True)
-body = hardware[0]
-body.data = body.data.copy()
-bpy.context.view_layer.objects.active = body
-bpy.ops.object.join()
-body.name = "cockpit-instrument-hardware"
+    obj.parent = mount
+
+
+parts = list(instrument.all_objects)
+if not all(p.type == "MESH" for p in parts):
+    raise ValueError("Instrument parts must be meshes")
+screen, = [p for p in parts if p.get("partName") == "cockpit-screen"]
+parts.remove(screen)
+hardware = combine(parts)
+hardware.name = detail
+with TemporaryDirectory() as directory:
+    glb = Path(directory) / (detail + ".glb")
+    bpy.ops.export_scene.gltf(filepath=str(glb), use_selection=True, export_extras=False,
+                              export_animations=False, export_materials="EXPORT")
+    target = root / "assets" / "models" / (detail + ".glb.gz")
+    target.write_bytes(gzip.compress(glb.read_bytes(), compresslevel=9, mtime=0))
+bpy.data.objects.remove(hardware, do_unlink=True)
+
+# Keep the casing, jaws and support in one draw. Omit sub-4 mm layers
+# and fittings smaller than 24 mm. The screen is shared by both levels.
+attach(combine([screen]), "cockpit-screen")
+body = combine(p for p in parts if min(p.dimensions) > .004 and max(p.dimensions) > .024)
+attach(body, "cockpit-instrument-hardware")
+body["detailAsset"] = detail
+bm = bmesh.new()
+bm.from_mesh(body.data)
+bmesh.ops.dissolve_limit(bm, angle_limit=.36, verts=list(bm.verts), edges=list(bm.edges))
+for face in bm.faces:
+    face.material_index = 0
+bm.to_mesh(body.data)
+bm.free()
+body.data.materials.clear()
+mat = bpy.data.materials.new("Instrument | graphite shell")
+mat.diffuse_color = (.025, .033, .042, 1)
+body.data.materials.append(mat)
+body.data.update()
+
 bpy.ops.object.select_all(action="DESELECT")
 for obj in assembly.all_objects:
     if obj.get("wingSide"):

@@ -37,6 +37,11 @@ export function createHeadingInput(readHeading, setHeading) {
   };
 }
 
+function onPointerEnd(element, release) {
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    element.addEventListener(event, release);
+}
+
 export function bindPilotControls({
   isFlying,
   isAiming,
@@ -44,23 +49,27 @@ export function bindPilotControls({
   readHeading,
   setHeading,
   confirmHeading,
-  advanceToInputTime, readTime,
+  advanceToInputTime, advanceToTiltTime, readTime,
 }) {
-  const tilt = setupTiltControl();
+  const tilt = setupTiltControl(() => { if (isFlying()) advanceToTiltTime(); });
   const held = new Map();
   const padPointers = new Map();
-  const padButtons = [...$('touch-controls').querySelectorAll('[data-command]')];
+  const pads = $('touch-controls');
+  const padButtons = pads.querySelectorAll('[data-command]');
   let touch = null;
   function pilotInput(axis = 1) {
-    const directions = new Set(held.values());
-    if (directions.has(axis) || directions.has(-axis)) return Number(directions.has(axis)) - Number(directions.has(-axis));
-    return tilt.value(axis);
+    let command;
+    for (const value of held.values()) {
+      if (Math.abs(value) !== axis) continue;
+      if (command && command !== value) return 0;
+      command = value;
+    }
+    return command ? Math.sign(command) : tilt.value(axis);
   }
   function showInput() {
     for (const button of padButtons) {
-      const command = Number(button.dataset.command),
-        axis = Math.abs(command);
-      button.toggleAttribute('data-engaged', pilotInput(axis) === Math.sign(command));
+      const command = Number(button.dataset.command);
+      button.toggleAttribute('data-engaged', pilotInput(Math.abs(command)) === Math.sign(command));
     }
   }
   function clearInput() {
@@ -90,16 +99,13 @@ export function bindPilotControls({
       if (button.hasPointerCapture(e.pointerId) && !button.contains(document.elementFromPoint(e.clientX, e.clientY)))
         heading.end(e.pointerId, readTime(), false);
     };
-    button.onpointerup = (e) => heading.end(e.pointerId, readTime(), true);
-    for (const event of ['pointercancel', 'lostpointercapture'])
-      button.addEventListener(event, (e) => heading.end(e.pointerId, readTime(), false));
+    onPointerEnd(button, e => heading.end(e.pointerId, readTime(), e.type === 'pointerup'));
     // Enter and assistive-technology activation have no press duration.
     button.onclick = (e) => {
       if (isAiming() && e.detail === 0) setHeading(readHeading() + direction * TAP_HEADING_DEGREES);
     };
   }
   // Each finger owns one axis. Sliding off its buttons returns that axis to neutral.
-  const pads = $('touch-controls');
   pads.onpointerdown = (e) => {
     const button = e.target.closest('[data-command]');
     if (!isFlying() || !button || e.button !== 0) return;
@@ -116,11 +122,9 @@ export function bindPilotControls({
     const button = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-command]');
     setInput(e.pointerId, axis.contains(button) ? Number(button.dataset.command) : 0);
   };
-  function liftFinger(e) {
+  onPointerEnd(pads, e => {
     if (padPointers.delete(e.pointerId)) setInput(e.pointerId, 0);
-  }
-  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    pads.addEventListener(event, liftFinger);
+  });
   // Non-pointer activation (keyboard or assistive technology) applies a short input.
   pads.onclick = (e) => {
     const button = e.target.closest('[data-command]');
@@ -131,29 +135,19 @@ export function bindPilotControls({
   };
   const arrows = { ArrowDown: 1, ArrowUp: -1, ArrowLeft: -2, ArrowRight: 2 };
   window.addEventListener('keydown', (e) => {
-    if (
-      e.altKey ||
-      e.ctrlKey ||
-      e.metaKey ||
-      e.target.closest?.('input, select, textarea, dialog, [contenteditable=true]')
-    )
-      return;
-    const command = arrows[e.key],
-      aiming = isAiming();
-    if (aiming && Math.abs(command) === 2) {
-      e.preventDefault();
-      if (!e.repeat) heading.begin(e.key, Math.sign(command), readTime());
-    } else if (
-      aiming &&
-      e.code === 'Space' &&
-      (!e.target.closest?.('button') || e.target.closest('#align-panel'))
-    ) {
-      e.preventDefault();
-      if (!e.repeat) confirmHeading();
-    } else if (isFlying() && command) {
-      e.preventDefault();
-      if (!e.repeat) setInput(e.key, command);
-    }
+    if (e.altKey || e.ctrlKey || e.metaKey ||
+        e.target.closest?.('input, select, textarea, dialog, [contenteditable=true]')) return;
+    const command = arrows[e.key];
+    const aiming = isAiming();
+    const turn = aiming && Math.abs(command) === 2;
+    const launch = aiming && e.code === 'Space' &&
+      (!e.target.closest?.('button') || e.target.closest('#align-panel'));
+    if (!turn && !launch && !(isFlying() && command)) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (turn) heading.begin(e.key, Math.sign(command), readTime());
+    else if (launch) confirmHeading();
+    else setInput(e.key, command);
   });
   window.addEventListener('keyup', (e) => {
     heading.end(e.key, readTime(), true);
@@ -162,7 +156,6 @@ export function bindPilotControls({
       setInput(e.key, 0);
     }
   });
-  // A held drag on the pilot's viewport gives touch screens the same two input axes.
   const canvas = $('canvas-host');
   // On the platform, a touch belongs to aiming, even in the orbit camera.
   // Half a screen of travel takes the nose from centre to the heading limit.
@@ -192,9 +185,7 @@ export function bindPilotControls({
     swipe = null;
     if (tap) confirmHeading();
   }, true);
-  for (const event of ['pointercancel', 'lostpointercapture']) {
-    canvas.addEventListener(event, e => { if (swipe?.id === e.pointerId) swipe = null; });
-  }
+  // In flight, a held drag on the pilot's viewport controls both axes.
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch' || !isFlying() || view() !== 'pilot' || touch) return;
     touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -207,13 +198,13 @@ export function bindPilotControls({
     setInput('touch-turn', Math.abs(dx) > DRAG_DEAD_ZONE_PX ? 2 * Math.sign(dx) : 0);
     setInput('touch-pitch', Math.abs(dy) > DRAG_DEAD_ZONE_PX ? Math.sign(dy) : 0);
   });
-  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    canvas.addEventListener(event, (e) => {
-      if (e.pointerId !== touch?.id) return;
-      touch = null;
-      setInput('touch-turn', 0);
-      setInput('touch-pitch', 0);
-    });
+  onPointerEnd(canvas, e => {
+    if (e.pointerId === swipe?.id) swipe = null;
+    if (e.pointerId !== touch?.id) return;
+    touch = null;
+    setInput('touch-turn', 0);
+    setInput('touch-pitch', 0);
+  });
   function releaseInput() {
     heading.cancel();
     swipe = null;

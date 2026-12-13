@@ -7,6 +7,7 @@ import gzip
 import json
 import struct
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -16,6 +17,8 @@ from mathutils import Euler
 
 ROOT = Path(bpy.data.filepath).resolve().parents[1]
 OUT = ROOT / 'assets/models'
+sys.path.insert(0, str(ROOT / 'analysis'))
+from ground_instances import seat_instances
 
 
 def append_attribute(document, binary, values, dimensions):
@@ -62,7 +65,7 @@ def batch_collection_instances(collection, instances):
     return result
 
 
-def export_instances(document, binary, fields, batches):
+def export_instances(document, binary, fields, batches, collection):
     """Encode editable point fields and linked collection placements in glTF axes."""
     transforms = dict(batches)
     colours = {}
@@ -73,6 +76,11 @@ def export_instances(document, binary, fields, batches):
             (v.co, Euler(mesh.attributes['rotation'].data[i].vector).to_quaternion(),
              mesh.attributes['scale'].data[i].vector)
             for i, v in enumerate(mesh.vertices)]
+        prototype = bpy.data.objects[name]
+        if prototype.get('detailRadius'):
+            pads = seat_instances(collection, field, prototype, transforms[name])
+            node = next(n for n in document['nodes'] if n.get('name') == name)
+            node.setdefault('extras', {})['groundPads'] = pads
         if mesh.attributes.get('tint'):
             colours[name] = [v.vector[:] for v in mesh.attributes['tint'].data]
     if not transforms:
@@ -106,6 +114,11 @@ def scene_textures(document):
                 if not image_path.is_relative_to(ROOT / 'assets'):
                     raise ValueError(f'Place the venue image in assets/: {image_path}')
                 source = str(image_path.relative_to(ROOT / 'assets'))
+        if extras.get('dayTint'):
+            material.setdefault('extensions', {})['KHR_materials_unlit'] = {}
+            used = document.setdefault('extensionsUsed', [])
+            if 'KHR_materials_unlit' not in used:
+                used.append('KHR_materials_unlit')
         if not source:
             continue
         path = (ROOT / 'assets' / source).resolve()
@@ -131,11 +144,6 @@ def scene_textures(document):
         if texture not in textures:
             textures.append(texture)
         material['pbrMetallicRoughness']['baseColorTexture'] = dict(index=textures.index(texture))
-        if extras.get('dayTint'):
-            material.setdefault('extensions', {})['KHR_materials_unlit'] = {}
-            used = document.setdefault('extensionsUsed', [])
-            if 'KHR_materials_unlit' not in used:
-                used.append('KHR_materials_unlit')
         if 'alphaMode' in extras:
             material['alphaMode'] = extras['alphaMode']
             if material['alphaMode'] == 'MASK':
@@ -155,7 +163,7 @@ def export_collection(scene_name, collection_name, filename, *, landscape=False)
     # Batch the editable runway fixtures by material only for distribution.
     if collection_name == 'Fujikawa Landscape':
         for child in collection.children:
-            if child.name.startswith(('03 |', '04 |')):
+            if child.name.startswith('04 |'):
                 bpy.ops.object.select_all(action='DESELECT')
                 for obj in child.all_objects:
                     obj.select_set(True)
@@ -183,8 +191,8 @@ def export_collection(scene_name, collection_name, filename, *, landscape=False)
                     part.hide_render = False
     bpy.context.view_layer.update()
     if landscape:
-        # DEMs are photographed/unlit. A single normal on these surfaces removes
-        # redundant per-triangle normals introduced during authoring.
+        # Temporarily flatten normals before welding. The compressor derives
+        # packed slope normals after the terrain simplification pass.
         for obj in collection.all_objects:
             if obj.type != 'MESH' or not obj.data.materials or not all(m.get('dayTint') for m in obj.data.materials):
                 continue
@@ -222,7 +230,7 @@ def export_collection(scene_name, collection_name, filename, *, landscape=False)
     size = struct.unpack_from('<I', raw, 12)[0]
     document = json.loads(raw[20:20+size])
     binary = bytearray(raw[28+size:28+size+document['buffers'][0]['byteLength']])
-    export_instances(document, binary, fields, batches)
+    export_instances(document, binary, fields, batches, collection)
     if landscape:
         scene_textures(document)
     document['buffers'][0]['byteLength'] = len(binary)

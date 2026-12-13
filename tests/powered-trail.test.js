@@ -6,7 +6,7 @@ import { FLIGHT_LIMIT_SECONDS, SAMPLES_PER_SECOND } from '../src/domain/flight.j
 
 test('滑空機の時間枠を超えた軌跡でも途中の座標を維持し、着水までシークできる', () => {
   const facility = new Group();
-  const trail = createFlightTrail(null, '#fff', { facility, release() {} });
+  const trail = createFlightTrail(null, '#fff', facility);
   const line = facility.children[0].children[0];
   const count = (FLIGHT_LIMIT_SECONDS + 10) * SAMPLES_PER_SECOND;
   const samples = Array.from({ length: count }, (_, i) => ({ right: i, forward: 2 * i, height: 3 }));
@@ -22,5 +22,10 @@ test('滑空機の時間枠を超えた軌跡でも途中の座標を維持し�
   assert.equal(line.geometry.drawRange.count, 3 * SAMPLES_PER_SECOND + 1);
   assert.equal(trail.replayTo(run, run.duration), true);
   assert.equal(line.geometry.drawRange.count, count);
+  const disposed = new Set();
+  const resources = facility.children[0].children.flatMap(mesh => [mesh.geometry, mesh.material]);
+  for (const resource of resources) resource.addEventListener('dispose', () => disposed.add(resource));
   trail.dispose();
+  assert.equal(facility.children.length, 0);
+  assert.equal(disposed.size, resources.length);
 });

@@ -1,6 +1,8 @@
-import { projectHalfWing, wingFoldDirection } from './wing-contact.js';
+import { lakeWaves, surfaceAt } from './lake-waves.js';
+import { lowerContact, includeVertex, projectHalfWing, wingFoldDirection } from './wing-contact.js';
+import { coastPedals } from './ren-drive.js';
 import { windAt } from './weather.js';
-import { RADIANS_PER_DEGREE, RAD_PER_RPM } from './units.js';
+import { RADIANS_PER_DEGREE } from './units.js';
 
 // A convex hull of (aft, up) vertices is sufficient for straight, wings-level flight.
 export function hull2D(points) {
@@ -23,7 +25,7 @@ export function hull2D(points) {
 export function hullAtControls(hull, rudderDeg, elevatorDeg = 0, wing) {
   const turn = rudderDeg && hull.fin, pitch = elevatorDeg && hull.elevator;
   const flexible = !!wing && !!hull.wings;
-  if (!turn && !pitch) {
+  if (!turn && !pitch && (!flexible || hull.bodySpatial)) {
     return flexible ? { planar: hull.bodyPlanar, spatial: hull.bodySpatial, wings: hull.wings, wing } : hull;
   }
   let fin = hull.fin ?? [], elevator = hull.elevator ?? [];
@@ -54,30 +56,62 @@ export function hullAtRudder(hull, degrees) {
 }
 
 // Project model vertices about the CG. Banking requires the three-dimensional hull.
-export function geometryAt(pitch, hull, bank = 0) {
+export function geometryAt(pitch, hull, bank = 0, surface) {
   const cp = Math.cos(pitch), sp = Math.sin(pitch), cb = Math.cos(bank), sb = Math.sin(bank);
-  let bottom = Infinity, aft = -Infinity, contactAft = 0, contactSide = 0, tailSide = 0;
-  for (const [z, y, x = 0] of ((bank && hull.spatial) || hull.planar || hull)) {
-    const bankedUp = y * cb - x * sb;
-    const vertical = bankedUp * cp - z * sp;
-    const back = z * cp + bankedUp * sp;
-    if (vertical < bottom) {
-      bottom = vertical;
-      contactAft = back;
-      contactSide = x * cb + y * sb;
-    }
-    if (back > aft) {
-      aft = back;
-      tailSide = x * cb + y * sb;
-    }
+  const shape = { bottom: Infinity, aft: -Infinity, contactAft: 0, contactSide: 0, tailSide: 0 };
+  if (surface) shape.surface = surface;
+  for (const [z, y, x = 0] of (((bank || surface) && hull.spatial) || hull.planar || hull)) {
+    includeVertex(shape, z, y, x, cp, sp, cb, sb);
   }
-  const shape = { bottom, aft, contactAft, contactSide, tailSide };
   if (hull.wing) {
     const { leftTip, leftTwist, rightTip, rightTwist } = hull.wing;
     projectHalfWing(hull.wings.left, leftTip, leftTwist, wingFoldDirection(hull.wing, 'left'), pitch, bank, shape);
     projectHalfWing(hull.wings.right, rightTip, rightTwist, wingFoldDirection(hull.wing, 'right'), pitch, bank, shape);
   }
   return shape;
+}
+
+// Rotate the two blade shells relative to the hub before applying bank.
+// Skip vertex projection when even the lowest swept point clears the body.
+export function projectRotor(shape, rotor, { pitch, bank, propellerAngle }) {
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), cb = Math.cos(bank), sb = Math.sin(bank);
+  const hub = rotor.up * cb * cp - rotor.aft * sp;
+  shape.bodyBottom = shape.bottom;
+  shape.rotorFloor = hub - rotor.radius * Math.abs(cp) - rotor.thickness * Math.abs(sp) - (shape.surface?.bound ?? 0);
+  if (shape.rotorFloor >= shape.bottom) return shape;
+  const c = Math.cos(propellerAngle - bank), s = Math.sin(propellerAngle - bank);
+  for (const [z, y, x] of rotor.blades) {
+    const up = rotor.up * cb + y * c + x * s;
+    const vertical = up * cp - (rotor.aft + z) * sp;
+    if (vertical >= shape.bottom + (shape.surface?.bound ?? 0)) continue;
+    if (lowerContact(shape, vertical, (rotor.aft + z) * cp + up * sp, rotor.up * sb + x * c - y * s)) {
+      shape.propellerContact = true;
+    }
+  }
+  return shape;
+}
+
+// A descending blade can enter and leave between two dry endpoints.
+export function rotorImpactFraction(rotor, from, to, first, last, surfaceDuring) {
+  if (Math.min(from.height + first.rotorFloor, to.height + last.rotorFloor) > .01) return Infinity;
+  const wet = f => {
+    const lerp = key => from[key] + f * (to[key] - from[key]);
+    const pose = { pitch: lerp('pitch'), bank: lerp('bank'), propellerAngle: lerp('propellerAngle') };
+    const surface = surfaceDuring?.(f);
+    return lerp('height') + projectRotor({ bottom: Infinity, surface }, rotor, pose).bottom <= 0;
+  };
+  const slices = 8;
+  for (let j = 1; j <= slices; j++) {
+    if (!wet(j / slices)) continue;
+    let low = (j - 1) / slices, high = j / slices;
+    for (let k = 0; k < 14; k++) {
+      const mid = (low + high) / 2;
+      if (wet(mid)) high = mid;
+      else low = mid;
+    }
+    return high;
+  }
+  return Infinity;
 }
 
 // Score the tail position from the launch edge. First water contact can be at another vertex.
@@ -99,21 +133,26 @@ import { waterEntry, WATER_RUNOUT_SECONDS } from './water-entry.js';
 export function waterRunoutPose(contact, seconds, hull, wind) {
   if (seconds <= 0) return contact;
   const t = Math.min(seconds, WATER_RUNOUT_SECONDS), remaining = 1 - t / WATER_RUNOUT_SECONDS;
-  const { failedSide, leftFold, rightFold, leftTip, rightTip, pitchVelocity, bankRate, yaw, ...motion } = waterEntry(contact, hull, t);
+  const { failedSide, leftFailure, rightFailure, leftFold, rightFold, leftTip, rightTip, pitchVelocity, bankRate, yaw, ...motion } = waterEntry(contact, hull, t);
   const { pitch, bank, right, forward, height, track, heading, groundSpeed, verticalSpeed } = motion;
   const windTime = (contact.windTime ?? contact.t ?? 0) + t;
-  const wing = contact.wing && { ...contact.wing, leftTip, rightTip, leftFold, rightFold, failedSide,
+  const wing = contact.wing && { ...contact.wing, leftTip, rightTip, leftFold, rightFold, failedSide, leftFailure, rightFailure,
     leftTwist: contact.wing.leftTwist * remaining, rightTwist: contact.wing.rightTwist * remaining };
   const rudderDeg = (contact.rudderDeg ?? 0) * remaining, elevatorDeg = (contact.elevatorDeg ?? 0) * remaining;
-  const bottom = geometryAt(pitch, hullAtControls(hull, rudderDeg, elevatorDeg, wing), bank).bottom;
-  if (typeof wind === 'string') wind = windAt(wind, { right, forward, height, pathLength: contact.pathLength, gustOffset: contact.gustOffset }, windTime);
+  const body = hull.water ?? hull;
+  const waves = contact.waveWeather && lakeWaves(contact.waveWeather, contact.gustOffset);
+  const surface = waves && surfaceAt(waves, motion, windTime);
+  const shape = geometryAt(pitch, hullAtControls(body, rudderDeg, elevatorDeg, wing), bank, surface);
+  if (body.rotor) projectRotor(shape, body.rotor, motion);
+  const { bottom } = shape;
+  if (typeof wind === 'string') wind = windAt(wind, { right, forward, height, pathLength: contact.pathLength, gustOffset: contact.gustOffset, waveFlow: contact.waveAir && waves?.airAt }, windTime);
   const crosswind = wind.crosswind ?? 0, updraft = wind.updraft ?? 0;
   return { ...contact, ...motion, wing, windTime, rudderDeg, elevatorDeg, bottomHeight: height + bottom,
     speed: Math.hypot(Math.cos(track)*groundSpeed + wind.headwind, Math.sin(track)*groundSpeed + crosswind, verticalSpeed-updraft),
     headwind: wind.headwind * Math.cos(heading) + crosswind * Math.sin(heading), updraft,
+    crosswind: crosswind * Math.cos(heading) - wind.headwind * Math.sin(heading),
     rollRate: bankRate - yaw * Math.sin(pitch), pitchRate: pitchVelocity*Math.cos(bank) + yaw*Math.sin(bank)*Math.cos(pitch),
     yawRate: yaw*Math.cos(bank)*Math.cos(pitch) - pitchVelocity*Math.sin(bank),
     bodyShift: contact.bodyShift === undefined ? undefined : contact.bodyShift * remaining, shift: contact.shift * remaining,
-    ...(contact.rpm === undefined ? {} : { watts: 0, rpm: contact.rpm * remaining ** 3,
-      propellerAngle: contact.propellerAngle + contact.rpm * RAD_PER_RPM * WATER_RUNOUT_SECONDS / 4 * (1 - remaining ** 4) }) };
+    ...(contact.cadence !== undefined && coastPedals(contact, t)) };
 }

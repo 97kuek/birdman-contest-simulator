@@ -29,32 +29,55 @@ test('聯の巡航設計点でプロペラ軸、揚力、抵抗が釣り合い�
   assert.equal(flight.result, null);
   // At finite height 203 W exceeds the new level-flight requirement.
   assert.ok(last.height > first.height);
-  near(last.speed, plane.speed, .001);
-  near(last.propellerAngle - first.propellerAngle, 180 * 144 * RAD_PER_RPM, .1);
-  near(last.pathLength - first.pathLength, 180 * plane.speed, .1);
+  // At finite height, excess thrust pitches the nose slightly down.
+  // The pilot's moving legs exchange energy twice per revolution. Average
+  // six revolutions for trim and integrate the actual time series for travel.
+  const cruise = flight.samples.filter(s => s.t >= first.t && s.t <= last.t);
+  const tail = cruise.filter(s => s.t > last.t - 5);
+  near(tail.reduce((total, s) => total + s.speed, 0) / tail.length, 7.2173, .001);
+  const rpm = tail.map(s => s.rpm);
+  assert.ok(Math.min(...rpm) < 143 && Math.max(...rpm) > 146);
+  const integral = key => cruise.slice(1).reduce((sum, b, i) =>
+    sum + .5 * (b.t - cruise[i].t) * (cruise[i][key] + b[key]), 0);
+  near(last.propellerAngle - first.propellerAngle, integral('rpm') * RAD_PER_RPM, .01);
+  near(last.pathLength - first.pathLength, integral('groundSpeed'), .01);
   assert.equal(readFlightInstruments(last, 'ren').altitude, last.bottomHeight);
 });
 
 test('聯は舵で昇降と左右旋回ができ、風が対地速度と航跡を変える', () => {
-  const control = (pitch, rudder, weather = 'calm') => {
-    const f = create(weather);
+  const control = (pitch, rudder, weather = 'calm', seconds = 5, instantRudder = false) => {
+    const f = createFlight(REN_DESIGN, hull, { weather, instantRudder });
     f.advanceTo(30);
-    f.advanceTo(35, pitch, rudder);
+    f.advanceTo(30 + seconds, pitch, rudder);
     return f.current();
   };
-  const neutral = control(0, 0);
+  const climb = pitch => control(pitch, 0, 'calm', 2.5);
+  const neutral = climb(0), straight = control(0, 0);
   for (const sign of [-1, 1]) {
-    const pitched = control(sign, 0), turned = control(0, sign);
+    const pitched = climb(sign), turned = control(0, sign);
     assert.equal(pitched.elevatorDeg, sign * 10);
     assert.equal(pitched.shift, 0);
     assert.ok(sign * (pitched.height - neutral.height) > .5);
     assert.ok(sign * (pitched.speed - neutral.speed) < -.5);
     assert.equal(turned.rudderDeg, sign * 12.5);
     assert.ok(sign * turned.bank > .05);
-    assert.ok(sign * turned.right > 2);
+    // Same full input for five seconds, with and without fin buildup.
+    const instant = control(0, sign, 'calm', 5, true);
+    assert.ok(sign * (instant.right - straight.right) > 2);
+    near(sign * (turned.right - straight.right), 1.83, .02);
+    assert.ok(sign * (instant.heading - turned.heading) > 0);
     assert.ok(sign * turned.heading > .2);
   }
-  near(control(0, 0, 'tail').groundSpeed - control(0, 0, 'head').groundSpeed, 2.4, .01);
+  // Continuing to pull past the initial climb costs airspeed and lift.
+  const stalled = control(1, 0);
+  assert.ok(stalled.verticalSpeed < 0 && stalled.height < neutral.height);
+  // Resolve wind along the actual heading, including the uncommanded turn.
+  for (const [weather, wind] of [['tail', 1.2], ['head', -1.2]]) {
+    const s = control(0, 0, weather);
+    near(s.headwind, -wind * Math.cos(s.heading), 1e-9);
+    const along = s.groundSpeed * Math.cos(s.track) - wind;
+    near(Math.hypot(along, s.groundSpeed * Math.sin(s.track), s.verticalSpeed), s.speed, 1e-8);
+  }
   const drift = create('cross');
   drift.advanceTo(5);
   const cross = drift.current();
@@ -106,12 +129,18 @@ test('聯の低回転プロペラは前進気流で回され、機体に抵抗�
 });
 
 test('聯の巡航から10秒間、旋回で高度を使い、漕ぎ増すとその損失を補える', () => {
+  // The frame's instantaneous speed oscillates twice per crank revolution.
+  const meanLap = (f, key) => {
+    const start = f.current().crankAngle - 2 * Math.PI;
+    const lap = f.samples.filter(s => s.crankAngle > start);
+    return lap.reduce((sum, s) => sum + s[key], 0) / lap.length;
+  };
   const turnHeights = [];
   for (const watts of [0, 203, 300]) {
     const straight = create(), turn = create();
     straight.advanceTo(90);
     turn.advanceTo(90);
-    const initial = straight.current();
+    const initial = straight.current(), trim = meanLap(straight, 'speed');
     straight.advanceTo(100, 0, 0, watts);
     turn.advanceTo(100, 0, 1, watts);
     const a = straight.current(), b = turn.current();
@@ -120,8 +149,8 @@ test('聯の巡航から10秒間、旋回で高度を使い、漕ぎ増すとそ
     // With a free pitch attitude, power changes climb rate. The speed
     // can oscillate about trim during the longitudinal transient.
     if (watts === 0) assert.ok(a.height < initial.height && a.verticalSpeed < 0);
-    else assert.ok(a.height > initial.height && a.verticalSpeed > 0);
-    if (watts === 203) near(a.speed, plane.speed, .001);
+    else assert.ok(a.height > initial.height && meanLap(straight, 'verticalSpeed') > 0);
+    if (watts === 203) near(meanLap(straight, 'speed'), trim, .001);
     turnHeights.push(b.height);
   }
   assert.ok(turnHeights[0] < turnHeights[1] && turnHeights[1] < turnHeights[2]);
@@ -148,7 +177,14 @@ test('聯はピッチ・バンク・方位を反映した左右の位置で風�
   near(calls[2].height, banked.right.height, 1e-9);
   assert.ok(calls.every(p => p.gustOffset === 17));
   assert.ok(calls[1].forward > calls[2].forward);
-  assert.ok(banked.left.height > banked.right.height && banked.left.drag > banked.right.drag);
+  assert.ok(banked.left.height > banked.right.height);
+  const free = model.loadsAt({ ...level, pitch: .1, bank: .15, heading: Math.PI / 2, height: 1e8 }, 0);
+  // Isolate ground effect at identical incidence and airspeed on each side.
+  for (const side of ['left', 'right']) {
+    near(banked[side].profileDrag, free[side].profileDrag, 1e-10);
+    assert.ok(banked[side].inducedDrag < free[side].inducedDrag);
+  }
+  assert.ok(banked.left.inducedDrag / free.left.inducedDrag > banked.right.inducedDrag / free.right.inducedDrag);
   const high = model.loadsAt({ ...level, height: 1e8 }, 0);
   near(high.drag, plane.thrust, 1e-6);
   assert.ok(flat.drag < high.drag);
@@ -191,9 +227,14 @@ test('聯は尾翼だけに入る風と機体角速度から復元モーメン�
     near(rates(still, { u: plane.speed / 2 }, sign).r, turn.r / 4, 1e-10);
     assert.ok(sign * rates(still, { omega: plane.rpm * RAD_PER_RPM }, sign).r > sign * turn.r);
   }
-  const parked = rates(still, { u: 0, elevatorDeg: 10 }, 1);
-  near(parked.q, 0, 1e-12);
-  near(parked.r, 0, 1e-12);
+  // At zero airspeed and RPM the controls have no authority. An unsupported
+  // drop can still pitch from the offset between added mass and the CG.
+  const drop = rates(still, { u: 0 });
+  const deflected = rates(still, { u: 0, elevatorDeg: 10 }, 1);
+  near(deflected.q, drop.q, 1e-12);
+  near(deflected.r, 0, 1e-12);
+  const ground = poweredFlightDynamics(profile, { edgeRight: 0, edgeForward: 0 }, 'calm', 0, still, { ground: true });
+  near(ground.rates({ ...state, u: 0, elevatorDeg: 10 }, 0, 0, 1).q, 0, 1e-12);
 });
 
 test('聯は自由空間の設計巡航で全力・全モーメントが釣り合う', () => {
@@ -202,4 +243,70 @@ test('聯は自由空間の設計巡航で全力・全モーメントが釣り�
     heading: 0, u: 7.2, v: 0, w: 0, p: 0, q: 0, r: 0, omega: 144 * RAD_PER_RPM, elevatorDeg: 0 };
   const rates = model.rates(state, 0, 0, 0, undefined, 203);
   for (const axis of ['u', 'v', 'w', 'p', 'q', 'r', 'omega']) near(rates[axis], 0, 1e-7);
+});
+
+test('聯の短い当て舵、切り返し、中立復帰は記録のコマ間でも実時間と一致する', () => {
+  const flight = create(), poses = [];
+  flight.advanceTo(30);
+  const step = (frames, input, expected) => {
+    flight.advanceTo(30 + frames / 120, input, input);
+    const sample = flight.current();
+    near(sample.rudderDeg, expected, 1e-9);
+    poses.push(sample);
+  };
+  step(2, 1, 1.25);
+  step(3, 0, 0);
+  step(23, 1, 12.5);
+  step(27, -1, 7.5);
+  step(34, -1, -.625);
+  step(35, 0, 0);
+  flight.advanceTo(200, 0, 0, 0);
+  for (const sample of poses.reverse()) {
+    const replay = poseAt(flight.result, sample.t);
+    near(replay.rudderDeg, sample.rudderDeg, 1e-9);
+    near(replay.elevatorDeg, sample.elevatorDeg, 1e-9);
+  }
+});
+
+test('1ステップの内側で中立まで戻る当て舵も空力に効き、リプレイで舵角を復元できる', () => {
+  const flight = create(), neutral = create();
+  flight.advanceTo(.001);
+  flight.advanceTo(.003, 1, -1);
+  flight.advanceTo(1 / 120);
+  neutral.advanceTo(1 / 120);
+  const pose = flight.current();
+  assert.equal(pose.rudderDeg, 0);
+  assert.equal(pose.elevatorDeg, 0);
+  assert.ok(pose.yawRate < neutral.current().yawRate);
+  assert.ok(pose.pitchRate > neutral.current().pitchRate);
+  flight.advanceTo(200, 0, 0, 0);
+  const run = flight.result;
+  assert.deepEqual(run.turnInputs, [{ start: .001, end: .003, direction: -1 }]);
+  near(poseAt(run, .003).rudderDeg, -.15, 1e-10);
+  near(poseAt(run, .003).elevatorDeg, .036, 1e-10);
+  near(poseAt(run, .0035).rudderDeg, -.075, 1e-10);
+  near(poseAt(run, .005).rudderDeg, 0, 1e-10);
+});
+
+test('聯の複数の切り返しは表示頻度によらず一致し、接水後の入力を記録しない', () => {
+  function run(hz) {
+    const f = create();
+    let frame = 1;
+    for (const [until, pitch, turn] of [[1.003, 0, 0], [1.005, 1, -1], [1.007, -.5, .5],
+      [1.236, .1, -.7], [1.42, 0, 0], [3, -.12, .12]]) {
+      while (frame / hz < until) f.advanceTo(frame++ / hz, pitch, turn);
+      f.advanceTo(until, pitch, turn);
+    }
+    f.advanceTo(200, -.25, .2, 0);
+    return f.result;
+  }
+  const sparse = run(15);
+  assert.equal(sparse.turnInputs.at(-1).end, sparse.duration);
+  assert.equal(sparse.inputs.at(-1).end, sparse.duration);
+  for (const hz of [30, 60, 144]) {
+    const dense = run(hz);
+    assert.deepEqual(dense.turnInputs, sparse.turnInputs);
+    assert.deepEqual(dense.inputs, sparse.inputs);
+    assert.deepEqual(dense.samples, sparse.samples);
+  }
 });

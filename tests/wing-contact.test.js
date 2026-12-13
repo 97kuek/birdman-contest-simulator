@@ -1,3 +1,5 @@
+import { createContactQuery } from '../src/domain/contact-query.js';
+import { createRenAircraft } from '../src/rendering/aircraft/ren.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector3 } from 'three';
@@ -110,3 +112,20 @@ test('QX-25主桁の1Gたわみを半スパンの四分点で三面図に照合�
     assert.ok(Math.abs(interpolated - expected) < .001);
   }
 });
+
+for (const factory of [createAircraft, createQx25Aircraft, createRenAircraft]) {
+  test(factory.name + ' の接触候補を絞っても全剛体頂点と接触位置・最後端が一致する', () => {
+    const hull = modelHull(factory()), project = createContactQuery(hull);
+    for (let i = 0; i < 512; i++) {
+      const t = i / 80;
+      const pitch = i % 13 ? .3 * Math.sin(t) : -1.1;
+      const bank = i % 7 ? .5 * Math.sin(2 * t) : 0;
+      const rudder = i % 3 ? 12 * Math.cos(3 * t) : 0;
+      const elevator = i % 4 ? 9 * Math.sin(4 * t) : 0;
+      const wing = { leftTip: t / 9, rightTip: -t / 8, leftTwist: .02, rightTwist: -.02,
+        failedSide: i % 5 ? null : 'right', rightMoment: -20, foldFraction: t / 7 };
+      const expected = geometryAt(pitch, hullAtControls(hull, rudder, elevator, wing), bank);
+      assert.deepEqual(project(pitch, bank, rudder, elevator, wing), expected);
+    }
+  });
+}

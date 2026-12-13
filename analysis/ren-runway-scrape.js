@@ -1,5 +1,5 @@
 // Replay the prescribed approach and rollout through the same skeleton and
-// wing-line attachment used on screen. The physics grip radius is horizontal.
+// wing-line attachment used on screen. Report the original line anchor even if the runner moves under the panel.
 import { Group, Vector3 } from 'three';
 import { placeAircraft } from '../src/rendering/aircraft-pose.js';
 import { wingGripSpan } from '../src/domain/runway-support.js';

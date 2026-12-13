@@ -35,7 +35,10 @@ test('全力は加速余力を使い、漕ぎ止めると脚が止まってプ�
   assert.ok(depleted.reserve < reserveCapacityJ * .75);
   flight.advanceTo(51,0,0,0);
   const coast = flight.current();
-  assert.equal(coast.crankAngle,depleted.crankAngle);
+  assert.equal(coast.cadence, 0);
+  assert.ok(coast.crankAngle > depleted.crankAngle && coast.crankAngle < depleted.crankAngle + Math.PI / 4);
+  flight.advanceTo(52,0,0,0);
+  assert.equal(flight.current().crankAngle, coast.crankAngle);
   assert.ok(coast.propellerAngle > depleted.propellerAngle && coast.reserve > depleted.reserve);
 });
 

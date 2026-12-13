@@ -1,3 +1,4 @@
+import { clamp } from './simulation.js';
 import { aircraftProfile } from './aircraft-profiles.js';
 
 const ryukai = aircraftProfile();
@@ -16,7 +17,7 @@ function movingMassFraction(profile) {
 // Metres along the aircraft, aft positive. Replay samples store the combined CG.
 export const cgShiftFromBody = (bodyShift, profile = ryukai) => profile.fixedPilot ? 0 : bodyShift * movingMassFraction(profile);
 export const bodyShiftFromCg = (cgShift, profile = ryukai) => profile.fixedPilot ? 0 : cgShift / movingMassFraction(profile);
-export const limitBodyShift = metres => Math.max(-PILOT_SHIFT.maxBodyTravel, Math.min(PILOT_SHIFT.maxBodyTravel, metres));
+export const limitBodyShift = metres => clamp(metres, -PILOT_SHIFT.maxBodyTravel, PILOT_SHIFT.maxBodyTravel);
 
 // Inferred input for the 2025 reference flight. Times are seconds from release.
 // The target moves through the same travel and rate limits as a player's input.
@@ -36,8 +37,6 @@ const PILOT = Object.freeze({
   landingSpeed: 7.9, cruiseSpeedIncrement: 1.95, approachHeight: 2, flareHeight: 1.6,
   speedGain: 0.03, climbGain: 0.06, pitchDamping: 0.2, flareOffset: 0.07, flareClimbGain: 0.12,
 });
-
-const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
 function trimBodyTarget({ pathLength, w, q }, speed, clearance, { pilot, onsetMetres }) {
   const cruise = clamp(clearance / PILOT.approachHeight, 0, 1);

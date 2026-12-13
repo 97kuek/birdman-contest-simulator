@@ -4,14 +4,14 @@ import * as THREE from 'three';
 const axis = new THREE.Vector3(), bend = new THREE.Vector3(), joint = new THREE.Vector3();
 const segment = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
 
-export function placeBone(mesh, start, end, length) {
+function placeBone(mesh, start, end, length) {
   segment.subVectors(end, start);
   mesh.position.copy(start);
   mesh.scale.y = segment.length() / length;
   mesh.quaternion.setFromUnitVectors(down, segment.normalize());
 }
 
-export function reach(limb, from, to, pole) {
+function reach(limb, from, to, pole) {
   axis.subVectors(to, from);
   const distance = Math.max(0.001, axis.length());
   axis.divideScalar(distance);
@@ -27,6 +27,25 @@ export function reach(limb, from, to, pole) {
 }
 
 const start = new THREE.Vector3(), pole = new THREE.Vector3();
+
+export function reachHand(arm, torso, target, limitReach = false, hold = 0) {
+  start.set(arm.sign * .186, .45, 0).applyMatrix4(torso.matrix);
+  // While approaching a moving grip the hand may still be out of range.
+  // Stop at extension instead of lengthening the forearm to meet the target.
+  if (limitReach) {
+    segment.subVectors(target, start);
+    const reach = arm.length + arm.lowerLength - .0001;
+    const distance = segment.length();
+    if (distance > reach) {
+      // The shoulder girdle can follow an overhead grip a little even
+      // with the foot planted. Keep both arm segment lengths fixed.
+      segment.divideScalar(distance);
+      start.addScaledVector(segment, Math.min(.025 * hold, distance - reach));
+      target.copy(start).addScaledVector(segment, reach);
+    }
+  }
+  reach(arm, start, target, pole.set(arm.sign * .85, -1, .05));
+}
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const cycle = 2 * Math.PI;
@@ -45,6 +64,7 @@ export function resetRunner(member) {
   member.lastRoot ??= new THREE.Vector3();
   member.lastRoot.copy(member.root.position);
   for (const leg of member.legs) {
+    leg.release ??= new THREE.Vector3();
     leg.contact ??= new THREE.Vector3();
     leg.ankle ??= new THREE.Vector3();
     leg.planted = false;
@@ -56,17 +76,39 @@ export function resetRunner(member) {
   }
 }
 
+// Local sole contact points in the Blender shoe (forward is -Z). Roll
+// through the heel and toe without translating the supporting tread.
+const heel = .07424, toe = -.15424, soleDepth = .078;
+const pivotOffset = new THREE.Vector3();
+function placeFoot(leg, x, z, yaw, slopeAft, slopeRight, pitch, lift) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const along = slopeAft * c + slopeRight * s;
+  const across = slopeRight * c - slopeAft * s;
+  const groundPitch = -Math.atan(along);
+  const roll = Math.atan(across * Math.cos(groundPitch));
+  leg.end.rotation.set(groundPitch, yaw, roll, 'YXZ');
+  const pivot = pitch < 0 ? toe : heel;
+  const sin = Math.sin(pitch), shift = 1 - Math.cos(pitch);
+  pivotOffset.set(0, pivot * sin - soleDepth * shift, pivot * shift + soleDepth * sin)
+    .applyQuaternion(leg.end.quaternion);
+  const height = soleDepth * Math.hypot(1, slopeAft, slopeRight) + z * slopeAft + x * slopeRight;
+  leg.ankle.set(x, height + lift, z).add(pivotOffset);
+  leg.end.rotateX(pitch);
+}
+
 // Retarget the Blender poses in local metres. The feet follow travel across
 // the runway (also sideways when a starter faces the frame). During support,
-// keep the ankle over one point on the ground while the hips move past it.
+// keep a point of the sole anchored while the hips move past it.
 export function poseRunner(member, speed, dt, action, progress, weight, slopeAft = 0, slopeRight = 0, hold = 0) {
   const { root, torso, head } = member;
-  if (!member.lastRoot) resetRunner(member);
   const run = smoothstep(speed, .03, 3.5);
   const dx = root.position.x - member.lastRoot.x, dz = root.position.z - member.lastRoot.z;
   const distance = Math.hypot(dx, dz);
   const highGrip = hold && Math.min(member.arms[0].grip.y, member.arms[1].grip.y) > 1.40;
-  const strideLength = .54 + (highGrip ? 1.06 : 1.44) * smoothstep(speed, 0, 3.5);
+  // Shorten the stride when shuffling sideways beneath a moving wing.
+  const sideways = action === 'Catch' && distance > 0
+    ? Math.abs(Math.cos(root.rotation.y) * dx - Math.sin(root.rotation.y) * dz) / distance : 0;
+  const strideLength = .54 + (highGrip ? 1.06 : 1.44) * smoothstep(speed, 0, 3.5) * (1 - .32 * sideways);
   const walking = smoothstep(speed, 0, .35);
   member.stride += distance / (strideLength * member.scale);
   const phase = member.stride % 1;
@@ -132,10 +174,15 @@ export function poseRunner(member, speed, dt, action, progress, weight, slopeAft
         x = heldX; z = heldZ;
       } else if (!planted) {
         // Leave the previous toe-off point continuously, even through turns.
-        const flight = smoothstep(swing, 0, 1);
-        const landing = span * walking * .5 + (1 - swing) * (1 - support) * strideLength;
-        x = lerp(heldX, footX + alongX * landing, flight);
-        z = lerp(heldZ, footZ + alongZ * landing, flight);
+        // When a runner brakes to match the wing, the airborne foot
+        // finishes beside the hips, even if the stride phase stalls.
+        const flight = lerp(1, smoothstep(swing, 0, 1), walking);
+        // Carry the airborne foot with the hips from toe-off. Keeping
+        // the old world anchor through swing overextends the trailing leg.
+        if (leg.planted) leg.release.set(heldX, 0, heldZ);
+        const landing = walking * span * .5;
+        x = lerp(leg.release.x, footX + alongX * landing, flight);
+        z = lerp(leg.release.z, footZ + alongZ * landing, flight);
       }
     }
     const footYaw = Math.atan2(-alongX, -alongZ) * walking;
@@ -146,13 +193,37 @@ export function poseRunner(member, speed, dt, action, progress, weight, slopeAft
       leg.hasContact = true;
     }
     leg.planted = planted;
-    leg.ankle.set(x, .078 + run * .225 * clearance ** 2 + z * slopeAft + x * slopeRight, z);
+    const step = footPhase / support;
+    const pitch = planted
+      ? .11 * (1 - smoothstep(step, 0, .16)) - .28 * smoothstep(step, .72, 1)
+      : lerp(-.28, .11, smoothstep(swing, .18, .83)) - .24 * Math.sin(cycle * swing) * clearance;
+    placeFoot(leg, x, z, planted ? leg.contactYaw - yaw : footYaw, slopeAft, slopeRight,
+      pitch * walking, (.035 * walking + .19 * run) * clearance ** 2);
     start.set(sign * .094, 0, 0).applyMatrix4(torso.matrix);
     const reachLength = leg.length + leg.lowerLength - .002;
     const dx = x - start.x, dz = z - start.z;
     const hipHeight = leg.ankle.y + Math.sqrt(Math.max(0, reachLength ** 2 - dx * dx - dz * dz));
     torso.position.y = Math.min(torso.position.y, hipHeight - (start.y - torso.matrix.elements[13]));
-    leg.end.rotation.set(-Math.atan(slopeAft) - .46 * Math.sin(cycle * swing) * clearance * run, planted ? leg.contactYaw - yaw : footYaw, Math.atan(slopeRight), 'YXZ');
+  }
+  // A planted foot can lower the hips after the first reach solve.
+  // Let the chest lean towards the grip without moving the planted shoe
+  // or stretching a forearm. Limit the extra shoulder travel to 7 cm.
+  if (hold && action === 'Catch') {
+    torso.updateMatrix();
+    let lean = 0, pitch = 0, roll = 0;
+    for (const arm of member.arms) {
+      start.set(arm.sign * .186, .45, 0).applyMatrix4(torso.matrix);
+      segment.subVectors(arm.grip, start);
+      const excess = segment.length() - arm.length - arm.lowerLength + .005;
+      if (excess <= lean) continue;
+      lean = excess;
+      segment.normalize();
+      const angle = hold * Math.min(.07, excess) / .45;
+      pitch = angle * segment.z;
+      roll = -angle * segment.x;
+    }
+    torso.rotation.x += pitch;
+    torso.rotation.z += roll;
   }
   torso.updateMatrix();
   for (const leg of member.legs) {

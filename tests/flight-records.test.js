@@ -66,7 +66,7 @@ test('ストレージ取得・読込・書込の失敗や不正な保存値が�
 
 test('再挑戦と履歴表示で、記録板の強調と公式記録の説明を切り替える', t => {
   const elements = Object.fromEntries(
-    ['result-heading', 'result-value', 'result-unit', 'result-replay', 'share-result', 'return-to-setup', 'record-detail', 'record-official', 'record-board']
+    ['result-heading', 'result-score', 'result-value', 'result-unit', 'result-replay', 'share-result', 'return-to-setup', 'record-detail', 'record-official', 'record-board']
       .map(key => [key, { dataset: {}, removeAttribute(key) { delete this[key]; } }]),
   );
   const prev = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -89,7 +89,17 @@ test('再挑戦と履歴表示で、記録板の強調と公式記録の説明�
   const kyushu = { ...run(300), aircraftId: 'qx25' };
   showRecordBoard({ kind: 'scored', run: kyushu, score: records.record(kyushu) });
   assert.match(new URL(elements['share-result'].href).searchParams.get('text'), /^QX-25で 300.00 m/);
+  showRecordBoard({ kind: 'landed', frame: { onPavement: true, sample: { forward: 745.9 } } });
+  assert.equal(elements['result-heading'].textContent, '着陸完了');
+  assert.equal(elements['result-score'].hidden, true);
+  assert.equal(elements['record-detail'].textContent, '滑走路上で停止しました。南端から 746 m。');
+  assert.equal(elements['share-result'].hidden, true);
+  assert.equal(elements['result-replay'].hidden, true);
+  showRecordBoard({ kind: 'aborted', frame: { reason: 'off-runway', sample: { forward: 105 } } });
+  assert.equal(elements['result-heading'].textContent, '地上試験終了');
+  assert.equal(elements['record-detail'].textContent, '試験飛行エリアを外れました。南端から 105 m。');
   showRecordBoard({ kind: 'disqualified' });
+  assert.equal(elements['result-score'].hidden, false);
   assert.equal(elements['result-value'].textContent, '失格');
   assert.equal(elements['result-heading'].textContent, 'ただ今の記録');
   assert.equal(elements['record-board'].dataset.highlight, '');

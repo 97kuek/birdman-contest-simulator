@@ -86,3 +86,46 @@ test('左右の脚のスキンは各機体のボーンに追従する', () => {
     assert.ok(vertices[1][i]().distanceTo(p) < 1e-6);
   }
 });
+
+test('聯の膝裏は深く曲げても太ももから足首まで頂点の順序を保つ', () => {
+  const model = createRenAircraft();
+  const knees = matchingParts(model, 'cycling-knee');
+  let skin;
+  model.traverse(part => {
+    if (part.isSkinnedMesh && part.material.name === 'skin' && part.skeleton.bones.includes(knees[0])) skin = part;
+  });
+  // In the authored rest pose the legs extend along -Z. Collect the
+  // posterior half of each cross section, from medial to lateral.
+  const p = skin.geometry.attributes.position;
+  const legs = knees.map(knee => {
+    const rows = new Map();
+    const bind = skin.skeleton.boneInverses[skin.skeleton.bones.indexOf(knee)];
+    const rest = new Vector3().setFromMatrixPosition(bind.clone().invert());
+    for (let i = 0; i < p.count; i++) {
+      if (p.getX(i) * rest.x <= 0 || p.getY(i) >= rest.y - 1e-5) continue;
+      const station = -p.getZ(i);
+      if (!rows.has(station)) rows.set(station, []);
+      rows.get(station).push(i);
+    }
+    const sections = [...rows.keys()].sort((a, b) => a - b).map(s =>
+      rows.get(s).sort((a, b) => (p.getX(a) - p.getX(b)) * rest.x));
+    assert.ok(sections.length >= 10 && sections[0].length >= 5);
+    assert.ok(sections.every(row => row.length === sections[0].length));
+    return { knee, sections, last: new Float64Array(sections[0].length) };
+  });
+  const point = new Vector3(), axis = new Vector3();
+  for (let degree = 0; degree < 360; degree++) {
+    model.userData.poseMechanisms({ crankAngle: degree * Math.PI / 180 });
+    model.updateMatrixWorld(true);
+    for (const { knee, sections, last } of legs) {
+      // The knee bisects the thigh and shin in the animated pilot rig.
+      axis.set(0, 1, 0).applyQuaternion(knee.quaternion);
+      last.fill(-Infinity);
+      for (const row of sections) for (let i = 0; i < row.length; i++) {
+        const distance = skin.getVertexPosition(row[i], point).dot(axis);
+        assert.ok(distance > last[i], 'Folded knee at crank angle ' + degree);
+        last[i] = distance;
+      }
+    }
+  }
+});

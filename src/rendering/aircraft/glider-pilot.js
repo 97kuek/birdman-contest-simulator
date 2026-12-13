@@ -2,6 +2,7 @@ import { MathUtils, Vector3 } from 'three';
 import { aircraftProfile } from '../../domain/aircraft-profiles.js';
 import { limitBodyShift } from '../../domain/pilot-shift.js';
 import { pilotJumpLift, poseLaunchLegs } from './pilot-launch.js';
+import { armSolver } from './pilot-arm.js';
 import { matchingParts } from './model.js';
 
 // The edited shoulder sockets, hand grips, knees and ankles are rig datums.
@@ -26,30 +27,16 @@ export function bindGliderPilot(aircraft, id) {
   const [sockets, grips, uppers, lowers] = ['shoulder-socket', 'grip-center', 'upper-arm', 'forearm']
     .map(name => matchingParts(pilot, name));
   const upperLength = ryukai ? .238 : .265, lowerLength = ryukai ? .200 : .25;
-  const shoulder = new Vector3(), elbow = new Vector3(), reach = new Vector3(), bend = new Vector3();
-  const forward = new Vector3(0, 0, 1), direction = new Vector3();
-  function align(part, start, end) {
-    direction.subVectors(end, start);
-    if (!ryukai) part.scale.z = direction.length() * .5 + .011;
-    part.position.copy(start).lerp(end, .5);
-    part.quaternion.setFromUnitVectors(forward, direction.normalize());
-  }
+  const shoulder = new Vector3(), bend = new Vector3();
+  const poseArm = armSolver(new Vector3(0, 0, 1), !ryukai);
   function poseArms() {
     torso.updateMatrix();
     for (const [i, socket] of sockets.entries()) {
       shoulder.copy(socket.position).applyMatrix4(torso.matrix).add(moving.position);
       const wrist = grips[i].position, side = Math.sign(socket.position.x);
-      reach.subVectors(wrist, shoulder);
-      const d = reach.length();
-      reach.divideScalar(d);
-      const projection = MathUtils.clamp((d*d + upperLength**2 - lowerLength**2)/(2*d), 0, upperLength);
       if (ryukai) bend.set(-side*.17, 1, 0);
       else bend.set(side*.26, -.8, .5);
-      bend.addScaledVector(reach, -bend.dot(reach)).normalize();
-      elbow.copy(shoulder).addScaledVector(reach, projection)
-        .addScaledVector(bend, Math.sqrt(Math.max(0, upperLength**2 - projection**2)));
-      align(uppers[i], shoulder, elbow);
-      align(lowers[i], elbow, wrist);
+      poseArm(uppers[i], lowers[i], shoulder, wrist, bend, upperLength, lowerLength);
     }
   }
   pilot.userData.setBodyOffset = metres => {

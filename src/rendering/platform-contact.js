@@ -40,9 +40,9 @@ export function createPlatformContact() {
       for (const shape of cells.get(key) ?? []) {
         if (tested.has(shape) || !shape.box.intersectsBox(stepBounds)) continue;
         tested.add(shape);
-        let f = null;
-        if (ray.intersectTriangle(...shape.vertices, false, hit)) f = hit.distanceTo(from) / length;
-        if (f !== null && f <= 1 && (first === null || f < first)) first = f;
+        if (!ray.intersectTriangle(...shape.vertices, false, hit)) continue;
+        const f = hit.distanceTo(from) / length;
+        if (f <= 1 && (first === null || f < first)) first = f;
       }
     });
     return first;
@@ -51,26 +51,21 @@ export function createPlatformContact() {
   // station so a banked wing, propeller disk, nose or tail can strike first.
   function forAircraft(hull) {
     const sections = new Map();
-    for (const point of hull.wings ? hull.bodySpatial : (hull.spatial ?? hull)) {
+    function addSection(point, prefix = '') {
       const [aft, up, side = 0] = point;
-      const key = Math.round(aft * 2) + '/' + Math.round(side * 2);
+      const key = prefix + Math.round(aft * 2) + '/' + Math.round(side * 2);
       const pair = sections.get(key) ?? [point, point];
       if (up < pair[0][1]) pair[0] = point;
       if (up > pair[1][1]) pair[1] = point;
       sections.set(key, pair);
     }
-    // Glider wing vertices carry the same twist/bend coefficients as the
+    const body = hull.wings ? hull.bodySpatial : (hull.spatial ?? hull);
+    for (const point of body) addSection(point);
+    // Flexible wing vertices carry the same twist/bend coefficients as the
     // skin. Keep their local extrema instead of tracing a rigid trim outline.
     function addFlexibleWing(node) {
-      if (node.children) { node.children.forEach(addFlexibleWing); return; }
-      for (const point of node.points) {
-        const [aft, up, side] = point;
-        const key = 'wing/' + Math.round(aft * 2) + '/' + Math.round(side * 2);
-        const pair = sections.get(key) ?? [point, point];
-        if (up < pair[0][1]) pair[0] = point;
-        if (up > pair[1][1]) pair[1] = point;
-        sections.set(key, pair);
-      }
+      if (node.children) node.children.forEach(addFlexibleWing);
+      else for (const point of node.points) addSection(point, 'wing/');
     }
     if (hull.wings) {
       addFlexibleWing(hull.wings.left);

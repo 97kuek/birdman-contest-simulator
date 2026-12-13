@@ -101,7 +101,7 @@ function mixer(context) {
     },
     drive(sample, range, moving) {
       if (sample.rpm > 0 && moving) pedalSound ??= createPedalSound(context, ambience);
-      pedalSound?.(moving ? sample.rpm ?? 0 : 0, moving ? sample.watts ?? 0 : 0, range);
+      pedalSound?.(moving ? sample.rpm ?? 0 : 0, moving ? sample.watts ?? 0 : 0, range, sample.cadence);
     },
     horn() { runwaySound?.horn(); },
     footfall(side, contact, view) {

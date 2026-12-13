@@ -26,19 +26,39 @@ function scoredBoard(run, score) {
   };
 }
 
+function resultBoard({ kind, run, score, frame, side }) {
+  if (kind === 'scored') return scoredBoard(run, score);
+  if (kind === 'landed' || kind === 'aborted') {
+    const reason = {
+      'off-runway': '試験飛行エリアを外れました',
+      'ground-strike': '機体が地面に接触しました',
+      'structural-failure': '主翼が破断しました',
+    }[frame.reason] ?? (frame.onPavement ? '滑走路上で停止しました' : '路肩で停止しました');
+    return {
+      title: kind === 'landed' ? '着陸完了' : '地上試験終了',
+      detail: reason + '。南端から ' + Math.round(frame.sample.forward) + ' m。',
+    };
+  }
+  const wing = { left: '左主翼', right: '右主翼', both: '両翼' }[side];
+  return {
+    title: 'ただ今の記録',
+    value: kind === 'disqualified' ? '失格' : '記録なし',
+    detail: kind === 'structural-failure' ? wing + 'の桁が破断（推定）' :
+      kind === 'platform-contact' ? 'プラットフォームに接触' : '飛行禁止区域侵入',
+  };
+}
+
 export function showRecordBoard(outcome) {
   const scored = outcome.kind === 'scored';
-  const board = scored ? scoredBoard(outcome.run, outcome.score) : {
-    title: 'ただ今の記録', value: outcome.kind === 'disqualified' ? '失格' : '記録なし',
-    detail: outcome.kind === 'structural-failure' ? ({ left: '左主翼', right: '右主翼', both: '両翼' }[outcome.side] + 'の桁が破断（推定）') : outcome.kind === 'platform-contact' ? 'プラットフォームに接触' : '飛行禁止区域侵入', award: '', highlight: '',
-  };
+  const board = resultBoard(outcome);
   $('record-board').dataset.outcome = outcome.kind;
-  $('record-board').dataset.highlight = board.highlight;
+  $('record-board').dataset.highlight = board.highlight ?? '';
   $('result-heading').textContent = board.title;
-  $('result-value').textContent = board.value;
+  $('result-score').hidden = board.value == null;
+  $('result-value').textContent = board.value ?? '';
   $('result-unit').hidden = !scored;
   $('record-detail').textContent = outcome.replayAvailable === false ? board.detail + ' ／ リプレイの保存対象外' : board.detail;
-  $('record-official').textContent = board.award;
+  $('record-official').textContent = board.award ?? '';
   $('record-official').hidden = !board.award;
   const canReplay = scored && outcome.replayAvailable !== false;
   $('result-replay').hidden = !canReplay;

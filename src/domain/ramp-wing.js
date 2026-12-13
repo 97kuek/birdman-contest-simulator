@@ -1,3 +1,4 @@
+import { clamp, interpolate } from './simulation.js';
 import { rampAt, RAMP_LENGTH } from './launch.js';
 
 // The pushers and undercarriage constrain the fuselage until release. Advance
@@ -35,10 +36,8 @@ export function rampWingMotion(launch, initial, loadsAt, stepSize) {
     }
   }
   return { release: bending, at(t) {
-    const pos = Math.max(0, Math.min(steps, t / dt));
+    const pos = clamp(t / dt, 0, steps);
     const i = Math.min(steps - 1, Math.floor(pos)), mix = pos - i;
-    const a = samples[i], b = samples[i + 1];
-    const blend = key => a[key] + (b[key] - a[key]) * mix;
-    return { leftTip: blend('leftTip'), rightTip: blend('rightTip'), leftTwist: blend('leftTwist'), rightTwist: blend('rightTwist') };
+    return interpolate(samples[i], samples[i + 1], mix, ['leftTip', 'rightTip', 'leftTwist', 'rightTwist']);
   } };
 }

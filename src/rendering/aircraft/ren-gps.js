@@ -1,12 +1,18 @@
 import { drawNorth } from './north-indicator.js';
 import { navigation, practiceBuoys, reserveCapacityJ } from '../../domain/ren-practice.js';
 
+export function gpsRoute(s, runway) {
+  const target = runway ? null : navigation(s);
+  const route = runway ? '北端まで ' + Math.round(Math.hypot(runway.length - s.forward, s.right)) + ' m' :
+    target ? 'ブイ ' + target.number + 'まで ' + Math.round(target.metres) + ' m' : '完走 ' + (s.courseTime ?? 0).toFixed(1) + ' 秒';
+  return { target, label: route, reserve: Math.round(100 * (s.reserve ?? reserveCapacityJ) / reserveCapacityJ) };
+}
+
 // A course-upstream map on a portrait cockpit display. One scale fits the
 // course and the aircraft even after a wide turn; the arrow follows ground track.
-export function drawRenGps(ctx, s, instruments, northInCourse, runway) {
-  const w = 360, h = 600, target = runway ? null : navigation(s);
+export function drawRenGps(ctx, s, instruments, northInCourse, runway, { target, label: route, reserve }) {
+  const w = 360, h = 600;
   const speed = instruments.airspeed.toFixed(1), height = instruments.altitude.toFixed(1);
-  const reserve = Math.round(100 * (s.reserve ?? reserveCapacityJ) / reserveCapacityJ);
   function label(value, x, y, size, color, align = 'left') {
     ctx.font = 'bold ' + size + 'px sans-serif';
     ctx.fillStyle = color;
@@ -50,13 +56,9 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway) {
   ctx.beginPath(); ctx.moveTo(0,-17); ctx.lineTo(11,12); ctx.lineTo(0,7); ctx.lineTo(-11,12); ctx.closePath();
   ctx.fillStyle = '#123642'; ctx.fill(); ctx.strokeStyle = 'white'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
   drawNorth(ctx, 29, 100, northInCourse, 18, '#123642');
-  const route = runway ? '北端まで ' + Math.round(Math.hypot(runway.length - s.forward, s.right)) + ' m' :
-    target ? 'ブイ ' + target.number + 'まで ' + Math.round(target.metres) + ' m' : '完走 ' + (s.courseTime ?? 0).toFixed(1) + ' 秒';
   label(route, 12, 468, 32, '#fff');
   label(Math.round(s.watts ?? 0) + ' W', 12, 539, 42, '#b8dce3');
   label('余力 ' + reserve + '%', w-12, 539, 38, '#f7e596', 'right');
   ctx.fillStyle = '#4c5860'; ctx.fillRect(12,564,336,11);
   ctx.fillStyle = '#f2c647'; ctx.fillRect(12,564,336 * reserve / 100,11);
-  return '対気速度 ' + speed + ' m/s、高度 ' + height + ' m、' +
-    route + '、余力' + reserve + '%。';
 }
