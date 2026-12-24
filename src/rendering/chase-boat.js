@@ -1,3 +1,4 @@
+import { rigHelmsman } from './people.js';
 import { createChaseCourse } from './chase-course.js';
 import { lakeWaves } from '../domain/lake-waves.js';
 import { GRAVITY } from '../domain/units.js';
@@ -10,6 +11,7 @@ const STILL = { height: 0, along: 0, across: 0 };
 // The camera stays on the mean water level while the hull rides the swell.
 export function createChaseBoat(group) {
   group.name = '追走艇';
+  const look = rigHelmsman(group);
   const hull = group.getObjectByName('BoatHull');
   const eye = group.getObjectByName('BoatEye');
 
@@ -26,6 +28,7 @@ export function createChaseBoat(group) {
       previousOffset = offset;
     }
     const state = positionAt(samples, time, firstLand, stopTime);
+    look(weather ? waveTime : 0, state.turn);
     group.position.set(state.right, 0, -state.forward);
     group.rotation.y = -state.heading;
     const support = waves?.support(state, waveTime, WATERLINE) ?? STILL;

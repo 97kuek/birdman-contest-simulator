@@ -19,23 +19,59 @@ float noiseField(vec2 p) {
   f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
+#ifdef FRAGMENT_SKY
+uniform sampler2D cloudLight;
+vec3 cloudLayer(vec3 ray) {
+  // Rotate the baked lighting into the sun's azimuth. Drift the sampling
+  // direction along the wind on the tangent plane of the cloud base.
+  vec2 flow=windDirection(vec2(.906,.423));
+  vec3 d=normalize(ray-vec3(flow.x,0.,flow.y)*ray.y*meanWind*clockTime*.00055);
+  vec2 axis=normalize(sunlight.xz);
+  float angle=atan(dot(d.xz,vec2(-axis.y,axis.x)),dot(d.xz,axis));
+  vec2 uv=vec2(angle*.159154943,asin(clamp(d.y,0.,1.))*.636619772);
+  // Avoid the discontinuity at the panorama seam when choosing a mip level.
+  #ifdef WATER_EDGE
+    vec3 layer=textureLod(cloudLight,uv,2.).rgb;
+  #else
+  vec2 dx=dFdx(uv), dy=dFdy(uv);
+  dx.x-=floor(dx.x+.5);
+  dy.x-=floor(dy.x+.5);
+  vec3 layer=textureGrad(cloudLight,uv,dx,dy).rgb;
+  #endif
+  layer.gb=min(layer.gb,vec2(layer.r));
+  return layer*smoothstep(.023,.105,d.y)*(1.-smoothstep(.95,1.,d.y));
+}
+
 vec3 skyColor(vec3 ray) {
   float h=max(ray.y,0.);
-  float sunDot=max(dot(ray,sunlight),0.);
-  vec3 color=mix(vec3(.65,.77,.81),vec3(.15,.37,.65),pow(h,.45));
-  vec2 p=ray.xz/max(.08,h+.055)*1.35-windDirection(vec2(.906,.423))*clockTime*(.0006*smoothstep(0.,.3,meanWind)+meanWind*.0007);
-  float cloud=.55*noiseField(p)+.28*noiseField(p*2.04+14.)+.12*noiseField(p*4.2)+.05*noiseField(p*9.1);
-  float cover=smoothstep(.50,.70,cloud)*smoothstep(.008,.15,h);
+  float mu=clamp(dot(ray,sunlight),0.,1.);
+  float forwardGlow=pow(mu,9.);
+  vec3 clouds=cloudLayer(ray);
+  float clear=1.-clouds.r;
   if(nightScene>.5) {
-    vec3 dusk=mix(vec3(.095,.145,.205),vec3(.009,.018,.047),pow(h,.42));
-    vec3 cloudLight=mix(vec3(.055,.080,.13),vec3(.14,.19,.26),pow(sunDot,10.));
-    vec3 sky=mix(dusk,cloudLight,cover*.80);
-    float disc=smoothstep(.99980,.99994,sunDot);
-    return sky+(1.-.78*cover)*(vec3(.13,.18,.27)*pow(sunDot,100.)+vec3(.80,.87,.95)*disc);
+    vec3 sky=mix(vec3(.062,.092,.17),vec3(.002,.006,.024),1.-exp(-9.*h));
+    sky+=vec3(.056,.022,.008)*exp(-38.*h);
+    vec3 cloud=vec3(.026,.044,.086)*clouds.r+vec3(.084,.127,.194)*clouds.g;
+    vec3 moon=vec3(.55,.76,1.)*(.09*forwardGlow+.31*pow(mu,240.)+5.*smoothstep(.99993,.99997,mu));
+    vec2 stars=ray.xz/(1.+h)*340.;
+    float point=1.-smoothstep(.02,.22,length(fract(stars)-.5));
+    float star=step(.993,hash(floor(stars)))*point*smoothstep(.09,.41,h);
+    // Thin cloud still transmits a little of the moon's light.
+    return (sky+star*.49)*clear+moon*(.24+.76*clear)+cloud;
   }
-  color=mix(color,mix(vec3(.74,.79,.80),vec3(.98,.95,.86),cloud),cover*.86);
-  return color+vec3(.46,.36,.18)*pow(sunDot,28.)+vec3(.9,.77,.48)*smoothstep(.9996,.99994,sunDot);
+  vec3 zenith=vec3(.016,.145,.389);
+  vec3 horizon=mix(vec3(.51,.724,.88),vec3(1.16,.896,.615),forwardGlow);
+  vec3 sky=mix(zenith,horizon,exp(-7.5*h));
+  sky+=vec3(.035,.152,.26)*exp(-2.7*h);
+  vec3 light=vec3(1.,.87,.64);
+  // Diffuse skylight beneath the cloud, sunlit edges and multiple scattering.
+  vec3 cloud=clouds.r*vec3(.268,.378,.515)+clouds.b*vec3(.43,.46,.48)
+            +clouds.g*light*(1.28+1.27*forwardGlow);
+  vec3 sun=light*(.138*forwardGlow+.92*pow(mu,84.)+3.2*pow(mu,1050.)
+                +15.*smoothstep(.999964,.999994,mu));
+  return (sky+sun)*clear+cloud;
 }
+#endif
 `;
 
 const glsl = value => value.toFixed(10);

@@ -26,7 +26,7 @@ function reach(limb, from, to, pole) {
   limb.end.position.copy(to);
 }
 
-const start = new THREE.Vector3(), pole = new THREE.Vector3();
+const start = new THREE.Vector3(), pole = new THREE.Vector3(), forward = new THREE.Vector3(0,0,-1);
 
 export function reachHand(arm, torso, target, limitReach = false, hold = 0) {
   start.set(arm.sign * .186, .45, 0).applyMatrix4(torso.matrix);
@@ -44,7 +44,10 @@ export function reachHand(arm, torso, target, limitReach = false, hold = 0) {
       target.copy(start).addScaledVector(segment, reach);
     }
   }
-  reach(arm, start, target, pole.set(arm.sign * .85, -1, .05));
+  reach(arm, start, target, pole.set(arm.sign * .64, -1, .24));
+  // Rotate the metacarpals with the forearm as the runner releases the grip.
+  segment.subVectors(target, arm.lower.position).normalize();
+  arm.end.quaternion.setFromUnitVectors(forward, segment);
 }
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;

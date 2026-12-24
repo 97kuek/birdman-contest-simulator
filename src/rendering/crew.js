@@ -107,6 +107,11 @@ export function createLaunchCrew(model, team = 'ryukai') {
         target.copy(arm.grip).lerp(arm.freeHand, relax);
         reachHand(arm, member.torso, target);
       }
+      // Stabilise the gaze against the forward lean. Wing runners glance
+      // inboard at release, then follow the aircraft out over the lake.
+      const glance = member.side * (.12 + .27 * Math.sin(Math.PI*relax));
+      member.head.rotation.y += glance * (1-relax);
+      member.head.rotation.x += .33 * (-member.torso.rotation.x - member.head.rotation.x) + .12 * relax;
       member.gaze = member.head.rotation.x;
       if (member.line) {
         // A removable handling line stays with the runner after release.

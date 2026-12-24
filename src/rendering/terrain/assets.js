@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { shadeLakeRelief } from './lake-relief.js';
 import { sceneAssetUrl } from '../asset-url.js';
 
-// Each venue owns its files beneath the page URL (including on GitHub Pages).
+// Each venue owns its files beneath the page URL.
 export function terrainAssets(directory) {
   const loader = new THREE.TextureLoader();
   const url = name => sceneAssetUrl(directory + '/' + name);
@@ -33,16 +34,41 @@ export function terrainLighting(landscape, nightTint) {
   // Use the same direction as the aircraft shadows, independently of camera
   // and reflection passes. Keep flat terrain at the photograph's exposure.
   const light = { value: new THREE.Vector4() };
+  const litWindows = materials.filter(m => m.userData.warmWindows);
   for (const material of materials) {
+    if (material.userData.sourceImage === 'terrain/facades.jpg') {
+      // The survey walls share vertices across corners. Derivatives give a
+      // crisp normal for each wall without duplicating every footprint.
+      const previous = material.onBeforeCompile;
+      const key = material.customProgramCacheKey();
+      material.customProgramCacheKey = () => key + '|facade';
+      material.onBeforeCompile = function (shader, renderer) {
+        previous.call(this, shader, renderer);
+        shader.uniforms.terrainLight = light;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 street;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nstreet = (modelMatrix * vec4(transformed,1.)).xyz;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform vec4 terrainLight; varying vec3 street;')
+          .replace('#include <color_fragment>', `#include <color_fragment>
+            vec3 n = normalize(cross(dFdx(street), dFdy(street)));
+            float exposure = dot(n, terrainLight.xyz);
+            float diffuse = clamp(.67 + .65 * exposure, .42, 1.19);
+            float ground = mix(.67, 1., smoothstep(0., 4., street.y));
+            diffuseColor.rgb *= mix(vec3(.69,.8,.94),vec3(1.08,1.01,.92),diffuse) * ground * diffuse;`);
+      };
+      continue;
+    }
     if (!material.userData.relief) continue;
     const previous = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
-    material.customProgramCacheKey = () => key + '|relief';
+    const lake = material.userData.lakeHaze;
+    material.customProgramCacheKey = () => key + (lake ? '|lakeRelief' : '|relief');
     material.onBeforeCompile = function (shader, renderer) {
       previous.call(this, shader, renderer);
       shader.uniforms.terrainLight = light;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform vec4 terrainLight;\nvarying float relief;')
+        .replace('#include <common>', '#include <common>\nuniform vec4 terrainLight;\ncentroid varying float relief;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           vec3 localNormal = normal;
           #ifdef USE_INSTANCING
@@ -54,8 +80,9 @@ export function terrainLighting(landscape, nightTint) {
           float incidence = max(0.0, dot(slopeNormal, terrainLight.xyz));
           relief = 1.0 + terrainLight.w * (incidence - terrainLight.y);`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float relief;')
+        .replace('#include <common>', '#include <common>\ncentroid varying float relief;')
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= relief;');
+      if (lake) shadeLakeRelief(shader);
     };
   }
   return (night, direction) => {
@@ -64,13 +91,14 @@ export function terrainLighting(landscape, nightTint) {
       color.copy(daylight);
       if (night) color.multiply(tint);
     }
+    if (night) for (const material of litWindows) material.color.setRGB(19, 6.3, 1.6);
   };
 }
 
 // Exponential layer above the water/field plus a background aerosol fraction.
 // Visual calibration in metres, not measured visibility at either venue.
 const hazeProfiles = {
-  lake: new THREE.Vector3(110, .18, 0),
+  lake: new THREE.Vector3(205, .27, 0),
   coast: new THREE.Vector3(950, .45, 1),
 };
 
@@ -84,7 +112,11 @@ export function addTerrainHaze(site, material) {
           // Integrate exp(-height / scale) along the ray. The reflected
           // camera starts below the lake, where density stays at its maximum.
           float pathLength = length(mvPosition.xyz);
-          float terrainY = (modelMatrix * vec4(transformed, 1.0)).y;
+          vec4 terrainPoint = vec4(transformed, 1.);
+          #ifdef USE_INSTANCING
+            terrainPoint = instanceMatrix * terrainPoint;
+          #endif
+          float terrainY = (modelMatrix * terrainPoint).y;
           float lo = min(terrainY, cameraPosition.y) / hazeProfile.x;
           float hi = max(terrainY, cameraPosition.y) / hazeProfile.x;
           float depth = hi - lo;
@@ -92,6 +124,15 @@ export function addTerrainHaze(site, material) {
             : (min(hi, 0.) - min(lo, 0.) + exp(-max(lo, 0.)) - exp(-max(hi, 0.))) / depth;
           float density = mix(meanDensity, 1., hazeProfile.y);
           vFogDepth = pathLength * density;
+          if (hazeProfile.z == 0. && fogDensity > 0.) {
+            // Two paths: mist in low valleys and thinner air above the lake.
+            // Linear optical depth keeps the far slopes below fog saturation.
+            float distanceKm = pathLength * .001;
+            float valley = 1. - smoothstep(25., 520., terrainY);
+            float mist = smoothstep(.18, 2.8, distanceKm) * (.11 + .31 * valley);
+            float extinction = fogDensity * pathLength * (.22 + .25 * density);
+            vFogDepth = sqrt(mist + extinction) / fogDensity;
+          }
           if (hazeProfile.z > 0. && fogDensity > 0.) {
             // The coastal plain adds haze before the foothills. Combine
             // transmittances in optical depth, leaving one fog colour mix.

@@ -7,11 +7,10 @@ export function setupCaptions() {
     clearTimeout(timer);
     panel.hidden = true;
   }
-  function show(line, duration = 3000, speaker = '実況') {
+  function show(line, duration = 3000, speaker = '') {
     clear();
     if (document.hidden || dialog.open) return;
-    panel.querySelector('b').textContent = speaker;
-    text.textContent = line;
+    text.textContent = speaker ? speaker + '　' + line : line;
     panel.hidden = false;
     timer = setTimeout(clear, duration);
   }

@@ -150,8 +150,8 @@ export class FlightSession {
   }
 
   // Draw before aiming so the pilot can examine the wind before choosing a heading.
-  prepareAttempt() {
-    this.#gustOffset = WEATHER[this.weather].field ? this.#drawWindOffset() : 0;
+  prepareAttempt(windOffset) {
+    this.#gustOffset = WEATHER[this.weather].field ? windOffset ?? this.#drawWindOffset() : 0;
     this.#poweredLaunch = null;
     this.#prepared = true;
     this.#baseline = null;
@@ -169,7 +169,7 @@ export class FlightSession {
     return rampSample(this.resolveLaunch(), this.weather, time ?? 0, this.#gustOffset, this.#profile, time);
   }
 
-  startAttempt() {
+  startAttempt({ keepHistory = true, ringCourse = false, courseId } = {}) {
     if (!this.#prepared) this.prepareAttempt();
     this.#prepared = false;
     const launch = this.resolveLaunch();
@@ -177,7 +177,7 @@ export class FlightSession {
     const key = this.conditionKey;
     const options = this.options;
     const profile = this.#profile;
-    const flight = createFlight(profile.design, this.hull, { ...options, launch, firstLand: this.#firstLand, platformContact: this.#platformContact });
+    const flight = createFlight(profile.design, this.hull, { ...options, launch, ringCourse, courseId, firstLand: this.#firstLand, platformContact: this.#platformContact });
     const platformContact = this.#platformContact;
     const rampPose = t => {
       const pose = rampSample(launch, weather, t, options.gustOffset, profile);
@@ -229,7 +229,7 @@ export class FlightSession {
         if (flight.failure) return { phase: 'structural-failure', sample: flight.failure };
         if (flight.disqualified) return { phase: flight.disqualified.contactReason ?? 'disqualified', sample: flight.disqualified };
         if (flight.result) {
-          remember(flight.result);
+          if (keepHistory) remember(flight.result);
           return { phase: 'touchdown', run: flight.result };
         }
         return { phase: airTime < 1 ? 'release' : 'glide', sample: flight.current() };

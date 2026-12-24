@@ -91,6 +91,13 @@ export function addFlatlandDetail(landscape, { grain, mask }) {
         .replace('#include <color_fragment>', `#include <color_fragment>
           // Derivatives must be taken outside the divergent mask branches.
           vec2 uvDx = dFdx(vMapUv), uvDy = dFdy(vMapUv);
+          // Compress bleached paving and bare ground on the Matsubara ortho.
+          // Keep the original markings and green channels in the tree belt.
+          ${spec.sourceImage === 'terrain/matsubara.webp' ? `
+            float luma = dot(diffuseColor.rgb, vec3(.3,.55,.15));
+            float paving = smoothstep(.24,.72,luma);
+            diffuseColor.rgb *= mix(vec3(.92,.95,.86),vec3(.53,.5,.445),paving);
+          ` : ''}
           if (landViewDepth < 360.0) {
             vec3 landUse = textureGrad(flatlandMask, vMapUv, uvDx, uvDy).rgb;
             if (any(greaterThan(landUse, vec3(0.)))) {

@@ -37,7 +37,7 @@ test('全髪型で側頭部から頭頂まで地肌が髪を突き抜けない',
   }
 });
 
-test('地上クルーは同じGLBの首・選んだ髪・手足を使い、靴底を原点に置く', async () => {
+test('地上クルーはGLBの骨格と髪型を保ち、成形した手足を関節に合わせる', async () => {
   const model = await readModel('ground-crew.glb');
   // A rest-pose edit to the neck or a hairstyle in Blender must reach the game.
   model.getObjectByName('Neck').position.y += .05;
@@ -59,7 +59,14 @@ test('地上クルーは同じGLBの首・選んだ髪・手足を使い、靴�
       for (const [limb, name] of [[member.arms[index], 'Arm'], [member.legs[index], 'Leg']]) {
         for (const [part, suffix] of [[limb.upper, 'Upper'], [limb.lower, 'Lower'], [limb.end, 'End']]) {
           const source = model.getObjectByName(side + '_' + name + suffix);
-          assert.equal(part.geometry.attributes.position.count, vertexCount(source));
+          if (name === 'Leg' && suffix === 'End') assert.equal(part.geometry.attributes.position.count, vertexCount(source));
+          else {
+            const { position, normal, color } = part.geometry.attributes;
+            assert.ok(position.count > 100);
+            assert.equal(position.count, normal.count);
+            assert.equal(position.count, color.count);
+            assert.ok(position.array.every(Number.isFinite));
+          }
           assert.ok(part.position.distanceTo(position(source)) < 1e-5);
         }
       }

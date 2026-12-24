@@ -2,6 +2,12 @@ import './mobile-view.css';
 import { byId } from './dom.js';
 
 const paths = {
+  pilot:'M3 18a9 9 0 0 1 18 0M2 19h20M12 9v5m-3 0h6M5 12l3 5m11-5-3 5',
+  glider:'M12 3l1.5 5 9.5 3v1.5l-9.5-1-1 6 3 1.5v1H8.5v-1l3-1.5-1-6-9.5 1V11l9.5-3z',
+  boat:'M3 13h12l7-2-4 6H6zM6 13l2-5h6l2 5M10 8V4m-8 16q2-2 5 0t5 0 5 0 5 0',
+  trophy:'M6 3h12v5a6 6 0 0 1-12 0zM6 5H2v2a5 5 0 0 0 5 5m11-7h4v2a5 5 0 0 1-5 5m-5 2v6m-5 1h10',
+  sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
+  moon:'M21 14A9.6 9.6 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z',
   play:'M7 4.5 19 12 7 19.5z', pause:'M7 5h3v14H7z M14 5h3v14h-3z',
   settings:'m9 3 .6-1h4.8l.6 2 1.9 1.1 2-.4 2.3 4-1.5 1.5v2.3l1.5 1.5-2.3 4-2-.4-2 1.1-.5 2h-4.8l-.6-2-2-1.1-2 .4-2.3-4 1.5-1.5v-2.3L2.7 9l2.3-4 2 .4L9 4z M15.4 11.4a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 0 1 6.8 0z',
   camera:'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0z',
@@ -17,13 +23,25 @@ export function setupViewerShell() {
 
   const dialog = byId('source-dialog');
   byId('map-credit').onclick = () => dialog.showModal();
-  byId('close-sources').onclick = () => dialog.close();
-  dialog.onclick = event => {
-    if (event.target !== dialog) return;
-    const { left, right, top, bottom } = dialog.getBoundingClientRect();
-    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dialog.close();
+  byId('open-sources').onclick = () => {
+    byId('sound-options').hidePopover();
+    byId('map-credit').click();
   };
+  for (const panel of document.querySelectorAll('dialog[aria-labelledby]')) {
+    panel.querySelector('.dialog-top button').onclick = () => panel.close();
+    panel.onclick = event => {
+      if (event.target !== panel) return;
+      const { left, right, top, bottom } = panel.getBoundingClientRect();
+      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) panel.close();
+    };
+  }
 
+  const conditions = byId('conditions');
+  conditions.ontoggle = () => {
+    // Reveal the last row above the sticky start button on short screens.
+    if (conditions.open) conditions.scrollIntoView({ block: 'nearest' });
+    else conditions.parentElement.scrollTop = 0;
+  };
   const hudToggle = byId('camera-hud-toggle');
   const hud = hudToggle.parentElement;
   const hudOpen = () => hudToggle.getAttribute('aria-expanded') === 'true';
@@ -32,6 +50,7 @@ export function setupViewerShell() {
     if (restoreFocus) hudToggle.focus({ preventScroll: true });
   }
   hudToggle.onclick = () => hudToggle.setAttribute('aria-expanded', String(!hudOpen()));
+  new MutationObserver(() => closeHud(false)).observe(document.body, {attributes:true, attributeFilter:['data-stage']});
   hud.addEventListener('click', event => {
     if (hudOpen() && event.target.closest('[data-view], #camera-reset, #fullscreen')) closeHud(true);
   });
@@ -47,6 +66,16 @@ export function setupViewerShell() {
   document.addEventListener('pointerdown', dismissOutside);
   document.addEventListener('focusin', dismissOutside);
 
+  document.addEventListener('keydown', e => {
+    if (e.repeat || e.metaKey || e.altKey || e.ctrlKey || e.defaultPrevented ||
+      e.target.closest?.('dialog,input,select,textarea,[popover],[contenteditable=true]') ||
+      document.querySelector('dialog[open],:popover-open') || byId('viewer').closest('[inert]')) return;
+    if (e.code === 'KeyC') {
+      const views = [...document.querySelectorAll('[data-view]:enabled')];
+      const current = views.findIndex(v => v.getAttribute('aria-pressed') === 'true');
+      views[(current+1)%views.length].click();
+    }
+  });
   const fullscreen = byId('fullscreen');
   if (!document.fullscreenEnabled) fullscreen.hidden = true;
   fullscreen.onclick = async () => {
@@ -62,6 +91,7 @@ export function setupViewerShell() {
     fullscreen.title = label;
     fullscreen.setAttribute('aria-label', label);
   });
+
 }
 
 // Keep the runway in the area left visible by the setup or result panel.
@@ -76,7 +106,10 @@ export function showCameraMode(mode, attached) {
   for (const button of document.querySelectorAll('[data-view]')) {
     const pressed = button.dataset.view === mode || (button.dataset.view === 'aircraft' && !attached);
     button.setAttribute('aria-pressed', String(pressed));
-    if (pressed) byId('camera-hud-toggle').setAttribute('aria-label', '視点（現在は' + button.textContent + '）');
+    if (pressed) {
+      byId('camera-hud-toggle').setAttribute('aria-label', '視点（現在は' + button.textContent + '）');
+    }
+    button.title = button.textContent + '（Cで視点切替）';
   }
 }
 

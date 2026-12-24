@@ -122,7 +122,7 @@ test('精密計器を取得できない場合も表示面を残し、毎フレ�
 
 test('機外から操縦席へ戻ると最新の計器値を一度だけ描き、読み上げは視点を問わず更新する', t => {
   const labels = [], descriptions = [];
-  const ctx = new Proxy({ fillText: value => labels.push(value) },
+  const ctx = new Proxy({ fillText: value => labels.push(value), createLinearGradient: () => ({addColorStop() {}}) },
     { get: (target, key) => target[key] ?? (() => {}) });
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
   t.after(() => { delete globalThis.document; });
@@ -138,5 +138,6 @@ test('機外から操縦席へ戻ると最新の計器値を一度だけ描き�
   assert.match(descriptions[1], /7\.2 m\/s/);
   face.onBeforeRender();
   face.onBeforeRender();
-  assert.deepEqual(labels.filter(value => String(value).endsWith('m/s')), ['7.2 m/s']);
+  assert.deepEqual(labels.slice(0,3), ['対気 m/s','高度 m','7.2']);
+  assert.equal(labels.filter(value => value === '7.2').length,1);
 });

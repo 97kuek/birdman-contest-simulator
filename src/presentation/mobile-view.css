@@ -1,84 +1,49 @@
-.camera-hud,
-#camera-hud-panel {
-  display: contents;
-}
-
-#camera-hud-toggle {
-  display: none;
-}
-
-@media (max-width: 740px) and (orientation: portrait),
-       (max-height: 540px) and (orientation: landscape),
-       (any-pointer: coarse) and (max-width: 1000px) {
+@media (max-width:740px) and (orientation:portrait), (max-height:540px) and (orientation:landscape), (any-pointer:coarse) and (max-width:1000px) {
   .flight-lab .scene-foot {
     display: none;
   }
 
-  .camera-hud {
-    position: absolute;
-    top: calc(var(--edge-top) + 50px);
-    left: var(--edge-left);
-    z-index: 3;
-    display: block;
+}
+
+@media (any-pointer: coarse) and (max-width: 1000px) {
+  /* Stack both right-thumb controls beside the instruments. */
+  body[data-stage=flight] {
+    --pad-bottom: calc(var(--edge-bottom) + 10px);
+    --pad-height: clamp(48px, 7dvh, 56px);
+    --pad-right: max(12px, env(safe-area-inset-right));
   }
 
-  #camera-hud-toggle {
-    display: inline-flex;
-    min-width: 44px;
-    min-height: 44px;
-    gap: 5px;
-    padding: 0 10px;
-    border-radius: 6px;
-    color: var(--rally-navy);
-    background: #f7fbfff2;
-    box-shadow: 0 1px 5px #10285938;
-    font-size: 12px;
-    font-weight: 700;
-    touch-action: manipulation;
+  body[data-stage=flight] #touch-controls {
+    bottom: var(--pad-bottom);
+    right: var(--pad-right);
   }
 
-  #camera-hud-toggle[aria-expanded=true] {
-    color: white;
-    background: var(--rally-navy);
+  .axis-buttons { gap: 4px; }
+
+  .axis-buttons button {
+    min-width: 56px;
+    min-height: var(--pad-height);
+    -webkit-tap-highlight-color: transparent;
   }
 
-  #camera-hud-panel {
-    position: absolute;
-    top: calc(100% + 3px);
-    left: 0;
-    display: none;
-    width: max-content;
-    padding: 4px;
-    border-radius: 7px;
-    background: #f8fbff;
-    box-shadow: 0 3px 15px #10285940;
+  body[data-stage=flight] #pedal-controls {
+    left: auto;
+    right: var(--pad-right);
+    bottom: var(--pad-bottom);
+    transform: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
   }
 
-  #camera-hud-toggle[aria-expanded=true] + #camera-hud-panel {
-    display: block;
+  body[data-stage=flight]:not([data-tilt=active]) #pedal-controls {
+    /* 18px heading, 10px frame and 8px clearance above the rudder. */
+    bottom: calc(var(--pad-bottom) + var(--pad-height) + 36px);
   }
 
-  #camera-hud-panel :is(.camera-tools, .view-switch) {
-    position: static;
-    display: flex;
-    justify-content: space-between;
-    gap: 2px;
-    padding: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  #camera-hud-panel .camera-tools {
-    margin-top: 4px;
-    padding-top: 4px;
-    border-top: 1px solid var(--rule);
-  }
-
-  #camera-hud-panel button {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 4px 9px;
-    touch-action: manipulation;
+  .pedal-options button {
+    min-height: 46px;
+    touch-action: none;
   }
 }

@@ -1,8 +1,8 @@
 # 技術選定
 
-2026年11月19日。竜海とQX-25をスマホとPCのブラウザで操縦し、同じ条件の飛行をリプレイで比較する用途を対象とする。
+飛行計算は JavaScript、3D表示は Three.js、操作画面は HTML と CSS。Vite で生成したゲームと検証ページを Cloudflare Pages で配信し、ランキングに Pages Functions と D1 を使う。実機ログの再解析に使う R と Python はゲームの実行やビルドには不要。
 
-**現時点では、飛行計算は JavaScript、3D表示は Three.js、操作画面は HTML と CSS、実機ログの再解析は R と Python が適している。** ビルドには Vite を使い、生成した静的ファイルを GitHub Pages で配信する。R の実行環境はプレイヤーにも公開サイトのビルドにも不要である。[プロジェクトの依存関係と実行コマンド](../package.json)・[公開ワークフロー](../.github/workflows/pages.yml)・[Vite の静的配信](https://vite.dev/guide/static-deploy.html#github-pages)
+[依存関係](../package.json) · [CI](../.github/workflows/check.yml) · [公開とランキングの手順](operations.md)
 
 | 対象 | このシミュレーターでの判断 | 見直す条件 |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ Blender の「プリファレンス → ファイルパス → アセットラ�
 | `models/flight-venues.blend` | `Lake Biwa` と `Fujikawa` の2シーン。追走車は車体・乗員・四輪・車内・3枚の鏡が一台に収まる。ボートには船体・操舵席・操船者・船外機がある。河川敷の建物15棟と草の株も個別に配置できる。 |
 | `models/biwa-platform.blend` | `Launch Platform` に発進面、作業床、鋼管、岸までの搬入路、風見旗、掲示幕、夜間照明が入る。練習ブイは独立したコレクション。 |
 | `models/hikone-houses.blend` | 格子戸の町家、瓦屋根の二階家、縁側の平屋、片流れ屋根の現代住宅。各棟を `Buildings` カタログから複製できる。原点は基礎中央、正面は −Y。松原では地理院の建物外周に合わせて9棟を配置し、同型の家は描画メッシュを共有する。外観は推定。 |
-| `models/ground-crew.blend` | 全身の地上クルー。髪型、服、靴、手足と動作用のリグをまとめて配置できる。助走・押す・離す・キャッチの動作原本を持ち、ゲームでは手を実際の把持点に、支持足を地面に合わせる。聯の翼を支える索は同じ原本の `WingHandlingLine` で、琵琶湖・富士川ともに手と翼の位置に合わせて曲げる。 |
+| `models/ground-crew.blend` | 全身の地上クルー。髪型、服、靴、手足と動作用のリグをまとめて配置できる。ゲームでは原本の関節位置と髪型・靴を使い、胴や手足、ウェアの形状を `runner-anatomy.js` で組み立てる。助走・押す・離す・キャッチの動作原本を持ち、ゲームでは手を実際の把持点に、支持足を地面に合わせる。聯の翼を支える索は同じ原本の `WingHandlingLine` で、琵琶湖・富士川ともに手と翼の位置に合わせて曲げる。 |
 | `models/cockpit-instruments.blend` | 聯の縦型GPSと、竜海・QX-25の横型飛行計器。各機体から相対リンクし、計器単体でも配置できる。 |
 | `models/aircraft-{ryukai,qx25,ren}.blend` | 竜海、QX-25、聯の完成機。各原本が搭乗者、操縦席、計器、舵面と主翼の変形形状を持つ。 |
 

@@ -1,12 +1,14 @@
 import * as THREE from 'three';
+import { phone } from './phone-profile.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { windUniforms, setWindField } from './wind-field.js';
+import { entryFan } from './entry-fan.js';
 import { lakeSpray, MAX_WING_RINGS } from './lake-spray.js';
 import { createSkyDome } from './sky.js';
 import { atmosphere, waterField } from './lake-shaders.js';
 
 export const lakeReflectionLayer = 1;
-export const sunDirection = new THREE.Vector3(0.72,0.67,-0.24).normalize();
+export const sunDirection = new THREE.Vector3(-.87, .395, -.214).normalize();
 
 // Cover the full wing and propeller at contact resolution, independent of camera.
 // Gradually widen cells outside that box, then extend the flat lake to the skyline.
@@ -47,7 +49,7 @@ export function addLakeAndSky(scene, compact = false) {
   sky.layers.enable(lakeReflectionLayer);
   scene.add(sky);
   const water=new Reflector(lakeGeometry(compact),{
-    textureWidth:compact ? 384 : 640,textureHeight:compact ? 288 : 480,multisample:0,
+    textureWidth:phone ? 256 : compact ? 384 : 640,textureHeight:phone ? 192 : compact ? 288 : 480,multisample:0,
     shader:{name:'BiwaWater',uniforms:{
       windPlatform:{value:new THREE.Vector2()},
       waveClock:{value:0},tDiffuse:{value:null},color:{value:null},textureMatrix:{value:null},
@@ -57,6 +59,7 @@ export function addLakeAndSky(scene, compact = false) {
     vertexShader:`
       #include <common>
       #include <logdepthbuf_pars_vertex>
+      #include <shadowmap_pars_vertex>
       attribute float waveFootprint;
       uniform mat4 textureMatrix;
       varying vec3 vWorld;
@@ -69,6 +72,9 @@ export function addLakeAndSky(scene, compact = false) {
         if(waveFootprint<maxWaveCell && windOffset>=0.) {
           vWorld.y+=waves(vWorld.xz,0.,waveFootprint).x;
         }
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          vDirectionalShadowCoord[0]=directionalShadowMatrix[0]*vec4(vWorld,1.);
+        #endif
         mirrorCoord=textureMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);
         #include <logdepthbuf_vertex>
@@ -76,8 +82,13 @@ export function addLakeAndSky(scene, compact = false) {
     fragmentShader:`
       #include <common>
       #include <logdepthbuf_pars_fragment>
+      #include <packing>
+      #include <shadowmap_pars_fragment>
+      #define WATER_EDGE
+      #define FRAGMENT_SKY
       uniform vec4 boatWake; // stern position and aft axis, world XZ
       uniform float wakeStrength;
+      uniform vec3 runout;
       uniform int ringCount;
       uniform vec4 wingRings[${MAX_WING_RINGS}]; // XZ, age and local impact speed
       uniform sampler2D tDiffuse;
@@ -89,6 +100,13 @@ export function addLakeAndSky(scene, compact = false) {
       varying vec4 mirrorCoord;
       ${atmosphere}
       ${waterField}
+      vec2 ripple(vec2 uv) {
+        vec2 cell=floor(uv), f=fract(uv);
+        vec2 w=f*f*(3.-2.*f);
+        float a=hash(cell), b=hash(cell+vec2(1.,0.));
+        float c=hash(cell+vec2(0.,1.)), d=hash(cell+1.);
+        return 6.*f*(1.-f)*vec2(mix(b-a,d-c,w.y),mix(c-a,d-b,w.x));
+      }
       void main(){
         #include <logdepthbuf_fragment>
         vec2 p=vWorld.xz, uv=shoreUV(p);
@@ -100,32 +118,65 @@ export function addLakeAndSky(scene, compact = false) {
         float dist=length(cameraPosition-vWorld);
         float pixel=max(length(dFdx(p)),length(dFdy(p)));
         vec3 wave=waves(p,shallow,pixel);
-        vec3 n=normalize(vec3(-wave.y,1.,-wave.z));
+        // Three independent ripple scales. Resolve highlights using the
+        // geometric mean: a grazing footprint can still resolve crests.
+        float across=sqrt(max(.0000001,abs(dFdx(p.x)*dFdy(p.y)-dFdx(p.y)*dFdy(p.x))));
+        vec2 drift=windDirection(vec2(.906,.423));
+        vec2 st=vec2(dot(p,drift),dot(p,vec2(-drift.y,drift.x)));
+        float moving=clockTime*smoothstep(0.,.5,meanWind);
+        float breeze=smoothstep(0.,1.5,meanWind)*.65+.35*smoothstep(0.,.55,meanWind);
+        float windPatch=noiseField(st*vec2(.079,.024)-moving*.056);
+        st+=.11*vec2(noiseField(st*.91),noiseField(st*.53));
+        vec2 chop=ripple(st*vec2(.74,.38)-vec2(moving*.61,0.))*.046
+                 +ripple(st*vec2(3.83,2.37)-vec2(moving*1.24,moving*.14))*.065*(1.-smoothstep(.09,.36,across))
+                 +ripple(st*vec2(16.6,11.3)-vec2(moving*3.81,-moving*.6))*.078*(1.-smoothstep(.016,.09,across));
+        chop*=breeze*(.37+windPatch*.83)*(1.-smoothstep(.36,1.6,across));
+        vec2 slope=wave.yz+drift*chop.x+vec2(-drift.y,drift.x)*chop.y;
+        vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
         float facing=clamp(dot(n,eye),0.,1.);
-        float fresnel=.021+.979*pow(1.-facing,5.);
+        float grazing=clamp(facing+.245*breeze,0.,1.);
+        float fresnel=.028+.91*pow(1.-grazing,4.);
         vec2 mirrorUV=mirrorCoord.xy/mirrorCoord.w;
         vec2 screenRight=vec2(viewMatrix[0][0],viewMatrix[2][0]);
         vec2 projectedSlopes=vec2(dot(n.xz,screenRight),dot(n.xz,normalize(eye.xz+vec2(.00001))));
-        vec2 delta=projectedSlopes*vec2(.085,.22)*(1.-smoothstep(400.,2600.,dist));
-        vec2 lookup=mirrorUV+delta;
+        vec2 lookup=mirrorUV+projectedSlopes*vec2(.105,.26)*(1.-smoothstep(350.,1800.,dist));
         float edge=min(min(lookup.x,1.-lookup.x),min(lookup.y,1.-lookup.y));
         vec3 refl=texture2D(tDiffuse,clamp(lookup,0.,1.)).rgb;
         if(edge<.025) refl=mix(skyColor(reflect(-eye,n)),refl,smoothstep(0.,.025,edge));
         float mottling=noiseField(p*.012)*.65+noiseField(p*.003)*.35;
-        vec3 deep=mix(vec3(.018,.065,.079),vec3(.031,.140,.149),mottling);
-        vec3 scatter=deep*(.84+.34*max(dot(n,sunlight),0.));
+        vec3 deep=mix(vec3(.003,.059,.109),vec3(.012,.228,.276),mottling);
+        float lit=1.;
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          DirectionalLightShadow light=directionalLightShadows[0];
+          vec4 coord=vDirectionalShadowCoord[0];
+          vec2 border=abs(coord.xy-.5);
+          float fade=1.-smoothstep(.43,.50,max(border.x,border.y));
+          if(fade>0.) lit=mix(1.,getShadow(directionalShadowMap[0],light.shadowMapSize,
+            light.shadowIntensity,light.shadowBias,light.shadowRadius,coord),fade);
+        #endif
+        vec3 scatter=deep*(.68+.62*max(dot(n,sunlight),0.))*(.87+.24*windPatch);
         if(shallow>.001){
-          // The mask uses bottom-left UVs; the shore's glTF image uses top-left UVs.
           vec2 bottomUV=clamp(uv+n.xz*.00012,0.,1.);
           vec3 imageColor=texture2D(bottomPhoto,vec2(bottomUV.x,1.-bottomUV.y)).rgb;
           scatter=mix(scatter,imageColor,shallow*.80);
         }
-        if(nightScene>.5) scatter*=vec3(.24,.33,.46);
-        vec3 water=mix(scatter,refl,fresnel);
-        float gloss=mix(540.,110.,clamp(pixel*.8,0.,1.));
-        float highlight=pow(max(dot(n,normalize(eye+sunlight)),0.),gloss);
-        water+=mix(vec3(.95,.78,.52),vec3(.63,.78,.98),nightScene)*highlight*(.13+.50*(1.-facing));
-        water=mix(water,mix(vec3(.52,.65,.71),vec3(.055,.085,.13),nightScene),1.-exp(-dist*.000065));
+        if(nightScene>.5) scatter*=vec3(.14,.23,.39);
+        // When an entire wave fits into one pixel, integrate the reflected
+        // shoreline over a wider cone instead of returning a perfect mirror.
+        float rough=breeze*(.21+.79*smoothstep(.21,3.2,pixel));
+        if(rough>.01) {
+          vec2 tap=vec2(.002,.042)*rough;
+          vec3 pair=texture2D(tDiffuse,lookup+tap).rgb+texture2D(tDiffuse,lookup-tap).rgb;
+          refl=mix(refl,pair*.5,.62*rough);
+          refl=mix(refl,mix(vec3(.09,.262,.438),vec3(.027,.061,.115),nightScene),.65*rough);
+        }
+        vec3 water=mix(scatter*(.38+.62*lit),refl,fresnel);
+        // Two lobes: individual sun glints and unresolved wind roughness.
+        float cosine=max(dot(n,normalize(eye+sunlight)),0.);
+        float glint=pow(cosine,1290.)*9.2+pow(cosine,92.)*.27;
+        water+=mix(vec3(1.,.836,.55),vec3(.124,.214,.39),nightScene)*lit*glint*(.31+.94*fresnel);
+        vec3 mist=mix(vec3(.38,.59,.74),vec3(.031,.058,.105),nightScene);
+        water=mix(water,mist,1.-exp(-dist*.00019));
         if(wakeStrength>.01) {
           vec2 delta=p-boatWake.xy;
           float aft=dot(delta,boatWake.zw);
@@ -141,6 +192,24 @@ export function addLakeAndSky(scene, compact = false) {
         if(impact.z>=0. && impact.z<6.){
           float age=impact.z;
           vec2 local=p-impact.xy;
+          // Aerated water under the decelerating hull and two diverging
+          // bow waves. Their length follows the actual glide after impact.
+          vec2 track=runout.xy-impact.xy;
+          float travel=length(track);
+          if(runout.z>0. && travel>.15 && length(local)<travel+5.) {
+            float k=clamp(dot(local,track)/(travel*travel),0.,1.);
+            vec2 nearest=local-track*k;
+            float wakeAge=age*(1.-k);
+            float spread=.28+.25*(1.-k)*travel+.47*wakeAge;
+            float turbulence=noiseField(p*4.+n.xz*2.-age*.36);
+            float churn=noiseField(p*1.9+age*.42);
+            float r=length(nearest)+.53*(turbulence-.5)+.56*(churn-.5);
+            float flank=(r-spread)/(.17+.16*wakeAge);
+            float bubbles=.87*exp(-r*r/(.17+.58*wakeAge))+.68*exp(-flank*flank)*smoothstep(.0,.20,k);
+            float strength=(1.-smoothstep(1.,4.,age))*smoothstep(0.,.10,age);
+            float froth=bubbles*strength*impactPower*(.12+.77*turbulence)*(.47+.6*churn);
+            water=mix(water,mix(vec3(.78,.93,.91),vec3(.17,.32,.44),nightScene),min(.92,froth));
+          }
           float side=dot(local,vec2(-impactDirection.y,impactDirection.x));
           float along=dot(local,impactDirection)-min(age*1.3,2.);
           vec2 delta=vec2(side,along*.62);
@@ -177,6 +246,11 @@ export function addLakeAndSky(scene, compact = false) {
       }`
     }
   });
+  water.material.lights = true;
+  water.receiveShadow = true;
+  Object.assign(water.material.uniforms, THREE.UniformsUtils.clone(THREE.UniformsLib.lights));
+  const capture = water.onBeforeRender;
+  const reuse = () => {};
   water.camera.layers.set(lakeReflectionLayer);
   water.camera.userData.renderHeight = water.getRenderTarget().height;
   water.getRenderTarget().texture.type=THREE.UnsignedByteType;
@@ -187,14 +261,20 @@ export function addLakeAndSky(scene, compact = false) {
   const uniforms = Object.assign(water.material.uniforms, sky.material.uniforms);
   Object.assign(uniforms, windUniforms());
   const spray = lakeSpray(compact);
-  scene.add(spray.mesh);
+  const fan = entryFan(compact);
+  scene.add(spray.mesh,fan.mesh);
+  uniforms.runout = { value: new THREE.Vector3() };
   uniforms.wingRings = { value: spray.rings };
   uniforms.ringCount = { value: 0 };
   const stern=new THREE.Vector3(), aftAxis=new THREE.Vector3();
   return {
+    refreshReflection(refresh) {
+      water.onBeforeRender = refresh ? capture : reuse;
+    },
     setNight(night, direction) {
       uniforms.nightScene.value = night ? 1 : 0;
       uniforms.sunlight.value = direction;
+      fan.setNight(night);
       spray.mesh.material.color.setHex(night ? 0x8fabc0 : 0xd7f0ee);
     },
     setWake(origin, strength) {
@@ -212,6 +292,8 @@ export function addLakeAndSky(scene, compact = false) {
       uniforms.impactPower.value=power;
       uniforms.impactDirection.value.set(direction.x,direction.z);
       spray.touch(point, direction, entry);
+      fan.touch(point,direction,sink,entry);
+      uniforms.runout.value.z=entry.wing?0:1;
     },
     setShallows({photo,mask,bounds,landMask,landBounds}){
       if(landMask && landBounds){
@@ -227,6 +309,9 @@ export function addLakeAndSky(scene, compact = false) {
       uniforms.waveClock.value = waveClock;
       uniforms.windRotation.value.set(Math.cos(angle),Math.sin(angle));
       uniforms.impact.value.z=age<7?age:-100;
+      fan.update(age);
+      uniforms.runout.value.x=focus.x;
+      uniforms.runout.value.y=focus.z;
       uniforms.ringCount.value = spray.update(age, uniforms.impactPower.value, splashes, platformYaw);
       uniforms.clockTime.value = visualTime;
       uniforms.meanWind.value = weather.lakeWindSpeed;

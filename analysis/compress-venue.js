@@ -1,6 +1,6 @@
 // Prepare the distribution meshes and losslessly compress their glTF buffers.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { venueGlb } from './venue-glb.js';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { simplifyVenueTerrain } from './simplify-venue-terrain.js';
 import { addVenueLod } from './venue-lod.js';
@@ -61,15 +61,4 @@ for (const [i, view] of doc.bufferViews.entries()) {
 pruneVenueAttributes(doc, removed);
 doc.buffers = [{ byteLength: length }, { byteLength: fallback, extensions: { EXT_meshopt_compression: { fallback: true } } }];
 for (const key of ['extensionsRequired', 'extensionsUsed']) (doc[key] ??= []).push('EXT_meshopt_compression');
-const json = Buffer.from(JSON.stringify(doc));
-const jsonSize = Math.ceil(json.length / 4) * 4;
-const header = Buffer.alloc(20);
-header.write('glTF');
-header.writeUInt32LE(2, 4);
-header.writeUInt32LE(28 + jsonSize + length, 8);
-header.writeUInt32LE(jsonSize, 12);
-header.write('JSON', 16);
-const binHeader = Buffer.alloc(8);
-binHeader.writeUInt32LE(length);
-binHeader.write('BIN', 4);
-writeFileSync(output, gzipSync(Buffer.concat([header, json, Buffer.alloc(jsonSize-json.length, 32), binHeader, ...chunks]), { level: 9 }));
+writeFileSync(output, venueGlb(doc, chunks, 9));

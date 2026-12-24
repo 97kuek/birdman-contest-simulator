@@ -5,7 +5,7 @@ import { launchProfile, RAMP_LENGTH } from '../src/domain/launch.js';
 import { deckRun } from '../src/rendering/launch-deck.js';
 import { readModel } from '../analysis/model-fixture.js';
 import { createPlatformFlag } from '../src/rendering/platform-flag.js';
-import { createPracticeBuoys } from '../src/rendering/practice-buoys.js';
+import { createFlightRings } from '../src/rendering/flight-rings.js';
 import { createPlatform } from '../src/rendering/platform.js';
 
 const model = await readModel('biwa-platform.glb.gz');
@@ -92,7 +92,7 @@ test('岸の位置を変えても搬入路と接触位置が一致する', () =>
   }
 });
 
-test('風見旗の上下の縁・配色と練習ブイの帯はモデルの部品を使う', async () => {
+test('風見旗の上下の縁・配色はモデルの部品を使う', async () => {
   const platform = createPlatform({}, model);
   const flag = createPlatformFlag(platform);
   const first = flag.points.getX(flag.strips);
@@ -100,7 +100,15 @@ test('風見旗の上下の縁・配色と練習ブイの帯はモデルの部�
   assert.ok(flag.points.getX(flag.strips) < first);
   assert.equal(new Set(flag.stripColors).size, 2);
   assert.ok(flag.points.getY(0) > flag.points.getY(flag.strips + 1));
-  const buoys = createPracticeBuoys(await readModel('practice-buoy.glb'));
-  assert.deepEqual(buoys.children.map(buoy => buoy.children.filter(part =>
-    part.userData.buoyBand && part.visible).length), [1, 2, 3]);
+});
+
+test('空中リングは通過後に消え、試技終了時はコース全体を隠す', () => {
+  const rings = createFlightRings();
+  rings.update(0, 0, false);
+  assert.deepEqual(rings.group.children.map(m => -m.position.z),[90,210,335]);
+  rings.update(1, 1, false);
+  rings.update(1, 2, false);
+  assert.deepEqual(rings.group.children.map(m => m.visible),[false,true,true]);
+  rings.update(null, 3, false);
+  assert.equal(rings.group.visible,false);
 });

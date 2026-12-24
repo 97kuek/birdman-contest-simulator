@@ -1,0 +1,133 @@
+import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
+import { addTerrainHaze } from './assets.js';
+
+// The survey exporter uses one UV band per storey. Read the upper horizontal
+// edge of each quad in winding order, so even non-rectangular facades keep
+// their own orientation. The street fittings are illustrative.
+function streetFronts(mesh, range) {
+  const { index, attributes: { position: p, uv } } = mesh.geometry;
+  const floors = new Map();
+  for (let i=0; i<index.count; i+=3) {
+    const a=index.getX(i), b=index.getX(i+1), c=index.getX(i+2);
+    const top=p.getY(b), base=p.getY(a), band=Math.round(uv.getY(b)*4);
+    if (top-base<1.8 || top!==p.getY(c) || band>2) continue;
+    const x=p.getX(b), z=p.getZ(b), dx=p.getX(c)-x, dz=p.getZ(c)-z;
+    const length=Math.hypot(dx,dz);
+    // Wall outlines run clockwise in XZ. The lake-facing normal is
+    // (-dz,dx), the same local +Z used for the projecting details below.
+    if (length<2.5 || Math.hypot(x,z)>range || x*dz-z*dx < 0) continue;
+    const key = [x,z,dx,dz].join(',');
+    if (!floors.has(key)) floors.set(key,[]);
+    floors.get(key).push({x,z,top,base,length,band,cos:dx/length,sin:dz/length,
+      bays:Math.max(1,Math.round(Math.abs(uv.getX(c)-uv.getX(b))))});
+  }
+  return floors;
+}
+
+export function addLakefrontBuildings(group, phone) {
+  const parts = [], windows = [];
+  const slate = 0x394650, lead = 0x536370, fascia = 0xb6acad;
+  const sash = 0x544438, stone = 0xe3decb;
+  const geometry = new BoxGeometry(1,1,1);
+  const normals = geometry.attributes.normal;
+  const colors = normals.clone();
+  for (let i=0;i<colors.count;i++) {
+    const light = .7 + .38*normals.getY(i) + .14*normals.getX(i);
+    colors.setXYZ(i,light,light,light);
+  }
+  geometry.setAttribute('color',colors);
+  const panes = [0x3e5961,0x274653,0x48636c,0x3a5058,0x294453];
+  let seed = 156;
+  const random = () => (seed = Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+  for (const mesh of group.getObjectsByProperty('isMesh',true)) {
+    if (mesh.material?.userData.sourceImage !== 'terrain/facades.jpg') continue;
+    for (const rows of streetFronts(mesh,phone ? 490 : 755).values()) {
+      rows.sort((a,b)=>a.top-b.top);
+      const { x,z,cos,sin,length } = rows[0];
+      const near = Math.hypot(x,z) < (phone ? 325 : 490);
+      const modern = length>14 || rows.length>2;
+      const cap = rows.at(-1).top;
+      const box = (along,y,out,w,h,d,color,list=parts) => {
+        const matrix = new Matrix4().set(
+          cos*w,0,-sin*d,x+along*cos-out*sin,
+          0,h,0,y,
+          sin*w,0,cos*d,z+along*sin+out*cos,
+          0,0,0,1);
+        list.push({matrix,color});
+      };
+      // The foundation stripe extends into the DEM. Take its top as the
+      // street level for doors, rain canopies and vending alcoves.
+      if(near && rows[0].base>0 && length>5) {
+        const floor=rows[0].base;
+        const door=Math.min(length*.47,2.46);
+        box(door,floor+.92,.076,1.74,2.28,.17,slate);
+        box(door,floor+1.12,.18,1.43,1.61,.1,0x607b80);
+        box(door,floor+1.04,.24,.082,1.91,.116,sash);
+        box(door,floor+2.19,.66,3.55,.17,1.44,modern?lead:0x564b3e);
+        if(length>11) {
+          box(length-2,floor+.35,.55,1.21,1.06,.75,0xb9bcb3);
+          box(length-2,floor+.45,.97,.91,.6,.11,lead);
+        }
+      }
+      // Fascia and the dark underside project past the wall in profile.
+      box(length/2,cap-.09,.24,length+.45,.21,.61,slate);
+      box(length/2,cap+.055,.24,length+.46,.095,.65,modern?stone:lead);
+      if (modern) {
+        box(length/2,cap+.22,-.08,length,.43,.24,fascia);
+        if (length>11 && random()>.27) {
+          const at = length*.38;
+          box(at,cap+.85,-2.2,3.3,1.7,2.6,0xc6c6b9);
+          box(at,cap+1.76,-2.2,3.62,.15,2.84,lead);
+          box(at,cap+.99,-.85,2.5,.74,.12,0x637075);
+          box(at+2.6,cap+1.42,-1.6,.079,2.84,.079,lead);
+        }
+      }
+      if (!near && !modern) continue;
+      for (const {base,top,band,bays} of rows) {
+        const h=top-base, unit=length/bays;
+        const balcony = near && band===1 && h>2.1 && length>6.5 && base>3 && random()>.53;
+        const industrial = band===2;
+        if (modern || balcony) box(length/2,base+.1,.2,length,.2,.56,stone);
+        if (near) box(.15,(base+top)/2,.11,.099,h,.112,lead);
+        if (balcony) {
+          box(length/2,base+.15,.5,length,.18,1.22,stone);
+          box(length/2,base+.64,1.06,length,.83,.09,0x7c959b);
+          box(length/2,base+1.12,1.06,length,.1,.14,slate);
+          for(let j=0;j<=bays*2;j++) box(j*unit*.5,base+.7,1.09,.09,.97,.14,slate);
+        }
+        const profiles = band===0 ? [[.33,.41],[.806,.16]] : [[.23,.34],[.77,.34]];
+        const y=top-h*(industrial ? .29 : .47);
+        const paneHeight=h*(industrial ? .24 : .46);
+        for(let j=0;j<bays;j++) {
+          for(const [center,width] of profiles) {
+            const at=(j+center)*unit, w=width*unit;
+            const lit=random()<.24;
+            const color=panes[Math.floor(random()*panes.length)];
+            box(at,y,.058,w,paneHeight,.105,color,lit?windows:parts);
+            if (!near) continue;
+            box(at,y+paneHeight*.5+.08,.155,w+.25,.14,.39,modern?stone:slate);
+            box(at,y-paneHeight*.5,.088,w+.12,.1,.21,fascia);
+            box(at,y,.127,.078,paneHeight,.063,modern?fascia:sash);
+            if (!industrial && random()<.24) box(at+w*.28,y,.13,w*.4,paneHeight,.07,0xad9e8e);
+          }
+        }
+      }
+    }
+  }
+  for (const list of [parts,windows]) {
+    if (!list.length) continue;
+    const lit = list===windows;
+    const surface = new MeshBasicMaterial({ vertexColors:true });
+    surface.name = lit ? 'Matsubara inhabited windows' : 'Matsubara architectural details';
+    surface.userData.warmWindows = lit;
+    addTerrainHaze('lake',surface);
+    const building = new InstancedMesh(geometry,surface,list.length);
+    building.name=surface.name;
+    const color = new Color();
+    list.forEach(({matrix,color:tint},i)=>{
+      building.setMatrixAt(i,matrix);
+      building.setColorAt(i,color.setHex(tint));
+    });
+    group.add(building);
+  }
+}

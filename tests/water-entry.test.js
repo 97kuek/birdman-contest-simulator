@@ -172,3 +172,24 @@ test('胴体6軸・軸回転込み7軸で水圧の各項が元の運動方程式
     }
   }
 });
+
+test('竜海とQX-25は緩降下の着水で前転せず、強い降下ではより深く沈む', async () => {
+  const { createAircraft } = await import('../src/rendering/aircraft.js');
+  const { createQx25Aircraft } = await import('../src/rendering/aircraft/qx25.js');
+  for (const [id,build] of [['ryukai',createAircraft],['qx25',createQx25Aircraft]]) {
+    const body = modelHull(build());
+    const session = new FlightSession(body,'day-easy',()=>0,undefined,id);
+    function landing(input,steps) {
+      session.prepareAttempt(0);
+      const { run } = session.startAttempt().advance(95,input,0,0);
+      const contact = run.samples.at(-1);
+      return simulateWaterEntry(contact,body,steps).samples;
+    }
+    const normal = landing(0,1), reference = landing(0,4), hard = landing(-1,1);
+    assert.ok(normal.every(pose => Math.abs(pose.pitch) < Math.PI/8));
+    assert.ok(Math.abs(normal.at(-1).pitch) < .12);
+    assert.ok(Math.min(...hard.map(p=>p.height)) < Math.min(...normal.map(p=>p.height)));
+    near(normal.at(-1).pitch,reference.at(-1).pitch,.025);
+    near(normal.at(-1).vForward,0);
+  }
+});

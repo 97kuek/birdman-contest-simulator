@@ -7,13 +7,15 @@ import { loadAircraftTemplate } from './aircraft/model.js';
 import { modelHull } from './collision-hull.js';
 import { terrainLighting } from './terrain/assets.js';
 import { WEATHER } from '../domain/weather.js';
-import { createSkyDome } from './sky.js';
+import { phone } from './phone-profile.js';
+import { addSkyReflection, createSkyDome } from './sky.js';
 import { createRunwayWind } from './runway-wind.js';
 import { createRunwayCrew } from './runway-crew.js';
 import { addFujikawaTerrain } from './fujikawa-terrain.js';
 
 export async function createFujikawaField(crewModel, cameraRig, describe, readTime, renderer) {
   const scene = new THREE.Scene();
+  if (!phone && renderer.extensions.has('EXT_color_buffer_float')) addSkyReflection(scene, 0x82866a);
   scene.background = new THREE.Color();
   scene.fog = new THREE.FogExp2(0xcad7d8, 0.000018);
   const sky = new THREE.HemisphereLight(0xfffaf0, 0xc4c7ad, 1.9);
@@ -63,7 +65,8 @@ export async function createFujikawaField(crewModel, cameraRig, describe, readTi
     skyDome.material.uniforms.nightScene.value = night ? 1 : 0;
     scene.background.setHex(night ? 0x334960 : 0xb8d9ef);
     scene.fog.color.setHex(night ? 0x4b6079 : 0xcad7d8);
-    sky.intensity = night ? .65 : 1.9;
+    scene.environmentIntensity = night ? .063 : .43;
+    sky.intensity = scene.environment ? (night ? .55 : 1.26) : (night ? .65 : 1.9);
     sky.color.setHex(night ? 0xb5cfff : 0xfffaf0);
     sun.color.setHex(night ? 0xb0cef8 : 0xfff4db);
     sun.intensity = night ? .9 : 2.3;

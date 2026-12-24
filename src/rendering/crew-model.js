@@ -1,3 +1,5 @@
+import { runnerAnatomy } from './runner-anatomy.js';
+import { shadeFace } from './people.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -15,6 +17,44 @@ const profiles=[
 ];
 // glTF primitives are split by material. Tint the team kit and bake each
 // joint to one mesh so the runner's moving parts still cost one draw each.
+function sculptHead(geometry, side) {
+  const { position, color } = geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    let x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const jaw = 1 - THREE.MathUtils.smoothstep(y,-.108,-.034);
+    const nose = Math.max(0, -.099 - z);
+    z += nose * .45;
+    x *= .94 - side * .024 - jaw * (.05 + side*.045);
+    z -= jaw * .005;
+    // Round the mandibular angle and shape the lower lip and chin in profile.
+    const midFace = Math.exp(-((x/.043)**2)) * (1-THREE.MathUtils.smoothstep(z,-.078,-.04));
+    z -= midFace * (.004*Math.exp(-(((y+.059)/.009)**2)) + .005*Math.exp(-(((y+.095)/.016)**2)));
+    const orbit = Math.exp(-(((Math.abs(x)-.032)/.023)**2 + ((y-.007)/.011)**2));
+    if (z < -.05) {
+      y += .0025*orbit - .004*side*x;
+      z += .004*orbit;
+    }
+    y += .009 * jaw * Math.min(1, Math.abs(x)/.045);
+    const hair = color.getX(i) < .06 && (y > .038 || z > 0);
+    if (hair) {
+      const strand = Math.sin(186*x + 98*y + side*21)*Math.cos(z*237);
+      const lift = THREE.MathUtils.smoothstep(y,.032,.12);
+      y += lift * (.004*strand + .045*x*side);
+      x += lift * .0025*strand;
+      const shine = 1 + .32*strand;
+      color.setXYZ(i,color.getX(i)*shine,color.getY(i)*shine,color.getZ(i)*shine);
+    }
+    if (hair && z < 0 && y > .02) {
+      // Longer locks fall to different points along the hairline.
+      const fringe = Math.exp(-(((y-.061)/.03)**2));
+      y -= fringe*(.006 + .005*Math.sin(184*x+48*y) + (side < 0 ? .01 : 0));
+      z -= fringe*.004;
+    }
+    position.setXYZ(i,x,.92*y - .006,.95*z);
+  }
+  geometry.computeVertexNormals();
+}
+
 function person(model, profile, team) {
   const kit = uniforms[team];
   const palette = {
@@ -27,14 +67,15 @@ function person(model, profile, team) {
     const origin = nodes[0].getWorldPosition(new THREE.Vector3());
     const local = new THREE.Matrix4().makeTranslation(-origin.x, -origin.y, -origin.z);
     const parts = [];
-    for (const node of nodes) {
+    const authored = runnerAnatomy(parts, names[0], profile, kit) ? [] : nodes;
+    for (const node of authored) {
       node.traverse(part => {
         if (!part.isMesh) return;
         const geometry = part.geometry.clone().applyMatrix4(local.clone().multiply(part.matrixWorld));
         const tint = palette[part.material.name];
         const color = tint ? new THREE.Color(tint) : part.material.color;
         const colors = new Float32Array(geometry.attributes.position.count * 3);
-        for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
+        for (let i = 0; i < geometry.attributes.position.count; i++) color.toArray(colors, i * 3);
         geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
         parts.push(geometry);
       });
@@ -49,6 +90,8 @@ function person(model, profile, team) {
   root.name = 'プッシャー・' + profile.name;
   const torso = joint('Torso');
   const head = joint('Head', profile.style);
+  sculptHead(head.geometry, profile.side);
+  shadeFace(head.geometry, 0, .008, -.116, .16);
   head.position.sub(torso.position);
   torso.add(head);
   root.add(torso);

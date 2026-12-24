@@ -1,0 +1,10 @@
+{
+  "name": "birdman-simulator",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-06-01",
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "birdman-flight-records",
+    "database_id": "d1d78083-3089-4007-9049-76928a6fb7bf"
+  }]
+}

@@ -192,8 +192,31 @@ function waterHistory(contact, hull, substeps, fairingOptions) {
         // Frontal pressure acts halfway down the wetted face, not at the keel.
         const draft = Math.min(depth, c.volume / c.area);
         const center = waterPoint(x, up + draft / 2, c.z, cb, sb, cp, sp);
-        wetPoint(c.x, point, flow, Math.min(draft,.24) * Math.sqrt(c.area) * .85,
-          1.3 * c.area * displaced / c.volume, WATER_DENSITY * GRAVITY * Math.max(0, displaced - c.flooded), center);
+        // The three stations on a glider are sections of ONE cockpit.
+        // Applying a full frontal drag area at each keel point made even
+        // a shallow arrival pivot over the nose. Split that projection and
+        // resolve the bow pressure along the sloping underside instead.
+        const pod = !powered && !c.x && c.z <= .62;
+        const wet = displaced / c.volume;
+        const drag = Math.min(draft,.24) * Math.sqrt(c.area) * (pod ? .24 : .85);
+        wetPoint(c.x, point, flow, drag, 1.3 * c.area * wet,
+          WATER_DENSITY * GRAVITY * Math.max(0, displaced - c.flooded), center);
+        if (pod) {
+          // Resist vertical entrainment on both entry and emergence.
+          const heave = .5 * WATER_DENSITY * c.area * wet * 2.4;
+          system.apply(point.vertical, heave, heave * (flow?.up ?? 0));
+          if (c.z < 0) {
+            // Visual hulls do not have certified hydrodynamic sections.
+            // Approximate the forefoot and the steeper nose as two ramps.
+            const slope = (c.z < -1 ? .6 : .30) + mid.pitch;
+            const a = Math.cos(slope), b = Math.sin(slope);
+            const normal = point.vertical.map((v,i) => v*a - point.forward[i]*b);
+            const water = (flow?.up ?? 0)*a - (flow?.forward ?? 0)*b;
+            const closing = Math.max(0, water - speedAt(normal,rates));
+            const resistance = .5 * WATER_DENSITY * c.area * Math.sqrt(wet) * closing;
+            system.apply(normal, resistance, resistance*water);
+          }
+        }
       }
       if (impact && t < .45) {
         const panel = panels[panelIndex(side)];

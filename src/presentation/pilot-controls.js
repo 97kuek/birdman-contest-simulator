@@ -7,6 +7,7 @@ const FINE_TURN_DEG_PER_SECOND = 3;
 const FAST_TURN_DEG_PER_SECOND = 15;
 const ACCELERATE_SECONDS = 0.75;
 const DRAG_DEAD_ZONE_PX = 18;
+const MAX_TAP_MS = 500;
 
 // Integrate the angular speed from the start of a press so frame timing and
 // the operating system's key-repeat rate cannot change the selected angle.
@@ -161,14 +162,22 @@ export function bindPilotControls({
   // Half a screen of travel takes the nose from centre to the heading limit.
   const tapSlop = 8;
   let swipe = null;
-  canvas.addEventListener('pointerdown', e => {
+  const launchButton = $('confirm-heading');
+  function beginAim(e) {
     if (!isAiming() || e.pointerType !== 'touch') return;
+    // Capture on the host even when starting on the instruction button so
+    // releasing a swipe cannot also activate the button.
+    canvas.setPointerCapture(e.pointerId);
+    // Let the outside tap bubble to the open menu's dismissal handler.
+    if (document.querySelector(':is(#camera-hud-toggle[aria-expanded=true], #sound-options:popover-open)')) return;
     e.stopPropagation();
     if (swipe) { swipe.cancelled = true; return; }
     if (!e.isPrimary) return;
-    canvas.setPointerCapture(e.pointerId);
-    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, start: readHeading(), dragged: false, cancelled: false };
-  }, true);
+    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp,
+      start: readHeading(), dragged: false, cancelled: false };
+  }
+  canvas.addEventListener('pointerdown', beginAim, true);
+  launchButton.addEventListener('pointerdown', beginAim, true);
   function aimTouch(e) {
     if (e.pointerId !== swipe?.id || swipe.cancelled || !isAiming()) return;
     const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
@@ -181,13 +190,13 @@ export function bindPilotControls({
   canvas.addEventListener('pointerup', e => {
     if (e.pointerId !== swipe?.id) return;
     aimTouch(e);
-    const tap = !swipe.dragged && !swipe.cancelled && isAiming();
+    const tap = !swipe.dragged && !swipe.cancelled && e.timeStamp - swipe.time <= MAX_TAP_MS && isAiming();
     swipe = null;
     if (tap) confirmHeading();
   }, true);
   // In flight, a held drag on the pilot's viewport controls both axes.
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch' || !isFlying() || view() !== 'pilot' || touch) return;
+    if (e.pointerType !== 'touch' || !isFlying() || view() !== 'pilot' || touch || tilt.active) return;
     touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
     canvas.setPointerCapture(e.pointerId);
   });

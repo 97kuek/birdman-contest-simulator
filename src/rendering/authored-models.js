@@ -1,10 +1,35 @@
-import { LoadingManager, Texture } from 'three';
+import { LoadingManager, Texture, TextureLoader } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { phone } from './phone-profile.js';
 import { sceneAssetUrl } from './asset-url.js';
 import { prepareSceneryLod } from './terrain/scenery-lod.js';
 
-const loader = new GLTFLoader(new LoadingManager().setURLModifier(sceneAssetUrl)).setMeshoptDecoder(MeshoptDecoder);
+const manager = new LoadingManager().setURLModifier(sceneAssetUrl);
+const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
+
+// GLTFLoader normally swallows an image error and leaves a white material.
+// Retry just the affected photo through the browser image element, using the
+// smaller asset when available. Preserve the parser's texture/bitmap contract.
+loader.register(parser => ({
+  name: 'LakePhotoRecovery',
+  beforeRoot() {
+    const images = parser.textureLoader;
+    parser.textureLoader = {
+      isImageBitmapLoader: images.isImageBitmapLoader,
+      load(url, done, progress, fail) {
+        return images.load(url, done, progress, error => {
+          if (!url.includes('/terrain/')) return fail(error);
+          const retry = new URL(sceneAssetUrl(url,true));
+          retry.searchParams.set('retry','1');
+          new TextureLoader().load(retry.href, texture => {
+            done(images.isImageBitmapLoader ? texture.image : texture);
+          }, progress, fail);
+        });
+      },
+    };
+  },
+}));
 
 // Share in-flight loads, but allow a retry after a failed download or parse.
 export function cachedModel(read) {
@@ -38,6 +63,10 @@ export async function readHeadlessModel(file) {
   const url = new URL('../../assets/models/' + file, import.meta.url);
   const data = await process.getBuiltinModule('fs').promises.readFile(url);
   const raw = file.endsWith('.gz') ? process.getBuiltinModule('zlib').gunzipSync(data) : data;
+  return parseHeadlessModel(raw);
+}
+
+export async function parseHeadlessModel(raw) {
   const reader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   reader.register(parser => ({
     name: 'HeadlessTextures',
@@ -100,7 +129,7 @@ async function downloadVenue(name) {
         links.push(link);
       }
     }
-    const response = await fetch(url);
+    const response = await fetch(url, phone && name.endsWith('-scenery') ? { priority: 'low' } : undefined);
     if (!response.ok) throw new Error('Could not load ' + url.pathname + ' (' + response.status + ')');
     const bytes = await modelBytes(response);
     const { scene } = await loader.parseAsync(bytes, new URL('.', url).href);
@@ -119,7 +148,7 @@ export async function loadVenueModel(name) {
     if (!part.isMesh) return;
     if (!scenery) part.castShadow = part.receiveShadow = true;
     const material = part.material;
-    if (material.map) material.map.anisotropy = 8;
+    if (material.map) material.map.anisotropy = phone && scenery ? 4 : 8;
     const offset = material.userData.offset;
     if (offset) {
       material.polygonOffset = true;

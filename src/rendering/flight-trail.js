@@ -32,12 +32,16 @@ export function createFlightTrail(run, color, facility) {
     extend(samples) {
       extendTrail(line, samples);
     },
+    hide() {
+      group.visible = false;
+    },
     showContact(completed) {
       line.geometry.setDrawRange(0, completed.samples.length);
       marker.position.set(completed.tailRight, 0.05, -completed.tailForward);
       marker.visible = true;
     },
     replayTo(completed, seconds) {
+      group.visible = true;
       const touched = seconds >= completed.duration;
       line.geometry.setDrawRange(
         0,

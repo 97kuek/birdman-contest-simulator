@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { launchCue, prelaunchPedalSeconds } from '../src/application/launch-sequence.js';
 import { FlightSession } from '../src/application/flight-session.js';
 import { createFlight, REN_DESIGN } from '../src/domain/flight.js';
-import { navigation, nextBuoy, practiceBuoys, reserveCapacityJ, pedalEffort, riderCriticalPower, riderClimate } from '../src/domain/ren-practice.js';
+import { navigation, ringCrossing, flightRings, ringRadius, reserveCapacityJ, pedalEffort, riderCriticalPower, riderClimate } from '../src/domain/ren-practice.js';
 import { criticalPressure } from '../src/domain/ren-divergence.js';
 
 const hull = [[-1,-.45],[1,-.45],[7,.4],[0,.9,-16.1],[0,.9,16.1]];
@@ -42,15 +42,21 @@ test('全力は加速余力を使い、漕ぎ止めると脚が止まってプ�
   assert.ok(coast.propellerAngle > depleted.propellerAngle && coast.reserve > depleted.reserve);
 });
 
-test('順番を飛ばしたブイは数えず、GPSと舵で横風のコースも完走できる', () => {
-  assert.equal(nextBuoy(0,practiceBuoys[1]),0);
+test('順番を飛ばしたリングは数えず、GPSと舵で横風のコースも完走できる', () => {
+  const r = flightRings[0];
+  const a = { ...r, forward: r.forward - 1 }, b = { ...r, forward: r.forward + 1 };
+  assert.equal(ringCrossing(1,a,b),null);
+  assert.equal(ringCrossing(0,b,a),null);
+  assert.deepEqual(ringCrossing(0,a,b),{ fraction:.5, miss:null, centered:true });
+  assert.equal(ringCrossing(0,a,{ ...b,height:r.height+2*ringRadius+1 }).miss,'上');
+  assert.equal(ringCrossing(0,{ ...a,right:-15 },{ ...b,right:15 }).miss,null);
   const clip = (x,m) => Math.max(-m,Math.min(m,x));
   for (const weather of ['calm','cross']) {
-    const f = createFlight(REN_DESIGN,hull,{weather});
+    const f = createFlight(REN_DESIGN,hull,{weather,ringCourse:true});
     for (let step = 1; step <= 750; step++) {
       const s = f.current(), target = navigation(s);
       if (!target || f.result) break;
-      const desiredBank = clip(.7*target.correction,.18);
+      const desiredBank = clip(.45*target.correction-3*s.yawRate,.18);
       const rudder = clip(4*(desiredBank-s.bank)-3*s.rollRate-.7*s.yawRate,1);
       const elevator = clip(.07*(10-s.height)-.23*s.verticalSpeed-.2*s.pitch,.6);
       f.advanceTo(step*.1,elevator,rudder,s.height<9 ? 300 : 203);
@@ -83,4 +89,19 @@ test('高負荷の終盤は徐々に出力が下がり、休脚と低負荷で�
   const hot = riderClimate('day-normal', 0);
   assert.ok(riderCriticalPower(hot, 1) < riderCriticalPower(hot, 7));
   assert.ok(riderCriticalPower(hot, 7) < riderCriticalPower(riderClimate('night-normal', 0), 7));
+});
+
+test('GPSと画面案内は同じ輪の水平距離を使い、横ずれで進捗は戻らない', () => {
+  const sample = { courseId: 2, courseLeg: 1, forward: 152.5, right: -26, track: 0, height: 2 };
+  const target = navigation(sample);
+  assert.equal(target.metres, Math.hypot(62.5,30));
+  assert.equal(target.progress, .5);
+  assert.equal(target.number, 2);
+  assert.equal(target.turn, 1);
+  assert.equal(target.climb, 1);
+  const aligned = navigation({ ...sample, right: 4, height: 9 });
+  assert.equal(aligned.progress, target.progress);
+  assert.equal(aligned.turn, 0);
+  assert.equal(aligned.climb, 0);
+  assert.equal(navigation({ ...sample, courseLeg: 5 }), null);
 });

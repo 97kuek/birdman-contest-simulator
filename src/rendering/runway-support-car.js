@@ -1,12 +1,17 @@
 import * as THREE from 'three';
+import { phone } from './phone-profile.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
 function reflectiveGlass(surface) {
   // Reflector only captures a texture. The authored mesh stays in the vehicle,
   // with its Blender geometry, hierarchy and silver coating at every distance.
   const capture = new Reflector(surface.geometry, {
-    textureWidth: 384, textureHeight: 192, multisample: 0, clipBias: .002,
+    textureWidth: phone ? 192 : 384, textureHeight: phone ? 96 : 192, multisample: 0, clipBias: .002,
   });
+  if (phone) {
+    capture.camera.userData.renderHeight = capture.getRenderTarget().height;
+    capture.getRenderTarget().texture.type = THREE.UnsignedByteType;
+  }
   const { normal, position } = surface.geometry.attributes;
   const axis = new THREE.Vector3().fromBufferAttribute(normal, 0).normalize();
   const point = new THREE.Vector3().fromBufferAttribute(position, 0);

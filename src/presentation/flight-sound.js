@@ -1,4 +1,3 @@
-import { createRunwaySound } from './runway-sound.js';
 import { createPedalSound } from './pedal-sound.js';
 import { byId } from './dom.js';
 
@@ -14,7 +13,12 @@ function mixer(context) {
     return node;
   }
   const ambience = gain(context.destination), instruments = gain(context.destination);
-  const shore = gain(ambience), wind = gain(ambience), motor = gain(ambience);
+  const windFilter = context.createBiquadFilter(), boatPan = context.createStereoPanner();
+  windFilter.type = 'lowpass';
+  windFilter.Q.value = -.5;
+  windFilter.connect(ambience);
+  boatPan.connect(ambience);
+  const shore = gain(ambience), wind = gain(windFilter), motor = gain(boatPan);
   const footsteps = gain(ambience);
   const runners = [-1, 0, 1].map(side => {
     const pan = context.createStereoPanner();
@@ -22,14 +26,17 @@ function mixer(context) {
     pan.connect(footsteps);
     return pan;
   });
-  let outboard, lastRate, runwaySound, pedalSound;
+  let outboard, lastRate, pedalSound;
   const parameters = new Map();
-  function level(node, value) {
-    if (parameters.get(node) === value) return;
-    parameters.set(node, value);
+  function smooth(param, value, time) {
+    if (parameters.get(param) === value) return;
+    parameters.set(param, value);
     const now = context.currentTime;
-    node.gain.cancelScheduledValues(now);
-    node.gain.setTargetAtTime(value, now, 0.018);
+    param.cancelScheduledValues(now);
+    param.setTargetAtTime(value, now, time);
+  }
+  function level(node, value) {
+    smooth(node.gain, value, .018);
   }
 
   const recordings = new Map(), pending = new Set();
@@ -51,7 +58,6 @@ function mixer(context) {
       return response.arrayBuffer();
     }).then(bytes => context.decodeAudioData(bytes)).then(buffer => {
       recordings.set(name, buffer);
-      if (name === 'runway-tyres') runwaySound?.setTyreBuffer(buffer);
       if (name === 'outboard') outboard = play(buffer, motor, true);
       if (name === 'shore') play(buffer, shore, true);
     }).catch(() => { /* A missing recording must not interrupt piloting. */ })
@@ -80,30 +86,27 @@ function mixer(context) {
       level(ambience, environment ? 1 : 0);
       level(instruments, electronic ? 1 : 0);
     },
-    surroundings(height, distance, speed, cockpit, boatRange, boatSpeed, field) {
-      if (field && !runwaySound) {
-        runwaySound = createRunwaySound(context, ambience);
-        load('runway-tyres');
-      }
-      runwaySound?.update(field);
+    surroundings(height, distance, speed, cockpit, boatRange, boatSpeed, boatSide, wet) {
       const throttle = clamp(boatSpeed / 8, 0, 1);
       // Follow the moving listener so boarding the chase boat swells into its close engine sound.
       const proximity = 1 / (1 + boatRange / 12);
       const engineGain = (0.72 + 0.28 * throttle) * proximity;
-      level(motor, field ? 0 : engineGain * (1.35 + 1.05 * proximity));
+      // Keep the engine centred when the listener is on the chase boat.
+      smooth(boatPan.pan, Math.round(82 * boatSide * clamp(boatRange / 5, 0, 1)) / 100, .12);
+      smooth(windFilter.frequency, 950 + 50 * Math.round(clamp(speed, 0, 16) * (cockpit ? 8 : 6)), .14);
+      level(motor, engineGain * (1.35 + 1.05 * proximity));
       const rate = Math.round(88 + 14 * throttle) / 100;
       if (outboard && rate !== lastRate) {
         outboard.playbackRate.setTargetAtTime(rate, context.currentTime, .16);
         lastRate = rate;
       }
-      level(shore, field ? 0 : 0.30 / (1 + height / 7 + distance / 85));
-      level(wind, Math.round(clamp(speed / 13, 0, 1) ** 2 * (cockpit ? 36 : 16)) / 100);
+      level(shore, 0.30 / (1 + height / 7 + distance / 85));
+      level(wind, wet ? 0 : Math.round(clamp(speed / 13, 0, 1) ** 2 * (cockpit ? 36 : 16)) / 100);
     },
     drive(sample, range, moving) {
       if (sample.rpm > 0 && moving) pedalSound ??= createPedalSound(context, ambience);
       pedalSound?.(moving ? sample.rpm ?? 0 : 0, moving ? sample.watts ?? 0 : 0, range, sample.cadence);
     },
-    horn() { runwaySound?.horn(); },
     footfall(side, contact, view) {
       const buffer = recordings.get('deck-run');
       if (!buffer) return;
@@ -176,7 +179,7 @@ export function setupFlightSound() {
 
   return {
     silence,
-    update(nextPhase, sample, reading, view, boatRange, boatSpeed, field = null, aircraftRange = 0) {
+    update(nextPhase, sample, reading, view, boatRange, boatSpeed, aircraftRange = 0, boatSide = 0) {
       const cockpit = view === 'pilot';
       if (nextPhase === 'setup' && view === 'boat') nextPhase = 'align';
       if (phase !== nextPhase) lastPulse = -Infinity;
@@ -186,7 +189,7 @@ export function setupFlightSound() {
       if (!available() || !AUDIBLE_PHASES.has(phase) || context.state !== 'running') return;
       if (environment.checked) {
         mix.drive(sample, aircraftRange, phase === 'run' || phase === 'glide' || phase === 'countdown');
-        mix.surroundings(sample.bottomHeight, sample.distance ?? 0, reading.airspeed, cockpit, boatRange, boatSpeed, field);
+        mix.surroundings(sample.bottomHeight, sample.distance ?? 0, reading.airspeed, cockpit, boatRange, boatSpeed, boatSide, phase === 'landing' || phase === 'result');
       }
       if (phase === 'glide' && cockpit && instrument.checked && reading.toneHz) {
         if (sample.t < lastPulse || sample.t - lastPulse >= reading.intervalSeconds) {
@@ -198,9 +201,6 @@ export function setupFlightSound() {
     step(side, contact, view) {
       if (phase === 'run' && available() && environment.checked && context?.state === 'running')
         mix.footfall(side, contact, view);
-    },
-    horn() {
-      if (available() && environment.checked && context?.state === 'running') mix.horn();
     },
     splash(sample) {
       if (available() && environment.checked && context?.state === 'running')

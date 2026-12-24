@@ -78,3 +78,9 @@ export function readFlightInstruments(sample, aircraftId = 'ryukai') {
   // pitch and interval, but does not give as-flown speed thresholds.
   return { airspeed, altitude, barometricAltitude, ultrasonicRange, source, ...instrumentAudio(silent, airspeed, ultrasonicRange) };
 }
+
+// Calibrated limits for the physical LCD scales.
+export function gaugeFraction(reading, value) {
+  const fullScale = reading === 'airspeed' ? 15 : 12;
+  return Math.max(0, Math.min(1, value / fullScale));
+}

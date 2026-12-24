@@ -31,6 +31,18 @@ export function bindAircraftPicker(initialId, isPreparing, select) {
   const ids = Object.keys(aircraftCards);
   let index = ids.indexOf(initialId);
   const previous = byId('aircraft-prev'), following = byId('aircraft-next');
+  const card = document.querySelector('.aircraft-card');
+  const dots = document.createElement('div');
+  dots.className = 'aircraft-index';
+  dots.setAttribute('aria-hidden', 'true');
+  card.append(dots);
+  for (const id of ids) dots.append(document.createElement('i'));
+  function show() {
+    showAircraft(ids[index]);
+    for (const [i, dot] of Array.from(dots.children).entries()) dot.classList.toggle('selected', i === index);
+    previous.title = aircraftCards[ids[(index + ids.length - 1) % ids.length]].name;
+    following.title = aircraftCards[ids[(index + 1) % ids.length]].name;
+  }
   let loading = false;
   async function step(direction) {
     if (!isPreparing() || loading) return;
@@ -39,7 +51,11 @@ export function bindAircraftPicker(initialId, isPreparing, select) {
     try {
       if (await select(ids[next])) {
         index = next;
-        showAircraft(ids[index]);
+        show();
+        if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+          card.animate([{ opacity: 0, translate: (direction * 20) + 'px 0' }, { opacity: 1, translate: '0' }],
+            { duration: 240, easing: 'ease-out' });
+        }
       }
     } finally {
       loading = previous.disabled = following.disabled = false;
@@ -49,6 +65,6 @@ export function bindAircraftPicker(initialId, isPreparing, select) {
     button.disabled = false;
     button.onclick = () => step(direction);
   }
-  bindButtonShortcuts([previous, following], isPreparing);
-  showAircraft(initialId);
+  bindButtonShortcuts([previous, following], () => isPreparing() && !document.querySelector('dialog[open], :popover-open'));
+  show();
 }

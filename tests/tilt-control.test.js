@@ -22,9 +22,8 @@ test('縦・左右の横持ち・上下逆でも、画面右端を下げれば�
 
 function mobileControls(t, saved, permission, beforeChange) {
   const elements = {
-    'mobile-intro': { showModal() {}, close() {} },
     'input-mode': { options: [{}] },
-    'mobile-input-settings': {}, 'accept-mobile-input': {}, 'input-notice': {}, 'sensor-status': {},
+    'mobile-input-settings': {}, 'input-notice': {}, 'sensor-status': {},
   };
   const window = Object.assign(new EventTarget(), {
     DeviceOrientationEvent: { requestPermission: permission }, isSecureContext: true,
@@ -46,11 +45,20 @@ function mobileControls(t, saved, permission, beforeChange) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const control = setupTiltControl(beforeChange);
   return {
-    control, mode: elements['input-mode'], accept: elements['accept-mobile-input'].onclick,
+    control, mode: elements['input-mode'], accept() { elements['input-mode'].value = 'tilt'; elements['input-mode'].onchange(); },
     saved: () => saved,
     sample(beta, gamma) { window.dispatchEvent(Object.assign(new Event('deviceorientation'), { beta, gamma })); },
   };
 }
+
+test('初回はセンサーの許可を求めずタッチで始める', t => {
+  let requests = 0;
+  const mobile = mobileControls(t, null, () => { requests++; });
+  assert.equal(mobile.mode.value, 'touch');
+  mobile.control.prepare();
+  assert.equal(requests, 0);
+  assert.equal(mobile.saved(), null);
+});
 
 test('初回の傾き設定は許可と有効な計測値がそろってから保存する', async t => {
   const mobile = mobileControls(t, null, async () => 'granted');
@@ -61,8 +69,12 @@ test('初回の傾き設定は許可と有効な計測値がそろってから�
   assert.equal(mobile.saved(), null);
   mobile.sample(30, 0);
   assert.equal(mobile.saved(), 'tilt');
+  assert.equal(mobile.control.active, false);
+  mobile.control.calibrate();
+  assert.equal(mobile.control.active, true);
   mobile.mode.value = 'touch';
   mobile.mode.onchange();
+  assert.equal(mobile.control.active, false);
   assert.equal(mobile.saved(), 'touch');
 });
 

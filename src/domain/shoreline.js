@@ -2,12 +2,15 @@ import { wingFoldDirection } from './wing-contact.js';
 
 // Terrain rings are in metres east/south of the launch. Project them once into
 // the solver's right/forward axes. Rings use the even–odd rule, including holes.
-export function createShoreline(rings, facilityYaw) {
+export function projectShore(rings, facilityYaw) {
   const cos = Math.cos(facilityYaw), sin = Math.sin(facilityYaw);
+  return rings.map(ring => ring.map(([east, south]) => [cos * east - sin * south, -sin * east - cos * south]));
+}
+
+export function createShoreline(rings, facilityYaw) {
   const bands = new Map();
   const bandAt = value => Math.floor(value / 32);
-  for (const ring of rings) {
-    const points = ring.map(([east, south]) => [cos * east - sin * south, -sin * east - cos * south]);
+  for (const points of projectShore(rings, facilityYaw)) {
     for (let i = 0; i < points.length; i++) {
       const [x, y] = points[i], [endX, endY] = points[(i + 1) % points.length];
       if (x === endX && y === endY) continue;

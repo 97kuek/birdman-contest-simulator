@@ -27,6 +27,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
   };
   function display() {
     seek.value = String(time);
+    seek.setAttribute('aria-valuetext', time.toFixed(2) + '秒 / ' + endTime.toFixed(2) + '秒');
     byId('replay-time').textContent = time.toFixed(2) + ' / ' + endTime.toFixed(2) + ' s';
     showPose(poseAt(run, Math.min(run.duration, time)), Math.max(0, time - run.duration));
     play.dataset.state = playing ? 'pause' : time >= endTime ? 'restart' : 'play';
@@ -59,6 +60,20 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     playing = false;
     display();
   };
+  window.addEventListener('keydown', event => {
+    if (!run || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+        document.querySelector('dialog[open], :popover-open') ||
+        event.target.closest?.('select, textarea, [contenteditable=true], input:not(#replay-seek)')) return;
+    if (event.key === 'Escape') byId('replay-close').click();
+    else if (event.code === 'Space' && !event.target.closest?.('button, a')) {
+      if (!event.repeat) play.click();
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      time = Math.min(endTime, Math.max(0, time + (event.key === 'ArrowLeft' ? -1 : 1)));
+      playing = false;
+      display();
+    } else return;
+    event.preventDefault();
+  });
   byId('replay-close').onclick = () => {
     playing = false;
     run = null;

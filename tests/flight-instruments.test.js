@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FlightSession } from '../src/application/flight-session.js';
-import { readFlightInstruments } from '../src/domain/flight-instruments.js';
+import { gaugeFraction, readFlightInstruments } from '../src/domain/flight-instruments.js';
 import { scenarioClimate, soundSpeed } from '../src/domain/atmosphere.js';
 import { lakeEcho, quantizeRange } from '../src/domain/ultrasonic.js';
 import { lakeWaves } from '../src/domain/lake-waves.js';
@@ -133,4 +133,11 @@ test('湖面の位相を再生で復元し、計器の高度・音の間隔に�
     if (meter.altitude !== flat.altitude && meter.intervalSeconds !== flat.intervalSeconds) observed = true;
   }
   assert.ok(observed);
+});
+
+test('機上計器の速度・高度の目盛りは中点と上下限を守る', () => {
+  assert.equal(gaugeFraction('airspeed', 7.5), .5);
+  assert.equal(gaugeFraction('altitude', 6), .5);
+  assert.equal(gaugeFraction('airspeed', 18), 1);
+  assert.equal(gaugeFraction('altitude', -1), 0);
 });

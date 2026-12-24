@@ -17,7 +17,17 @@ export function bindPedalControls(advanceToInputTime) {
     if (!panel.hidden) display(button);
   }
 
-  for (const button of buttons) button.onclick = () => select(button);
+  // A second thumb may not generate a click while the first is steering.
+  // Keep release-to-select so sliding off the button cancels the change.
+  for (const button of buttons) {
+    button.onpointerup = e => {
+      if (e.pointerType === 'touch' && button.contains(document.elementFromPoint(e.clientX, e.clientY)))
+        select(button);
+    };
+    button.onclick = e => {
+      if (e.pointerType !== 'touch') select(button);
+    };
+  }
   bindButtonShortcuts(buttons, () => !panel.hidden);
 
   return {

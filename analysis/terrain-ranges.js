@@ -33,7 +33,7 @@ function terrainStrips(position, indices, stride, strips) {
   return { ordered, blocksPerStrip: width / rows };
 }
 
-function blockBounds(position, indices, stride) {
+export function blockBounds(position, indices, stride) {
   const bounds = [];
   for (let start = 0; start < indices.count; start += stride) {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity;

@@ -1,3 +1,4 @@
+import { finishPilot } from '../src/rendering/people.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Ray, Triangle, Vector3 } from 'three';
@@ -81,6 +82,7 @@ test('聯の左右の脚、靴、クランクとペダルは一周を通して�
 
 test('聯の操縦桿と左右の腕は舵角に追従し、ペダリング中も脚や外皮、座席を横切らない', () => {
   const model = createRenAircraft();
+  finishPilot(model);
   const arms = [], fixed = [], legs = [];
   model.updateMatrixWorld(true);
   model.traverse(part => {

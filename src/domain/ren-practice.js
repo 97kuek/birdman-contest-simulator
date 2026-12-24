@@ -1,9 +1,8 @@
 import { clamp } from './simulation.js';
-// Short lake course in platform right/forward metres. Designed for play.
-export const practiceBuoys = Object.freeze([
-  { right: -34, forward: 140 }, { right: 20, forward: 272 }, { right: 85, forward: 395 },
-]);
-const captureRadius = 23;
+import { courseById } from './courses.js';
+
+export const flightRings = courseById().gates;
+export const ringRadius = flightRings[0].radius;
 export const reserveCapacityJ = 15000;
 
 export { scenarioClimate as riderClimate } from './atmosphere.js';
@@ -35,16 +34,36 @@ export function pedalEffort(requested, reserve, dt, criticalPower = 210) {
   return { watts, reserve: updateReserve(watts, reserve, dt, criticalPower) };
 }
 
-export function nextBuoy(index, position) {
-  const mark = practiceBuoys[index];
-  return mark && Math.hypot(mark.right - position.right, mark.forward - position.forward) <= captureRadius
-    ? index + 1 : index;
+// Cross the plane in the flight direction. The airframe reference point
+// counts, so the 32 m wing can extend through the luminous rim.
+export function ringCrossing(index, from, to, courseId) {
+  const ring = courseById(courseId).gates[index];
+  if (!ring || from.forward >= ring.forward || to.forward < ring.forward) return null;
+  const fraction = (ring.forward - from.forward) / (to.forward - from.forward);
+  const x = from.right + fraction * (to.right - from.right) - ring.right;
+  const y = from.height + fraction * (to.height - from.height) - ring.height;
+  const error = Math.hypot(x, y) / ring.radius;
+  const side = Math.abs(x) > Math.abs(y) ? (x < 0 ? '左' : '右') : (y < 0 ? '下' : '上');
+  return { fraction, miss: error > 1 ? side : null, centered: error <= .5 };
 }
 
-export function navigation(sample) {
-  const index = sample.courseLeg ?? 0, mark = practiceBuoys[index];
+// All displays use the horizontal range to the gate centre. Progress is
+// measured along the course axis so a lateral correction never rewinds it.
+export function navigation({ courseId, courseLeg, forward, right = 0, track = 0, height }) {
+  const gates = courseById(courseId).gates;
+  const mark = gates[courseLeg];
   if (!mark) return null;
-  const dx = mark.right - sample.right, dy = mark.forward - sample.forward;
-  const angle = Math.atan2(dx, dy) - sample.track;
-  return { number: index + 1, metres: Math.hypot(dx, dy), correction: Math.atan2(Math.sin(angle), Math.cos(angle)) };
+  const start = gates[courseLeg - 1]?.forward ?? 0;
+  const dx = mark.right - right, dy = mark.forward - forward;
+  const angle = Math.atan2(dx, dy) - track;
+  const drift = dx * Math.cos(track) - dy * Math.sin(track);
+  const vertical = mark.height - (height ?? mark.height);
+  return {
+    number: courseLeg + 1,
+    metres: Math.hypot(dx, dy),
+    correction: Math.atan2(Math.sin(angle), Math.cos(angle)),
+    progress: clamp((forward - start) / (mark.forward - start), 0, 1),
+    turn: Math.abs(drift) > mark.radius * .72 ? Math.sign(drift) : 0,
+    climb: Math.abs(vertical) > mark.radius * .65 ? Math.sign(vertical) : 0,
+  };
 }
