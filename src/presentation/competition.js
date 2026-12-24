@@ -1,4 +1,5 @@
-import { navigation } from '../domain/ren-practice.js';
+import { paceGhost } from '../application/pace-ghost.js';
+import { raceHud } from './race-hud.js';
 import { leaderboard, RANKED_WIND, compareScores, scoreValue } from '../application/competition.js';
 import { publicName } from '../domain/nickname.js';
 import { courses, courseVersion } from '../domain/courses.js';
@@ -11,9 +12,10 @@ export function setupCompetition() {
   const scores = leaderboard(() => window.localStorage);
   const picker = coursePicker();
   const { progress } = picker;
-  const clock = $('ring-hud');
+  const ghost = paceGhost(() => window.localStorage);
+  const hud = raceHud(ghost);
   const date = new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  let category, rings, powered, lastLeg, submission, revision = 0;
+  let category, rings, powered, submission, revision = 0;
   function configure(session) {
     category = { aircraftId: session.aircraftId, weather: session.weather, rotorMode: session.launch.rotorMode };
     powered = session.aircraftId === 'ren';
@@ -22,7 +24,7 @@ export function setupCompetition() {
     picker.refresh(powered);
     $('ranking-class').textContent = aircraftCards[category.aircraftId].name +
       (powered ? '・' + progress.current.name : '') + '　' + WEATHER[category.weather].label;
-    $('ranking-rule').textContent = (powered ? '全ての輪を順に通り、タイムを競います。' : '滑空距離を競います。') +
+    $('ranking-rule').textContent = (powered ? '中心で1秒短縮、ミスで5秒加算。' : '滑空距離を競います。') +
       '同じ機体・時間帯・難易度では毎回同じ風が吹きます。';
   }
   function display(rows, online) {
@@ -116,38 +118,21 @@ export function setupCompetition() {
     begin(session) {
       rings = powered;
       submission = null;
-      lastLeg = 0;
+      if (rings) hud.begin(progress.current, category);
       session.prepareAttempt(RANKED_WIND);
     },
     get rings() { return rings; },
     get courseSelected() { return powered; },
     stage(stage) {
       // Wait for the first airborne sample, including its actual launch offset.
-      clock.hidden = true;
+      hud.stage(stage,powered);
       if (stage === 'setup') submission = null;
     },
-    update(sample) {
-      const { courseLeg, right = 0, groundSpeed = 7.4 } = sample;
-      const flightRings = progress.current.gates;
-      if (courseLeg > lastLeg) {
-        const gate = flightRings[courseLeg-1];
-        const side = Math.max(-.75,Math.min(.75,(gate.right-right)/gate.radius));
-        document.dispatchEvent(new CustomEvent('ring-pass', {detail:{speed:groundSpeed,side}}));
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          clock.animate([{ backgroundColor: '#108175' },{ backgroundColor: 'transparent' }], {duration: 620});
-        }
-      }
-      lastLeg = courseLeg;
-      const target = navigation(sample);
-      if (!target) return;
-      if (clock.hidden) clock.hidden = false;
-      const steer = target.turn ? (target.turn > 0 ? '→ ' : '← ')
-        : target.climb ? (target.climb > 0 ? '↑ ' : '↓ ') : '';
-      const step = target.number + '/' + flightRings.length;
-      const range = steer + Math.round(target.metres) + ' m';
-      if ($('ring-next').textContent !== step) $('ring-next').textContent = step;
-      if ($('ring-metres').textContent !== range) $('ring-metres').textContent = range;
-      clock.style.setProperty('--progress', target.progress);
+    update: hud.update,
+    finish(samples, sample) {
+      const delta = ghost.delta(sample.courseLeg, sample.courseTime);
+      ghost.save(samples, sample);
+      return delta;
     },
     record(score, direction) {
       submission = { score: Math.round(score * 100), sent: false };

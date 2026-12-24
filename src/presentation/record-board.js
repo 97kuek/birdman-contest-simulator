@@ -1,3 +1,4 @@
+import { centerSeconds, missSeconds } from '../domain/ring-race.js';
 import { GLIDER_RECORDS } from '../application/flight-records.js';
 import { aircraftCards } from './aircraft-picker.js';
 import { WEATHER } from '../domain/weather.js';
@@ -41,12 +42,17 @@ function resultBoard({ kind, run, score, frame, side }) {
   if (kind === 'scored') return scoredBoard(run, score);
   if (kind === 'rings') return {
     title: frame.course.name + ' 完走！', value: (Math.round(frame.seconds * 100) / 100).toFixed(2),
-    detail: '中心通過 ' + frame.centers + ' / ' + frame.total + (frame.centers === frame.total ? '　★ 全て中心' : ''), highlight: 'personal',
+    detail: frame.centers === frame.total ? '★ 全て中心' : '通過 ' + frame.count + '/' + frame.total +
+      '　中心 ' + frame.centers + '　ミス ' + (frame.missed ?? 0),
+    award: frame.elapsed == null ? '' : '実測 ' + frame.elapsed.toFixed(2) + '秒' +
+      (frame.centers ? ' − ' + frame.centers*centerSeconds + '秒' : '') + (frame.missed ? ' + ' + frame.missed*missSeconds + '秒' : '') +
+      (frame.delta == null ? '' : frame.delta < -.005 ? '　自己ベスト更新！' : '　自己比 +' + Math.max(0,frame.delta).toFixed(2) + '秒'),
+    highlight: 'personal',
   };
   if (kind === 'miss') return {
-    title: frame.side ? (frame.count + 1) + '番の輪の' + frame.side + 'を通過' : '着水',
+    title: frame.side ? '通過数不足' : '着水',
     value: frame.count + ' / ' + frame.total,
-    detail: frame.course.hint,
+    detail: frame.side ? '最後は' + frame.side + 'に外れました　' + frame.course.required + '個で完走' : frame.course.hint,
   };
   const wing = { left: '左主翼', right: '右主翼', both: '両翼' }[side];
   return {
@@ -80,7 +86,7 @@ export function showRecordBoard(outcome) {
   if (share.hidden) return;
   const result = scored
     ? aircraftCards[outcome.run.aircraftId ?? 'ryukai'].name + 'で ' + board.value + ' m 飛びました！'
-    : '聯で「' + outcome.frame.course.name + '」を ' + board.value + ' 秒で完走しました！';
+    : '聯で「' + outcome.frame.course.name + '」を完走！ 記録 ' + board.value + ' 秒';
   share.dataset.text = result + ' #鳥人間コンテストシミュレーター';
   share.onclick = () => shareFlight(share.dataset.text);
 }

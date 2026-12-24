@@ -22,7 +22,16 @@ const fragmentShader = `
   void main() {
     #include <logdepthbuf_fragment>
     float r=length(p), aa=max(.0007,fwidth(r));
-    if (abs(r-1.)>.34) discard;
+    if (r < .66) {
+      // The same half-radius as the centre bonus. Use broken ivory arcs
+      // so that the approaching horizon stays clear of a solid reticle.
+      if (focus < .5 || abs(r-.5) > .035) discard;
+      float dash = smoothstep(.35,.65,cos(atan(p.y,p.x)*12.));
+      float ink = stroke(r-.5,.005,aa);
+      gl_FragColor=vec4(1.,.93,.69,dash*ink*.74*(1.-cleared));
+      return;
+    }
+    if (r>1.34) discard;
     float a=atan(p.y,p.x);
     float phase=a-clock*.46;
     float curl=sin(phase*3.+.7*sin(a*2.+clock*.31));

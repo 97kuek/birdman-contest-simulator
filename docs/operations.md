@@ -7,6 +7,8 @@
 - [Cloudflare Pages](https://birdman-simulator.pages.dev/) が公開先。リポジトリ直下でビルド後に `npx wrangler@4.177.0 pages deploy dist --project-name birdman-simulator --branch main` を実行する。設定は [wrangler.jsonc](../wrangler.jsonc)。既存のD1を引き継ぐ。
 - 公開後はゲーム、[離台比較](https://birdman-simulator.pages.dev/opening)、[巡航試験](https://birdman-simulator.pages.dev/cruise) を確認する。[上位記録の取得](https://birdman-simulator.pages.dev/api/ranking?aircraft=ryukai&weather=day-easy) は読み取りだけで確認できる。
 
+スマホの確認では縦・横持ちで「ジャイロ」の許可、拒否、水平合わせ、タッチ復帰を試す。描画倍率は端末倍率・2.5倍・190万画素の上限から決める。負荷に応じて0.25ずつ下げ、安定後に戻す。入力と飛行計算の周期は描画倍率と独立している。
+
 ## コードの構成
 
 | 場所 | 担当 |
@@ -30,6 +32,6 @@
 
 [Cloudflare Pages 版](https://birdman-simulator.pages.dev/) で結果の「ランキング」を開き、公開ボタンを押した試技だけを送信する。「みんな」は同一条件のブラウザ別ベスト上位5件。初回は公開ニックネームを1〜12文字で指定する。識別にはランダムなCookieを使い、D1に識別子、ニックネーム、公開した種目、記録と更新時刻を保存する。別のブラウザやCookie削除後は別人として扱われ、元の名前を引き継げない。投稿値は範囲を確認する。飛行の再計算や本人確認は行わない。
 
-[コース定義](../src/domain/courses.js)の配置が変わったら `courseVersion` を更新する。変更前のタイムと進捗は新コースに混ぜない。新しいテーブルを使う場合、Pages 配信より先に `npx wrangler d1 migrations apply birdman-flight-records --remote` で適用する。
+[コース定義](../src/domain/courses.js)の配置が変わったら `courseVersion` を更新する。競技ルールや計時方法が変わった場合も同様。変更前のタイムと進捗は新コースに混ぜない。新しいテーブルを使う場合、Pages 配信より先に `npx wrangler d1 migrations apply birdman-flight-records --remote` で適用する。
 
 Vite などの静的配信では端末内のランキングを使える。Cloudflare Pages は `dist` を配信し、`assets/_routes.json` により `/api/ranking` だけを Functions へ送る。Pages プロジェクトと D1 のバインドは [wrangler.jsonc](../wrangler.jsonc) を参照。ローカルでは `npm run build`、`npx wrangler d1 migrations apply birdman-flight-records --local`、`npx wrangler pages dev dist` の順で確認できる。

@@ -17,7 +17,7 @@ function fixture(t) {
     },
     batch: statements => statements.map(query => query.all()),
   };
-  return async (aircraft, score, cookie = '', weather = 'day-easy', origin = 'https://example.com', nickname = cookie ? '飛行1' : '飛行' + (++index), version = 'v2') => {
+  return async (aircraft, score, cookie = '', weather = 'day-easy', origin = 'https://example.com', nickname = cookie ? '飛行1' : '飛行' + (++index), version = 'v3') => {
     const body = JSON.stringify({ score, nickname, version });
     const url = 'https://example.com/api/ranking?aircraft=' + aircraft + '&weather=' + weather;
     const request = new Request(url, score === undefined ? { headers: { cookie } } : {
@@ -68,12 +68,12 @@ test('風の輪はコース別に記録し、コース1を既定とする', asyn
 
 test('名前はブラウザ単位。重複・名前変更・旧コースの投稿は別の記録を残さない', async t => {
   const send = fixture(t);
-  const post = (nickname,cookie='',version='v2') => send('ren',5000,cookie,'day-easy',undefined,nickname,version);
+  const post = (nickname,cookie='',version='v3') => send('ren',5000,cookie,'day-easy',undefined,nickname,version);
   const saved = await post('翼Ａ');
   const cookie = saved.headers.get('Set-Cookie').split(';')[0];
   assert.equal((await post('翼a')).status,409);
   assert.equal((await post('別人',cookie)).status,409);
-  assert.equal((await post('翼A',cookie,'v1')).status,400);
+  assert.equal((await post('翼A',cookie,'v2')).status,400);
   assert.equal((await post('')).status,400);
   assert.equal((await post('<script>')).status,400);
   const data = await (await send('ren',undefined,cookie)).json();

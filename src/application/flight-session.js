@@ -199,6 +199,7 @@ export class FlightSession {
     return {
       number,
       wreckAt: flight.wreckAt,
+      coastAfterFinish: seconds => flight.coastAfterFinish(seconds),
       samples: flight.samples,
       // Time starts with the GO cue. The solver and recorded inputs start at release.
       advance(elapsed, pitchInput, rudder, watts) {

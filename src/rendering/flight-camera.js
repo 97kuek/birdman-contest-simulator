@@ -193,7 +193,7 @@ export function createFlightCamera({
     blendView();
   }
 
-  function setView(nextMode) {
+  function setView(nextMode, finishShot = false) {
     // Never pass through a wing or the pilot during the cut at impact.
     if (waterContact() && nextMode === 'pilot') nextMode = 'aircraft';
     const changingBoat = !waterContact() && hasView && nextMode !== mode && (nextMode === 'boat' || mode === 'boat');
@@ -211,7 +211,14 @@ export function createFlightCamera({
     if (!attached) {
       camera.up.set(0, 1, 0);
       const { x, y, z } = modelBase.position;
-      if (waterContact()) {
+      if (finishShot) {
+        // Frame the full span above the record board, from the lake looking
+        // back at the pilot and the shore. The camera follows the run-out.
+        const distance = framingSpan * Math.max(1.1,1.68 / viewportAspect);
+        const offset = viewportAspect > 1.9 ? .12 : .075;
+        controls.target.copy(world(x,y-offset*distance,z));
+        camera.position.copy(world(x-.54*distance,y+.22*distance,z-.84*distance));
+      } else if (waterContact()) {
         // A level three-quarter shot from the lake side. Stay clear of the
         // platform even on short flights, with room below for the result.
         orbitScale = overviewScale();

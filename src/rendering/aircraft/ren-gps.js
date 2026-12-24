@@ -97,6 +97,23 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway, { label: 
 
     }
   }
+  if (s.ghost) {
+    const [x,y] = xy(s.ghost);
+    ctx.beginPath();
+    ctx.moveTo(x-25,y+7); ctx.lineTo(x,y-5); ctx.lineTo(x+25,y+7);
+    ctx.strokeStyle='#75edff';ctx.lineWidth=6;ctx.stroke();
+  }
+  if (Number.isFinite(s.crosswind)) {
+    // Body-relative wind from the same local flow as the propeller.
+    const speed = Math.hypot(s.headwind,s.crosswind);
+    ctx.save();
+    ctx.translate(309,154);
+    ctx.rotate(Math.atan2(s.crosswind,s.headwind));
+    ctx.fillStyle = gold;
+    ctx.beginPath();ctx.moveTo(0,21);ctx.lineTo(-13,-12);ctx.lineTo(0,-5);ctx.lineTo(13,-12);ctx.closePath();ctx.fill();
+    ctx.restore();
+    text(speed.toFixed(1)+' m/s',307,204,23,gold,'center',103);
+  }
   drawNorth(ctx,40,158,northInCourse,23,white);
   ctx.translate(...xy(s));ctx.scale(.7,.7);ctx.rotate(s.track ?? 0);
   ctx.beginPath();ctx.moveTo(0,-30);ctx.lineTo(18,17);ctx.lineTo(0,9);ctx.lineTo(-18,17);ctx.closePath();

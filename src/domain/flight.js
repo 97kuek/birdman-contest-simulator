@@ -2,6 +2,7 @@ import { aircraftDynamics, releaseState, CG_HEIGHT } from './aircraft-dynamics.j
 import { clamp, interpolate, STEPS_PER_SECOND } from './simulation.js';
 import { advanceWake, createWake } from './ren-aerodynamics.js';
 import { poweredFlightDynamics, wingFoldFraction } from './powered-flight.js';
+import { ringRace } from './ring-race.js';
 import { courseById } from './courses.js';
 import { ringCrossing, availablePower, updateReserve, riderClimate, riderCriticalPower, reserveCapacityJ } from './ren-practice.js';
 import { carryRotorSpin, coupledRotor } from './ren-rotor-motion.js';
@@ -78,7 +79,7 @@ export function createFlight(design, hull, {
   design = { ...design };
   const powered = profile.propulsion;
   const course = powered && ringCourse && !runway ? courseById(courseId) : null;
-  let centers = 0;
+  const race = course && ringRace(course);
   const base = preparedLaunch ?? launchProfile(push, coast, direction, profile.deckClearance);
   const launch = powered && !preparedLaunch ? poweredLaunch(profile, base, weather, gustOffset, separationLag) : base;
   releaseDrive ??= launch.driveAt?.(SPINUP_SECONDS + launch.duration);
@@ -98,7 +99,7 @@ export function createFlight(design, hull, {
     runway.departure.release(launch.releaseGear, inertia, location);
   }
   const climate = powered && riderClimate(weather, gustOffset);
-  let demand = powered?.power, watts = (runway && releaseDrive?.watts) ?? demand, courseLeg = 0, courseTime = null, courseMiss = null;
+  let demand = powered?.power, watts = (runway && releaseDrive?.watts) ?? demand;
   if (powered) Object.assign(state, { ...launch.releaseWing, wake: launch.wake ?? createWake(0, launch.rotorMode === 'swirl'),
     ...driveState(releaseDrive ?? powered), workRate: watts, reserve: releaseDrive?.reserve ?? reserveCapacityJ });
   const rampWing = rigidWing || powered ? null : rampWingMotion(launch, state, loadsAt, DT);
@@ -119,7 +120,7 @@ export function createFlight(design, hull, {
   const endControls = {};
   const history = powered && controlHistory(inputs, turnInputs);
 
-  const finished = () => result || disqualified || failure || courseTime != null || courseMiss;
+  const finished = () => result || disqualified || failure || race?.finished;
   const flightTime = () => failure?.t ?? disqualified?.t ?? result?.duration ?? step * DT;
 
   function wingPose(state, loads) {
@@ -159,7 +160,7 @@ export function createFlight(design, hull, {
         ...(launch.rotorMode && { rotorMode: launch.rotorMode }),
         ...(runway?.departure?.wheelsAt(t) ?? wheelPose(launch.releaseTravel ?? 0, launch.speed, t)),
         ...driveSnapshot(state, pedalPower(watts, state.inputOmega, state.activation)),
-        criticalPower, ...(course && { courseId, courseLeg, courseTime, courseMiss, centers }) }),
+        criticalPower, ...(race && { ...race.snapshot(), crosswind: loads.across - v }) }),
       distance: powered ? pathLength : Math.hypot(right - launch.edgeRight, forward - launch.edgeForward), height, bottomHeight: runway ? Math.max(0, state.height + shape.bottom) : state.height + shape.bottom,
       pitch, speed, groundSpeed: Math.hypot(u, v), verticalSpeed: w, pitchRate: q, bodyShift, shift: cgShiftFromBody(bodyShift, profile), headwind, updraft,
       wing: wingPose(state, loads), rudderDeg, elevatorDeg, sideslipDeg: beta, rollRate: p, yawRate: r,
@@ -175,7 +176,7 @@ export function createFlight(design, hull, {
     const t = origin + step * DT;
     if (powered) {
       criticalPower = riderCriticalPower(climate, loads.air.speed);
-      watts = availablePower(demand, state.reserve, DT, criticalPower);
+      watts = availablePower(race ? race.power(demand, DT) : demand, state.reserve, DT, criticalPower);
     }
     const changes = withinStep ? history : null;
     const controlsAt = (pose, seconds) => advanceControls(state, pose, pilotInput, turnInput, seconds, profile, changes, t);
@@ -280,16 +281,10 @@ export function createFlight(design, hull, {
       }
       return;
     }
-    if (course && !damage.failure) {
-      const crossing = ringCrossing(courseLeg, { ...location(state), height: state.height },
+    if (course && !race.finished && !damage.failure) {
+      const crossing = ringCrossing(race.leg, { ...location(state), height: state.height },
         { ...location(hit), height: hit.height }, courseId);
-      if (crossing) {
-        courseMiss = crossing.miss;
-        if (crossing.centered) centers++;
-        if (!courseMiss && ++courseLeg === course.gates.length) {
-          courseTime = t + crossing.fraction * (hitTime - t);
-        }
-      }
+      if (crossing) race.cross(crossing, t + crossing.fraction * (hitTime - t));
     }
     // At 20 Hz a complete pedal restart can fit between two snapshots.
     // Retain only transient drivetrain points at the full physics rate.
@@ -343,6 +338,15 @@ export function createFlight(design, hull, {
   }
   return {
     samples, rampWingAt: rampWing?.at,
+    // The competition clock stops at the last gate. Run out the remaining
+    // momentum for the camera, leaving the signed-off splits untouched.
+    coastAfterFinish(seconds) {
+      if (!race?.finished) return null;
+      const end = race.snapshot().splits.at(-1).elapsed + clamp(seconds,0,3);
+      demand = powered.power;
+      while (origin + (step+1)*DT <= end && !result && !disqualified && !failure) integrate(0,0);
+      return this.current();
+    },
     wreckAt(seconds) {
       if (!failure || !powered) return null;
       damage.failure ??= { side: failure.wing.failedSide, time: failure.t };

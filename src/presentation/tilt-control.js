@@ -11,7 +11,10 @@ export function screenTilt(beta, gamma, screenDegrees) {
   const x = -Math.sin(roll) * Math.cos(pitch), y = Math.sin(pitch), z = Math.cos(roll) * Math.cos(pitch);
   const right = x * Math.cos(angle) - y * Math.sin(angle);
   const top = x * Math.sin(angle) + y * Math.cos(angle);
-  return [Math.atan2(top, z) / RAD, Math.atan2(-right, Math.hypot(top, z)) / RAD];
+  // Use the entire horizontal projection. A roll while holding the phone
+  // pitched up changes z but must not also pull the elevator.
+  const longitudinal = Math.atan2(top, Math.hypot(right, z)) / RAD;
+  return [longitudinal, Math.atan2(-right, Math.hypot(top, z)) / RAD];
 }
 
 export function tiltCommand(angle, neutral) {
@@ -29,7 +32,24 @@ export function setupTiltControl(beforeChange) {
   const supported = Boolean(api && window.isSecureContext);
   const select = byId('input-mode');
   let last, neutral, angle, timer, session;
-  let calibrated = false;
+  const dock = byId('tilt-dock'), toggle = byId('tilt-toggle'), zero = byId('tilt-zero');
+  let calibrated = false, preview, hintTimer;
+  function hint(text, duration = 0) {
+    clearTimeout(hintTimer);
+    byId('tilt-hint').textContent = text;
+    if (duration) hintTimer = setTimeout(() => hint(''),duration);
+  }
+  function refresh() {
+    const active = select.value === 'tilt';
+    toggle.setAttribute('aria-pressed',String(active));
+    const label = active ? 'タッチに戻す' : 'ジャイロ';
+    if (toggle.textContent !== label) toggle.textContent = label;
+    zero.hidden = !(active && last);
+    const origin = neutral ?? preview;
+    const axis = i => origin && last ? tiltCommand(last[i],origin[i]) * 13 : 0;
+    zero.style.setProperty('--tilt-x',axis(1)+'px');
+    zero.style.setProperty('--tilt-y',axis(0)+'px');
+  }
   const screenAngle = () => screen.orientation?.angle ?? window.orientation ?? 0;
 
   function notice(text) {
@@ -41,6 +61,7 @@ export function setupTiltControl(beforeChange) {
     try { localStorage.setItem(preferenceKey, value); } catch { /* Per-visit settings still work. */ }
   }
   function stop(message = '') {
+    if (neutral) beforeChange?.();
     session = null;
     clearTimeout(timer);
     window.removeEventListener('deviceorientation', receive);
@@ -49,6 +70,8 @@ export function setupTiltControl(beforeChange) {
     select.value = 'touch';
     remember('touch');
     notice(message);
+    hint(message,3500);
+    refresh();
   }
   function awaitSensor() {
     clearTimeout(timer);
@@ -59,19 +82,32 @@ export function setupTiltControl(beforeChange) {
     clearTimeout(timer);
     const nextAngle = screenAngle();
     const next = screenTilt(event.beta, event.gamma, nextAngle);
-    if (nextAngle !== angle) neutral = null;
+    if (nextAngle !== angle) {
+      if (neutral) beforeChange?.();
+      neutral = preview = null;
+    }
     if (neutral && next.some((value, i) => tiltCommand(value, neutral[i]) !== tiltCommand(last[i], neutral[i])))
       beforeChange?.();
     angle = nextAngle;
-    if (!last) remember('tilt');
+    if (!last) {
+      remember('tilt');
+      hint(calibrated ? '水平を合わせました' : '発進時の持ち方が水平です',2800);
+    }
     last = next;
+    preview ??= last;
     if (calibrated && !neutral) calibrate();
+    refresh();
+    // A disconnected sensor must never leave a non-zero rudder held.
+    if (neutral && last.some((v,i) => tiltCommand(v,neutral[i]))) awaitSensor();
   }
   function calibrate() {
     if (!mobile || select.value !== 'tilt') return;
     calibrated = true;
     if (last && angle === screenAngle()) {
+      if (neutral) beforeChange?.();
       neutral = last;
+      clearTimeout(timer);
+      refresh();
       document.body.dataset.tilt = 'active';
     } else if (session?.listening) awaitSensor();
   }
@@ -79,11 +115,18 @@ export function setupTiltControl(beforeChange) {
     neutral = null;
     calibrated = false;
     delete document.body.dataset.tilt;
+    preview = last;
+    if (mobile) {
+      if (session?.listening && last) clearTimeout(timer);
+      refresh();
+    }
   }
   async function enable() {
     if (!supported) return stop('この端末ではタッチで操縦します。');
     if (session) return;
     select.value = 'tilt';
+    hint('センサーを確認中…');
+    refresh();
     // A permission reply may arrive after the user has switched modes.
     const request = session = { listening: false };
     try {
@@ -105,6 +148,18 @@ export function setupTiltControl(beforeChange) {
     try { saved = localStorage.getItem(preferenceKey); } catch { /* Show the welcome for this visit. */ }
     if (!supported && saved === 'tilt') remember('touch');
     select.value = saved === 'tilt' && supported ? 'tilt' : 'touch';
+    dock.hidden = !supported;
+    refresh();
+    toggle.onclick = () => {
+      select.value = select.value === 'tilt' ? 'touch' : 'tilt';
+      select.onchange();
+    };
+    zero.onclick = () => {
+      preview = last;
+      if (calibrated) calibrate();
+      refresh();
+      hint('水平を合わせました',1400);
+    };
     select.onchange = () => {
       if (select.value === 'tilt') {
         calibrated = ['countdown', 'flight'].includes(document.body.dataset.stage);
@@ -113,7 +168,10 @@ export function setupTiltControl(beforeChange) {
     };
     function resetSample() {
       if (!session?.listening) return;
-      last = neutral = null;
+      if (neutral) beforeChange?.();
+      last = neutral = preview = null;
+      delete document.body.dataset.tilt;
+      refresh();
       clearTimeout(timer);
       if (!document.hidden) awaitSensor();
     }
@@ -123,7 +181,12 @@ export function setupTiltControl(beforeChange) {
   }
   return {
     get active() { return Boolean(neutral); },
-    prepare() { if (mobile && select.value === 'tilt') enable(); },
+    prepare() {
+      if (mobile && select.value === 'tilt') {
+        if (session && last) hint('発進時の持ち方が水平です',2800);
+        enable();
+      }
+    },
     calibrate,
     end,
     value(axis) {

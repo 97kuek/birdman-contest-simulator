@@ -105,10 +105,10 @@ test('風見旗の上下の縁・配色はモデルの部品を使う', async ()
 test('空中リングは通過後に消え、試技終了時はコース全体を隠す', () => {
   const rings = createFlightRings();
   rings.update(0, 0, false);
-  assert.deepEqual(rings.group.children.map(m => -m.position.z),[90,210,335]);
+  assert.deepEqual(rings.group.children.map(m => -m.position.z),[78,146,212,280,348]);
   rings.update(1, 1, false);
   rings.update(1, 2, false);
-  assert.deepEqual(rings.group.children.map(m => m.visible),[false,true,true]);
+  assert.deepEqual(rings.group.children.map(m => m.visible),[false,true,true,true,false]);
   rings.update(null, 3, false);
   assert.equal(rings.group.visible,false);
 });

@@ -1,3 +1,4 @@
+import { sprintLimit, startSprint } from '../domain/ring-race.js';
 import { bindButtonShortcuts, byId } from './dom.js';
 
 export function bindPedalControls(advanceToInputTime) {
@@ -5,6 +6,16 @@ export function bindPedalControls(advanceToInputTime) {
   const buttons = [...panel.querySelectorAll('[data-watts]')];
   const cruise = panel.querySelector('[aria-pressed="true"]');
   let selected = cruise;
+  const sprint = buttons.find(b => Number(b.dataset.watts) === 300);
+  function update(seconds) {
+    const count = Math.ceil(seconds-1e-8);
+    const label = byId('sprint-left');
+    const text = count + '秒';
+    if (label.textContent !== text) label.textContent = text;
+    sprint.style.setProperty('--charge',seconds/sprintLimit);
+    sprint.disabled = count <= 0;
+    if (sprint.disabled && selected === sprint) display(cruise);
+  }
 
   function display(button) {
     selected = button;
@@ -12,9 +23,9 @@ export function bindPedalControls(advanceToInputTime) {
   }
 
   function select(button) {
-    if (panel.hidden || selected === button) return;
+    if (panel.hidden || button.disabled || selected === button) return;
     advanceToInputTime();
-    if (!panel.hidden) display(button);
+    if (!panel.hidden && !button.disabled) display(button);
   }
 
   // A second thumb may not generate a click while the first is steering.
@@ -31,7 +42,9 @@ export function bindPedalControls(advanceToInputTime) {
   bindButtonShortcuts(buttons, () => !panel.hidden);
 
   return {
+    update,
     setActive(active, initialWatts) {
+      if (active) update(startSprint);
       panel.hidden = !active;
       if (active) display(buttons.find(button => Number(button.dataset.watts) === initialWatts) ?? cruise);
     },

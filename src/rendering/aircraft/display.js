@@ -63,7 +63,7 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, northInCo
     const bearing = (Math.round(-north * 180/Math.PI) % 360 + 360) % 360;
     const route = gps ? gpsRoute(next, runway) : null;
     const key = gps ? [speed, height, Math.round(next.right), Math.round(next.forward), Math.round(next.track * 90),
-      bearing, next.courseId, next.courseLeg, Math.round(next.watts), route.label, route.reserve].join('/')
+      bearing, next.courseId, next.courseLeg, next.crosswind?.toFixed(1), next.headwind?.toFixed(1), Math.round(next.watts), route.label, route.reserve].join('/')
       : [bearing, onDeck, speed, height, rudder].join('/');
     if (key === previous) return;
     previous = key;

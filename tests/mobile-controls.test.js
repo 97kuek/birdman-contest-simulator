@@ -86,7 +86,7 @@ test('体重移動とラダーを保持したまま別の指でペダルを変�
     pads.onpointerdown({ target: { closest: () => button }, pointerId: id, button: 0, preventDefault() {} });
   }
   const buttons = [0, 203, 300].map(watts => ({
-    dataset: { watts }, setAttribute() {}, getAttribute() {}, contains(target) { return target === this; },
+    dataset: { watts }, style: { setProperty() {} }, setAttribute() {}, getAttribute() {}, contains(target) { return target === this; },
   }));
   const panel = element('pedal-controls');
   panel.querySelectorAll = () => buttons;
@@ -102,6 +102,11 @@ test('体重移動とラダーを保持したまま別の指でペダルを変�
   buttons[0].onclick(finger);
   assert.equal(pedals.watts, 300);
   assert.equal(changes, 1);
+  pedals.update(0);
+  assert.equal(pedals.watts,203);
+  assert.equal(buttons[2].disabled,true);
+  pedals.update(2);
+  assert.equal(buttons[2].disabled,false);
   assert.deepEqual([controls.pilotInput(), controls.pilotInput(2)], [-1, 1]);
   window.dispatchEvent(new Event('blur'));
   assert.deepEqual([controls.pilotInput(), controls.pilotInput(2)], [0, 0]);

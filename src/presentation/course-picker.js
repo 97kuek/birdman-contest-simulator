@@ -53,7 +53,7 @@ export function coursePicker() {
     for (const { row,meta,course } of rows) {
       const best = progress.best(course.id);
       const note = best < 0 ? '' : best === course.gates.length ? '　★ 全て中心' : '　✓ 中心 ' + best + '/' + course.gates.length;
-      meta.textContent = course.gates.length + '個の輪　' + course.length + ' m' + note;
+      meta.textContent = course.required + '/' + course.gates.length + ' 通過　' + course.length + ' m' + note;
       row.setAttribute('aria-pressed', String(progress.current === course));
     }
     dialog.showModal();

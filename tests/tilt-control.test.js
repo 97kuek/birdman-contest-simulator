@@ -24,6 +24,8 @@ function mobileControls(t, saved, permission, beforeChange) {
   const elements = {
     'input-mode': { options: [{}] },
     'mobile-input-settings': {}, 'input-notice': {}, 'sensor-status': {},
+    'tilt-dock': {}, 'tilt-toggle': { setAttribute() {} }, 'tilt-hint': {},
+    'tilt-zero': { style: { setProperty() {} } },
   };
   const window = Object.assign(new EventTarget(), {
     DeviceOrientationEvent: { requestPermission: permission }, isSecureContext: true,
@@ -45,7 +47,7 @@ function mobileControls(t, saved, permission, beforeChange) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const control = setupTiltControl(beforeChange);
   return {
-    control, mode: elements['input-mode'], accept() { elements['input-mode'].value = 'tilt'; elements['input-mode'].onchange(); },
+    control, elements, mode: elements['input-mode'], accept() { elements['input-mode'].value = 'tilt'; elements['input-mode'].onchange(); },
     saved: () => saved,
     sample(beta, gamma) { window.dispatchEvent(Object.assign(new Event('deviceorientation'), { beta, gamma })); },
   };
@@ -115,4 +117,50 @@ test('描画を挟まない傾け戻しでも変更前の操舵を処理し、�
   mobile.control.end();
   mobile.sample(0, 30);
   assert.deepEqual(commands, [[0, 0], [0, -1], [1, 0]]);
+});
+
+test('起こして持ったまま左右に傾けても機首に入力しない', () => {
+  const neutral = screenTilt(39,0,0);
+  for (const gamma of [-29,29]) {
+    const [pitch,bank] = screenTilt(39,gamma,0);
+    assert.equal(tiltCommand(pitch,neutral[0]),0);
+    assert.equal(tiltCommand(bank,neutral[1]),Math.sign(gamma));
+  }
+});
+
+test('飛行中に水平を取り直し、回転後は新しい向きで中立にする', async t => {
+  const m = mobileControls(t,'touch',async () => 'granted');
+  document.body.dataset.stage = 'flight';
+  m.elements['tilt-toggle'].onclick();
+  await Promise.resolve();
+  m.sample(35,0);
+  m.sample(35,19);
+  assert.ok(m.control.value(2) > .5);
+  m.elements['tilt-zero'].onclick();
+  assert.equal(m.control.value(2),0);
+  screen.orientation = { angle:90 };
+  window.dispatchEvent(new Event('orientationchange'));
+  assert.equal(document.body.dataset.tilt,undefined);
+  m.sample(0,-35);
+  assert.equal(m.control.active,true);
+  assert.equal(m.control.value(1),0);
+  m.sample(12,-35);
+  assert.ok(m.control.value(2)>0);
+  t.mock.timers.tick(2500);
+  assert.equal(m.control.active,false);
+  assert.equal(m.mode.value,'touch');
+  assert.equal(m.control.value(2),0);
+});
+
+test('許可ダイアログを待つ間にタッチへ戻ってもジャイロを再開しない', async t => {
+  let allow;
+  const m = mobileControls(t,'touch',() => new Promise(resolve => { allow = resolve; }));
+  m.elements['tilt-toggle'].onclick();
+  m.elements['tilt-toggle'].onclick();
+  allow('granted');
+  await Promise.resolve();
+  m.sample(20,12);
+  m.control.calibrate();
+  assert.equal(m.control.active,false);
+  assert.equal(m.saved(),'touch');
 });

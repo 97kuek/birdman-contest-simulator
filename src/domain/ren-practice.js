@@ -54,12 +54,20 @@ export function navigation({ courseId, courseLeg, forward, right = 0, track = 0,
   const mark = gates[courseLeg];
   if (!mark) return null;
   const start = gates[courseLeg - 1]?.forward ?? 0;
+  const next = gates[courseLeg+1];
+  // A separate look-ahead cue describes the next leg, not the correction
+  // needed to reach this gate. Suppress it when the current gate is at risk.
+  const bend = next && Math.atan2(next.right-mark.right,next.forward-mark.forward) - track;
   const dx = mark.right - right, dy = mark.forward - forward;
   const angle = Math.atan2(dx, dy) - track;
   const drift = dx * Math.cos(track) - dy * Math.sin(track);
   const vertical = mark.height - (height ?? mark.height);
   return {
     number: courseLeg + 1,
+    upcoming: next && dy < 32 && dy > 0 && Math.abs(drift) < mark.radius*.72 && Math.abs(vertical) < mark.radius*.65
+      ? Math.abs(next.height-mark.height) >= 1.5 ? (next.height > mark.height ? 'up' : 'down')
+        : Math.abs(bend) > .09 ? (bend > 0 ? 'right' : 'left') : null
+      : null,
     metres: Math.hypot(dx, dy),
     correction: Math.atan2(Math.sin(angle), Math.cos(angle)),
     progress: clamp((forward - start) / (mark.forward - start), 0, 1),

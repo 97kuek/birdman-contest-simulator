@@ -30,7 +30,7 @@ for (const course of courses) {
     const run = session.startAttempt({ringCourse:true,courseId:course.id,keepHistory:false});
     const start = session.launch.duration;
     let s = run.advance(start,0,0,203).sample;
-    for (let k=1; k<2600 && s.courseTime == null; k++) {
+    for (let k=1; k<3900 && s.courseTime == null; k++) {
       const target = course.gates[s.courseLeg];
       // Follow the piecewise linear route with a 38 m lookahead.
       const ahead = s.forward+38;
@@ -47,6 +47,11 @@ for (const course of courses) {
     }
     assert.equal(s.courseLeg,course.gates.length);
     assert.ok(s.courseTime>0);
+    assert.equal(s.missed,0);
+    const coast = run.coastAfterFinish(2);
+    assert.equal(coast.courseTime,s.courseTime);
+    assert.ok(coast.forward>s.forward);
+    assert.equal(coast.courseLeg,s.courseLeg);
     assert.ok(s.centers>0 && s.centers<=course.gates.length);
   });
 }

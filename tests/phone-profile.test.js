@@ -26,14 +26,18 @@ test('スマホのプリロードとGLBからの画像参照は同じ軽量版�
 
 test('3D解像度は持続する負荷で下がり、安定後に戻る。復帰直後の単発の遅れを除外する', () => {
   const sample = phoneResolution(3);
-  assert.equal(sample(), 1.25);
-  for (let i = 0; i < 7; i++) assert.equal(sample(50), 1.25);
-  assert.equal(sample(1000), 1.25);
-  for (let i = 0; i < 7; i++) assert.equal(sample(50), 1.25);
-  assert.equal(sample(50), 1);
-  for (let i = 0; i < 179; i++) assert.equal(sample(33), 1);
-  assert.equal(sample(33), 1.25);
+  const high = sample();
+  assert.ok(high > 2 && 390*844*high**2 <= 1900001);
+  for (let i = 0; i < 11; i++) assert.equal(sample(50), high);
+  assert.equal(sample(1000), high);
+  for (let i = 0; i < 11; i++) assert.equal(sample(50), high);
+  assert.equal(sample(50), high-.25);
+  for (let i = 0; i < 99; i++) assert.equal(sample(33), high-.25);
+  assert.equal(sample(33), high);
+  for (let i = 0; i < 90; i++) sample(75);
+  assert.equal(sample(),1.5);
   assert.equal(phoneResolution(.9)(), .9);
+  assert.ok(phoneResolution(3)(0,960,540)**2*960*540 <= 1900001);
 });
 
 test('準備中のみ影と反射を共有し、視点・光源・機体・湖岸が変わればすぐ再描画する', () => {

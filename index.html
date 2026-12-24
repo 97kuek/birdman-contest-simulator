@@ -50,8 +50,8 @@
       </dl>
     </details>
     <div id="mobile-input-settings" hidden>
-      <label for="input-mode">操縦方法 <select id="input-mode"><option value="tilt">傾き</option><option value="touch">タッチ</option></select></label>
-      <small>傾き操作では発進時の持ち方が水平の基準です。</small>
+      <label for="input-mode">操縦方法 <select id="input-mode"><option value="tilt">ジャイロ</option><option value="touch">タッチ</option></select></label>
+      <small>発進時の持ち方が水平です。手前に起こすと機首上げ、左右に傾けると旋回。</small>
       <small id="sensor-status" role="status"></small>
     </div>
     <button id="open-sources" aria-haspopup="dialog">機体の資料・出典</button>
@@ -59,7 +59,7 @@
   <dialog id="courses" aria-labelledby="courses-title">
     <div class="dialog-top"><h2 id="courses-title">風の輪</h2><span id="course-count"></span><button id="close-courses" aria-label="閉じる"><i data-icon="close"></i></button></div>
     <div id="course-list"></div>
-    <small>好きなコースから飛べます。輪の半径の半分以内を通ると「中心」です。</small>
+    <small>輪の内側半分で1秒短縮。連続で中心を通るほど加速が回復します。外すと5秒加算。</small>
   </dialog>
   <dialog id="share-dialog" aria-labelledby="share-title">
     <div class="dialog-top"><h2 id="share-title">記録を共有</h2><button aria-label="閉じる"><i data-icon="close"></i></button></div>
@@ -126,6 +126,13 @@
         </div>
         <button id="confirm-heading" aria-keyshortcuts="Space"><span class="keyboard-launch"><kbd>Space</kbd> で発進</span><span class="swipe-launch">タップで発進</span><i aria-hidden="true"></i></button>
       </div>
+      <div id="tilt-dock" hidden>
+        <button id="tilt-toggle" type="button" aria-pressed="false">ジャイロ</button>
+        <button id="tilt-zero" type="button" hidden aria-label="今の持ち方を水平に合わせる">
+          <span class="tilt-level" aria-hidden="true"><i></i></span>水平合わせ
+        </button>
+        <small id="tilt-hint" role="status"></small>
+      </div>
       <div id="touch-controls">
         <div class="touch-axis weight-axis" role="group" aria-labelledby="pitch-label">
           <span id="pitch-label">体重移動</span>
@@ -146,10 +153,12 @@
         <div class="pedal-options">
           <button type="button" data-watts="0" aria-keyshortcuts="1" aria-pressed="false"><kbd>1</kbd>停止</button>
           <button type="button" data-watts="203" aria-keyshortcuts="2" aria-pressed="true"><kbd>2</kbd>巡航</button>
-          <button type="button" data-watts="300" aria-keyshortcuts="3" aria-pressed="false"><kbd>3</kbd>強め</button>
+          <button type="button" data-watts="300" aria-keyshortcuts="3" aria-pressed="false"><kbd>3</kbd>加速 <span id="sprint-left"></span></button>
         </div>
       </div>
-      <div id="ring-hud" role="group" aria-label="次の輪" hidden><strong id="ring-next"></strong><span id="ring-metres"></span><i></i></div>
+      <div id="ring-hud" role="group" aria-label="次の輪" hidden><strong id="ring-next"></strong><span id="ring-metres"></span><small id="race-time"></small><i></i></div>
+      <div id="course-brief" hidden><strong id="course-name"></strong><small id="course-tip"></small></div>
+      <div id="gate-feedback" role="status" hidden><strong id="gate-grade"></strong><small id="gate-gap"></small></div>
       <div id="launch-call" role="status" hidden><small id="call-speaker" hidden></small><strong id="call-text"></strong></div>
       <div id="commentary" role="status" hidden><span id="commentary-text"></span></div>
       <div id="loading" role="status" hidden></div>

@@ -61,7 +61,7 @@ test('順番を飛ばしたリングは数えず、GPSと舵で横風のコー�
       const elevator = clip(.07*(10-s.height)-.23*s.verticalSpeed-.2*s.pitch,.6);
       f.advanceTo(step*.1,elevator,rudder,s.height<9 ? 300 : 203);
     }
-    assert.equal(f.current().courseLeg,3);
+    assert.equal(f.current().courseLeg,5);
     assert.ok(f.current().courseTime > 0 && f.current().courseTime < 75);
   }
 });
@@ -92,16 +92,25 @@ test('高負荷の終盤は徐々に出力が下がり、休脚と低負荷で�
 });
 
 test('GPSと画面案内は同じ輪の水平距離を使い、横ずれで進捗は戻らない', () => {
-  const sample = { courseId: 2, courseLeg: 1, forward: 152.5, right: -26, track: 0, height: 2 };
+  const sample = { courseId: 2, courseLeg: 1, forward: 116, right: -12, track: 0, height: 2 };
   const target = navigation(sample);
-  assert.equal(target.metres, Math.hypot(62.5,30));
+  assert.equal(target.metres, Math.hypot(34,30));
   assert.equal(target.progress, .5);
   assert.equal(target.number, 2);
   assert.equal(target.turn, 1);
   assert.equal(target.climb, 1);
-  const aligned = navigation({ ...sample, right: 4, height: 9 });
+  const aligned = navigation({ ...sample, right: 18, height: 9 });
   assert.equal(aligned.progress, target.progress);
   assert.equal(aligned.turn, 0);
   assert.equal(aligned.climb, 0);
-  assert.equal(navigation({ ...sample, courseLeg: 5 }), null);
+  assert.equal(navigation({ ...sample, courseLeg: 8 }), null);
+});
+
+test('次の旋回は直前の輪を捉えてから予告し、コース外れの修正を優先する', () => {
+  const s = { courseId:1, courseLeg:0, forward:55, right:4, height:9, track:0 };
+  assert.equal(navigation(s).upcoming,'left');
+  assert.equal(navigation({...s,right:-10}).upcoming,null);
+  assert.equal(navigation({...s,height:1}).upcoming,null);
+  assert.equal(navigation({...s,forward:20}).upcoming,null);
+  assert.equal(navigation({...s,courseLeg:4,forward:330,right:15}).upcoming,null);
 });

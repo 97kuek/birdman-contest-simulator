@@ -1,7 +1,8 @@
 import { SPINUP_SECONDS } from '../domain/powered-launch.js';
 
 // Seconds after direction confirmation. The crew answer from their own wing.
-const goCue = 8.3, spinCue = 4.2;
+const goCue = 8.3;
+export const spinCue = 4.2;
 export const prelaunchPedalSeconds = SPINUP_SECONDS;
 const cues = [
   [0, '左翼、いいですか？'],

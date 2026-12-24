@@ -81,7 +81,7 @@ async function start() {
   renderer.domElement.setAttribute('aria-label', '機体と松原湖岸の3Dモデル。ドラッグで回転、ホイールで拡大縮小');
   const compact = matchMedia('(pointer:coarse) and (max-width:1000px)').matches;
   const resolution = phone ? phoneResolution(window.devicePixelRatio) : null;
-  renderer.setPixelRatio(resolution ? resolution() : Math.min(window.devicePixelRatio, compact ? 1.5 : 2));
+  renderer.setPixelRatio(resolution ? resolution(0, host.clientWidth, host.clientHeight) : Math.min(window.devicePixelRatio, compact ? 1.5 : 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -206,7 +206,7 @@ async function start() {
     }
     if (timestamp - lastFrame < 30) return;
     if (resolution) {
-      const ratio = resolution(timestamp - lastFrame);
+      const ratio = resolution(timestamp - lastFrame, host.clientWidth, host.clientHeight);
       if (ratio !== renderer.getPixelRatio()) {
         renderer.setPixelRatio(ratio);
         camera.userData.renderHeight = renderer.domElement.height;
