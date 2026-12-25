@@ -1,7 +1,8 @@
 import { MathUtils, Vector3 } from 'three';
 import { aircraftProfile } from '../../domain/aircraft-profiles.js';
 import { limitBodyShift } from '../../domain/pilot-shift.js';
-import { pilotJumpLift, poseLaunchLegs } from './pilot-launch.js';
+import { hipLimit, pronePose, runningHipOffset, torsoFraction } from '../../domain/trainer-pilot.js';
+import { boardingTime, pilotJumpLift, poseLaunchLegs } from './pilot-launch.js';
 import { armSolver } from './pilot-arm.js';
 import { matchingParts } from './model.js';
 
@@ -13,6 +14,7 @@ export function bindGliderPilot(aircraft, id) {
   const torso = pilot.getObjectByName(ryukai ? 'pilot-torso' : 'qx-pilot-torso');
   const moving = pilot.getObjectByName('pilot-weight-shift');
   const restHeight = torso.position.y;
+  const neutralHeight = pronePose(0).shoulder[1];
   const clearance = aircraftProfile(id).deckClearance;
   const legs = matchingParts(pilot, 'pilot-hip').map(hip => {
     const knee = hip.getObjectByName('pilot-knee');
@@ -22,7 +24,7 @@ export function bindGliderPilot(aircraft, id) {
     return { hip, knee, shoe, side: Math.sign(hip.position.x), thighLength: length(knee),
       calfLength: length(shoe), thighAxis: angle(knee), calfAxis: angle(shoe),
       standingHip: hip.userData.standingHip, soleHeight: hip.userData.soleHeight, footAngle: hip.userData.footAngle,
-      rest: { height: hip.position.y, hip: hip.rotation.x, knee: knee.rotation.x, shoe: shoe.rotation.x } };
+      rest: { aft:hip.position.z, height: hip.position.y, hip: hip.rotation.x, knee: knee.rotation.x, shoe: shoe.rotation.x } };
   });
   const [sockets, grips, uppers, lowers] = ['shoulder-socket', 'grip-center', 'upper-arm', 'forearm']
     .map(name => matchingParts(pilot, name));
@@ -44,9 +46,21 @@ export function bindGliderPilot(aircraft, id) {
     poseArms();
   };
   return (sample, weight) => {
-    torso.rotation.x = .13 * weight;
-    torso.position.y = restHeight - (ryukai ? .042 : .063) * weight + pilotJumpLift(weight);
-    poseLaunchLegs(legs, sample, weight, clearance);
+    // The trainer keeps the authored limb lengths and hand anchors.
+    // Apply the change in ankle-to-hip reach, not a second body shift.
+    const trainer=aircraft.userData.trainer;
+    const travel=moving.position.z;
+    const pose=trainer && pronePose(travel);
+    const torsoWeight=trainer ? torsoFraction(boardingTime(sample)) : weight;
+    if(trainer) {
+      // Shoulder clearance is shorter on this rig than on the drawing.
+      torso.position.z=Math.min(hipLimit-travel,torsoWeight*hipLimit);
+      for(const leg of legs) leg.hip.position.z=leg.rest.aft+runningHipOffset*torsoWeight;
+    }
+    torso.rotation.x = .13 * torsoWeight;
+    const rise=trainer ? pose.shoulder[1]-neutralHeight : 0;
+    torso.position.y = restHeight + rise - (ryukai ? .042 : .063) * torsoWeight + pilotJumpLift(torsoWeight);
+    poseLaunchLegs(legs, sample, weight, clearance, trainer ? pose.slip-travel : 0, trainer);
     poseArms();
   };
 }

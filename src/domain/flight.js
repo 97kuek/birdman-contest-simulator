@@ -1,3 +1,4 @@
+import { boardingEnd } from './trainer-pilot.js';
 import { aircraftDynamics, releaseState, CG_HEIGHT } from './aircraft-dynamics.js';
 import { clamp, interpolate, STEPS_PER_SECOND } from './simulation.js';
 import { advanceWake, createWake } from './ren-aerodynamics.js';
@@ -14,6 +15,7 @@ import { aircraftProfile } from './aircraft-profiles.js';
 import { advanceControls, controlHistory, heldCommand, recordCommand, replayControl } from './control-travel.js';
 import { aircraftShoreContact } from './shoreline.js';
 import { cgShiftFromBody, referenceTiming, resolveOpening } from './pilot-shift.js';
+import { trainerLaunch } from './trainer-launch.js';
 import { rampWingMotion } from './ramp-wing.js';
 import { poweredLaunch, SPINUP_SECONDS } from './powered-launch.js';
 import { launchProfile } from './launch.js';
@@ -49,6 +51,9 @@ export function advanceState(state, rates, seconds, elevatorDeg, transferRider) 
     right: state.right + seconds * rates.right, forward: state.forward + seconds * rates.forward,
     v: state.v + seconds * rates.v, p: state.p + seconds * rates.p, r: state.r + seconds * rates.r,
   };
+  if (state.boardingTime !== undefined && state.boardingTime < boardingEnd) next.boardingTime = state.boardingTime + seconds;
+  if (state.nearWake !== undefined) next.nearWake = state.nearWake + seconds * rates.nearWake;
+  if (state.downwash !== undefined) next.downwash = state.downwash + seconds * rates.downwash;
   if (state.omega !== undefined) {
     next.wake = advanceWake(state.wake, rates.wake, seconds);
     if (rates.shaft) {
@@ -69,28 +74,30 @@ export function createFlight(design, hull, {
   if (!(returnSeconds > 0) || !Number.isFinite(returnSeconds) || !Number.isFinite(onsetMetres)) {
     throw new RangeError('Pilot return time must be positive and timing parameters must be finite.');
   }
-  const profile = aircraftProfile(aircraftId);
+  const profile = aircraftProfile(aircraftId, design);
   // The prescribed course and controller were reconstructed from Tatsumi telemetry.
   const referenceControl = requestedReference && aircraftId === 'ryukai';
   // Keep the reference pilot schedule and launch normal for release probes.
   if (releaseExperiment && (!referenceControl || direction !== 0)) {
     throw new RangeError('Release load experiments require the straight Tatsumi reference flight.');
   }
-  design = { ...design };
+  design = profile.trainer ?? { ...design };
   const powered = profile.propulsion;
   const course = powered && ringCourse && !runway ? courseById(courseId) : null;
   const race = course && ringRace(course);
-  const base = preparedLaunch ?? launchProfile(push, coast, direction, profile.deckClearance);
-  const launch = powered && !preparedLaunch ? poweredLaunch(profile, base, weather, gustOffset, separationLag) : base;
-  releaseDrive ??= launch.driveAt?.(SPINUP_SECONDS + launch.duration);
+  const base = preparedLaunch ?? launchProfile(push, coast, direction, profile.deckClearance, profile.trainer ? profile.mass : undefined);
   const lake = !runway && waves && lakeWaves(weather, gustOffset, waveResponse);
   const waveFlow = lake?.airAt;
+  const launch = powered && !preparedLaunch ? poweredLaunch(profile, base, weather, gustOffset, separationLag)
+    : profile.trainer && release && !base.releaseMotion
+      ? trainerLaunch(profile,base,{weather,gustOffset,waveFlow:waveFlow ?? null,wind,pilot,rigidWing}) : base;
+  releaseDrive ??= launch.driveAt?.(SPINUP_SECONDS + launch.duration);
   const waveAir = waveFlow && waveResponse?.airMotion !== false;
   const damage = { departure: runway?.departure, waveFlow, separationLag, instantRudder, observeWingFlow };
   const { loadsAt, rates, location, prescribedCourse, inertia } = powered
     ? poweredFlightDynamics(profile, launch, weather, gustOffset, undefined, damage)
     : aircraftDynamics(design, launch, { aircraftId, waveFlow, opening: resolveOpening(opening), releaseExperiment, rigidWing, pilot, wind, weather, gustOffset, referenceControl, returnSeconds, onsetMetres,
-    contestOpening: contestOpening && pilot && aircraftId === 'ryukai' });
+    contestOpening: contestOpening && pilot && (aircraftId === 'ryukai' || aircraftId === 'custom') });
   const transferRider = powered && riderMotion ? riderReaction(profile, inertia) : undefined;
   let state = releaseState(launch, release, pilot, profile, releaseAttitude);
   if (launch.releaseGear) {
@@ -102,7 +109,7 @@ export function createFlight(design, hull, {
   let demand = powered?.power, watts = (runway && releaseDrive?.watts) ?? demand;
   if (powered) Object.assign(state, { ...launch.releaseWing, wake: launch.wake ?? createWake(0, launch.rotorMode === 'swirl'),
     ...driveState(releaseDrive ?? powered), workRate: watts, reserve: releaseDrive?.reserve ?? reserveCapacityJ });
-  const rampWing = rigidWing || powered ? null : rampWingMotion(launch, state, loadsAt, DT);
+  const rampWing = rigidWing || powered || launch.releaseMotion ? null : rampWingMotion(launch, state, loadsAt, DT);
   if (rampWing) Object.assign(state, rampWing.release);
   if (releaseExperiment?.freeLateral) {
     const { bank = 0, rollRate = 0, lateralVelocity = 0, yawRate = 0 } = releaseExperiment;
@@ -155,6 +162,7 @@ export function createFlight(design, hull, {
     const track = prescribedCourse ? heading : heading + Math.atan2(v, u);
     return {
       t, pathLength, right, forward, gustOffset, heading, track, bank, ...(waveAir && { waveAir: true }),
+      ...(profile.trainer && { stallExcess:loads.stallExcess, boardingTime:t+(launch.releaseMotion?.boardingTime??0) }),
       ...(lake && { waveWeather: weather }), ...(!powered && { crosswind: loads.air.crosswind }),
       ...(powered && { windSurface: launch.windSurface, windTime: t + (launch.windTimeOffset ?? 0),
         ...(launch.rotorMode && { rotorMode: launch.rotorMode }),
@@ -162,7 +170,7 @@ export function createFlight(design, hull, {
         ...driveSnapshot(state, pedalPower(watts, state.inputOmega, state.activation)),
         criticalPower, ...(race && { ...race.snapshot(), crosswind: loads.across - v }) }),
       distance: powered ? pathLength : Math.hypot(right - launch.edgeRight, forward - launch.edgeForward), height, bottomHeight: runway ? Math.max(0, state.height + shape.bottom) : state.height + shape.bottom,
-      pitch, speed, groundSpeed: Math.hypot(u, v), verticalSpeed: w, pitchRate: q, bodyShift, shift: cgShiftFromBody(bodyShift, profile), headwind, updraft,
+      pitch, speed, groundSpeed: Math.hypot(u, v), verticalSpeed: w, pitchRate: q, bodyShift, shift: cgShiftFromBody(bodyShift, profile, state.boardingTime), headwind, updraft,
       wing: wingPose(state, loads), rudderDeg, elevatorDeg, sideslipDeg: beta, rollRate: p, yawRate: r,
     };
   }
@@ -320,7 +328,7 @@ export function createFlight(design, hull, {
         last.airWeather = weather;
         last.crosswind = hitLoads.across - hit.v;
       }
-      Object.assign(last, { aircraftId, airborneLiftN: (hitLoads.lift ?? hitLoads.wingLift ?? 0) * Math.cos(hit.bank), contactSide: shape.contactSide, contactAft: shape.contactAft });
+      Object.assign(last, { aircraftId, ...(profile.trainer && { design }), airborneLiftN: (hitLoads.lift ?? hitLoads.wingLift ?? 0) * Math.cos(hit.bank), contactSide: shape.contactSide, contactAft: shape.contactAft });
       if (damage.failure) {
         wreckWater = { samples: [last], duration: last.t, weather };
         return;
@@ -410,7 +418,7 @@ export function simulateFlight(design, hull, options) {
 
 export function poseAt(run, t) {
   if (t >= run.duration) return run.samples.at(-1);
-  const profile = aircraftProfile(run.aircraftId);
+  const profile = aircraftProfile(run.aircraftId,run.design);
   const time = Math.max(0, t);
   const power = profile.propulsion && (heldCommand(run.powerInputs, time)?.watts ?? profile.propulsion.power);
   const i = t <= 0 ? 0 : Math.min(Math.floor(t * SAMPLES_PER_SECOND), run.samples.length - 2);
@@ -461,6 +469,7 @@ export function poseAt(run, t) {
     'sideslipDeg', 'rollRate', 'pitchRate', 'yawRate', 'distance', 'pathLength', 'height', 'bottomHeight',
     'pitch', 'speed', 'groundSpeed', 'verticalSpeed', 'bodyShift', 'shift', 'headwind', 'updraft',
   ]);
+  if (a.stallExcess !== undefined) motion.stallExcess = a.stallExcess + fraction * (b.stallExcess-a.stallExcess);
   if (a.bodyShift === undefined) motion.bodyShift = undefined;
   return { ...pose, wing, rudderDeg, elevatorDeg, ...motion };
 }

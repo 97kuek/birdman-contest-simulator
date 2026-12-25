@@ -202,28 +202,6 @@ button:disabled {
   overflow: hidden;
 }
 
-.lab-actions {
-  display: flex;
-  gap: 8px;
-  pointer-events: auto;
-}
-
-.lab-actions button {
-  color: var(--rally-navy);
-  border-radius: 4px;
-  background: #fffffff5;
-  box-shadow: 0 2px 9px #10285925;
-}
-
-.lab-actions button:hover { background: #eaf1f8; }
-
-#flight-action {
-  font-size: 12px;
-  border: 1px solid var(--rule);
-  border-radius: 5px;
-  padding: 5px 10px;
-}
-
 .scene-column,
 #viewer {
   position: absolute;
@@ -560,12 +538,13 @@ dialog a {
   position: absolute;
   top: calc(var(--edge-top) + 54px);
   right: var(--edge-right);
-  width: clamp(70px, 10vmin, 88px);
+  width: clamp(82px, 12vmin, 112px);
   aspect-ratio: 1;
   height: auto;
   border: 2px solid #dcecf0;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 30%, #284d63, #10293e);
+  background: linear-gradient(135deg, #3a627ab8, #10293ebd);
+  backdrop-filter: blur(6px);
   box-shadow: 0 2px 9px #102e4350;
   pointer-events: none;
   z-index: 2;
@@ -674,50 +653,6 @@ dialog a {
 
 #touch-controls {
   display: none;
-}
-
-#pedal-controls {
-  position: absolute;
-  z-index: 2;
-  left: 50%;
-  bottom: calc(var(--edge-bottom) + 20px);
-  transform: translateX(-50%);
-  padding: 5px;
-  border: 1px solid #afccca;
-  border-radius: 8px;
-  background: var(--lake-panel);
-  color: #fff;
-}
-
-.pedal-options {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.pedal-options button {
-  min-width: 54px;
-  min-height: 32px;
-  padding: 0 6px;
-  gap: 4px;
-  border-radius: 4px;
-  background: #ffffff16;
-  color: #fff;
-  font-size: 13px;
-  white-space: nowrap;
-  touch-action: manipulation;
-}
-
-.pedal-options button[aria-pressed=true] { background: var(--rally-gold); color: #193c43; }
-.pedal-options kbd { font: 600 10px/1.2 system-ui; border: 1px solid currentColor; padding: 1px 3px; border-radius: 3px; }
-
-@media (any-pointer: coarse) {
-  .pedal-options button { min-height: 44px; }
-  .pedal-options kbd { display: none; }
-}
-
-@media (any-pointer: coarse) and (max-width: 460px) {
-  body:not([data-tilt=active]) #pedal-controls { bottom: calc(var(--edge-bottom) + 140px); }
 }
 
 /* Result board */
@@ -974,14 +909,10 @@ dialog a {
 
 @media (max-width: 520px) {
   .brand h1,
-  .lab-actions button,
   .broadcast-class {
     white-space: nowrap;
   }
 
-  .lab-actions {
-    gap: 4px;
-  }
 }
 
 @media (max-width: 620px) {
@@ -1086,7 +1017,7 @@ dialog a {
   }
 
   .view-switch button, .camera-tools button,
-  .lab-actions button, .transport-button, .dialog-top button {
+  .transport-button, .dialog-top button {
     min-width: 44px;
     min-height: 44px;
     touch-action: manipulation;
@@ -1211,16 +1142,6 @@ dialog a {
 #mobile-input-settings select { margin-left: auto; }
 #sensor-status:empty { display: none; }
 body[data-stage=flight][data-tilt=active] #touch-controls { display: none; }
-
-@media (any-pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-  #pedal-controls {
-    left: auto;
-    right: var(--edge-right, 12px);
-    bottom: calc(var(--edge-bottom) + 88px);
-    transform: none;
-  }
-  body[data-tilt=active] #pedal-controls { bottom: var(--edge-bottom); }
-}
 
 /* Flight setup and stage changes */
 .identity {

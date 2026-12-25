@@ -17,7 +17,7 @@ export function setupMenuSound() {
 
   const tracks = new Map();
   let context, volume, theme, lastStage, lastClick = -Infinity;
-  let airborne = false, cheer;
+  let airborne = false, cheer, starter;
   const allowed = () => !document.hidden && !byId('source-dialog').open && !byId('graphics-recovery').open;
   function load(name) {
     if (!tracks.has(name)) {
@@ -32,11 +32,15 @@ export function setupMenuSound() {
     if (!context) return;
     const stage = document.body.dataset.stage;
     if (stage !== 'flight') airborne = false;
+    if (starter && (!['countdown','flight'].includes(stage) || !effects.checked || !allowed())) {
+      starter.stop();
+      starter = null;
+    }
     if (cheer && (stage !== 'flight' || !effects.checked || !allowed())) {
       cheer.stop();
       cheer = null;
     }
-    const levels = { setup: .22, align: .17, countdown: .14, flight: airborne ? 0 : .16, result: .21 };
+    const levels = { setup: .22, transfer: .19, align: .17, countdown: .14, flight: airborne ? 0 : .16, result: .21 };
     const audible = music.checked && allowed() && byId('startup').inert;
     const level = audible ? levels[stage] ?? 0 : 0;
     volume.gain.setTargetAtTime(level, context.currentTime, !audible ? .06 : airborne ? .68 : .32);
@@ -54,7 +58,7 @@ export function setupMenuSound() {
     }
     if (context.state !== 'running') context.resume().catch(() => {});
     refresh();
-    if (effects.checked) { for (const name of ['launch','switch','finish','wind-pass','departure']) load(name); }
+    if (effects.checked) { for (const name of ['launch','switch','finish','wind-pass','departure','count','go']) load(name); }
     if (!music.checked || theme) return;
     const buffer = await load('summer-flight');
     if (!buffer || theme) return;
@@ -79,6 +83,12 @@ export function setupMenuSound() {
       pan.pan.linearRampToValueAtTime(-side * .4, context.currentTime + .44);
       gain.connect(pan).connect(context.destination);
     } else gain.connect(context.destination);
+    if (name === 'count' || name === 'go') {
+      if (document.body.dataset.stage !== (name==='go'?'flight':'countdown')) return;
+      starter?.stop();
+      starter = source;
+      source.onended = () => { if (starter === source) starter = null; };
+    }
     if (name === 'departure') {
       if (document.body.dataset.stage !== 'flight') return;
       cheer = source;
@@ -104,6 +114,7 @@ export function setupMenuSound() {
     airborne = true;
     refresh();
   });
+  document.addEventListener('start-signal', ({detail}) => cue(detail, detail==='go'?.72:.52, 1));
   document.addEventListener('team-cheer', () => cue('departure', .7, 1));
   document.addEventListener('click', event => {
     const target = event.target.closest('button, summary, input');

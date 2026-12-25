@@ -45,6 +45,14 @@ export function fieldWind(field, position, elapsed, waveFlow = position.waveFlow
   return waveFlow(position, elapsed, ambient, position.axes, position.patch, wind);
 }
 
+// Longitudinal wind for the custom aircraft's telemetry comparison only.
+// Fixed in platform coordinates. No dependence on flight time or pilot input.
+export function trainerReferenceWind({forward=0}) {
+  const deck = clamp(1+forward/10,0,1);
+  const lake = clamp(forward/WIND_RISE_METRES.current,0,1);
+  return {headwind:.55+.50*deck+.45*lake, updraft:0};
+}
+
 export function windAt(mode, position, elapsed, riseLength = WIND_RISE_METRES.current) {
   if (!Object.hasOwn(WEATHER, mode)) throw new RangeError('Unknown weather mode: ' + mode);
   const weather = WEATHER[mode];

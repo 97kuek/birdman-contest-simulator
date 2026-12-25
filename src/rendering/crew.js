@@ -4,36 +4,10 @@ import { aircraftProfile } from '../domain/aircraft-profiles.js';
 import { parkedWing } from '../domain/powered-launch.js';
 import { sparAt } from '../domain/ren-wing.js';
 import { createCrewMembers } from './crew-model.js';
-import layout from './biwa-platform.json' with { type: 'json' };
+import { braking, runnerHandoff } from '../domain/launch-crew.js';
 import { deckHeight, deckRun, deckSlope } from './launch-deck.js';
 import { poseRunner, reachHand, resetRunner } from './crew-motion.js';
 import { createWingHandlingLine } from './wing-handling-line.js';
-
-// Reserve the stopping distance before the curved lip. Both feet must stay
-// on the usable deck even on an oblique launch.
-function runnerHandoff(launch, startX, startZ) {
-  const braking = 7.5;
-  function release(travel) {
-    const at = launch.timeAtTravel?.(travel) ?? Math.sqrt(2 * travel / launch.acceleration);
-    const speed = rampAt(launch, at).speed;
-    return { at, travel, speed, duration: speed / braking };
-  }
-  function canStop(handoff) {
-    const stop = handoff.travel + .5 * handoff.speed * handoff.duration;
-    const x = startX + stop * launch.rightStep;
-    const z = startZ - stop * launch.forwardStep;
-    return Math.abs(x) < layout.deck_half_width - .39 && Math.hypot(x, Math.max(0, deckRun - z) + .52) < 9.87;
-  }
-  const requested = release(launch.pushed);
-  if (canStop(requested)) return requested;
-  let low = 0, high = launch.pushed;
-  for (let i = 0; i < 16; i++) {
-    const mid = .5 * (low + high);
-    if (canStop(release(mid))) low = mid;
-    else high = mid;
-  }
-  return release(low);
-}
 
 export function createLaunchCrew(model, team = 'ryukai') {
   const group = new THREE.Group();
@@ -68,17 +42,18 @@ export function createLaunchCrew(model, team = 'ryukai') {
       // At oblique headings the outside wing runner moves inboard onto the fan.
       const station = member.side ? sideStation : rearStation;
       const inboard = member.side && !fuselageCrew ? 1.65 * Math.abs(sin) : 0;
-      const lateral = (member.side || 1) * (station.lateral - inboard);
-      const aft = station.aft - releaseWheelAft;
+      const runner = launch.crew?.[member.side+1];
+      const lateral = runner?.x ?? (member.side || 1) * (station.lateral - inboard);
+      const aft = runner?.behind ?? station.aft - releaseWheelAft;
       const startX = cos * lateral - sin * aft;
       const startZ = deckRun + sin * lateral + cos * aft;
-      if (reset) member.handoff = runnerHandoff(launch, startX, startZ);
+      if (reset) member.handoff = runner?.handoff ?? runnerHandoff(launch, startX, startZ);
       const handoff = member.handoff;
       const age = Math.max(0, time - handoff.at);
       const relax = THREE.MathUtils.smoothstep(age, 0, .55);
       const rolling = rampAt(launch, Math.min(time, handoff.at));
       const brakingTime = Math.min(handoff.duration, age);
-      const speed = age ? Math.max(0, handoff.speed - 7.5 * brakingTime) : rolling.speed;
+      const speed = age ? Math.max(0, handoff.speed - braking * brakingTime) : rolling.speed;
       const travel = rolling.travel + brakingTime * (handoff.speed + speed) / 2;
       const x = startX + travel * launch.rightStep, z = startZ - travel * launch.forwardStep;
       member.root.position.set(x, deckHeight(z), z);
@@ -95,6 +70,16 @@ export function createLaunchCrew(model, team = 'ryukai') {
           ? (fuselageCrew ? member.side * station.grip - lateral + sign * .065 : sign * .174)
           : sign * .08 - lateral;
         arm.grip.set(gripX, gripY, station.z - station.aft + 0.056).divideScalar(member.scale);
+        if (runner) {
+          const tip=member.side<0 ? rolling.leftTip : rolling.rightTip;
+          const h=runner.up+runner.bend*tip;
+          const x=member.side ? lateral+sign*.174 : sign*.08;
+          const high=h*Math.cos(rolling.bank)-x*Math.sin(rolling.bank);
+          const across=x*Math.cos(rolling.bank)+h*Math.sin(rolling.bank);
+          const lift=high*Math.cos(rolling.pitch)-runner.z*Math.sin(rolling.pitch);
+          const back=runner.z*Math.cos(rolling.pitch)+high*Math.sin(rolling.pitch);
+          arm.grip.set(across-lateral,rolling.height+lift-member.root.position.y,back-aft+.056).divideScalar(member.scale);
+        }
         if (member.line) {
           arm.grip.x = .04 * sign;
           arm.grip.y += sign * .075;

@@ -6,6 +6,10 @@ export const missSeconds = 5;
 export const centerSeconds = 1;
 export const cruiseWatts = 203;
 
+export function raceSeconds(elapsed, missed = 0, centers = 0) {
+  return elapsed + missed * missSeconds - centers * centerSeconds;
+}
+
 export function ringRace(course) {
   let sprint = startSprint, streak = 0, centers = 0, missed = 0;
   let splits = [], courseTime = null, courseMiss = null;
@@ -25,7 +29,7 @@ export function ringRace(course) {
       streak = centered ? streak + 1 : 0;
       const previous = sprint;
       if (centered) sprint = Math.min(sprintLimit, sprint + Math.min(4, streak + 1));
-      const score = elapsed + missed * missSeconds - centers * centerSeconds;
+      const score = raceSeconds(elapsed, missed, centers);
       // Replace the array so old physics samples retain their own splits.
       splits = [...splits, { elapsed, score, miss, centered, streak, earned: sprint - previous }];
       if (course.gates.length - missed < course.required) courseMiss = miss;

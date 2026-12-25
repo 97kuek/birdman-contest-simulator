@@ -93,13 +93,6 @@
 #flight-settings #launch:disabled { font-size: 13px; }
 #previous-result { color: white; }
 #previous-result:hover { background-color: #ffffff1c; }
-#ranking { width: min(386px, 92vw); padding: 20px; }
-#ranking-class { color: var(--link); font-weight: 700; }
-#ranking-list { list-style: none; padding: 0; font-variant-numeric: tabular-nums; }
-#ranking-list li { display: grid; grid-template-columns: 3em 1fr auto; padding: 10px 0; align-items: center; border-bottom: 1px solid var(--rule); }
-#ranking-list li:first-child { color: #965706; }
-#ranking-list small, #ranking-rule { color: var(--muted); }
-#ranking #close-ranking { min-width: 44px; min-height: 44px; }
 #ring-hud {
   position: absolute;
   top: calc(var(--edge-top) + 60px);
@@ -141,7 +134,7 @@
 }
 
 /* Use the same material as the cockpit controls with a denser backing for text. */
-.flight-lab #sound-options, .flight-lab #ranking {
+.flight-lab #sound-options {
   color: #fff;
   background: linear-gradient(135deg, #183b55ee, #071d34ec);
   border: var(--bevel);
@@ -150,12 +143,8 @@
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
 }
-#ranking::backdrop { background: #041d334a; }
-#ranking #ranking-class, #sound-options #pause-note { color: #a6e0ff; }
-#ranking #ranking-rule, #ranking #ranking-list small, #sound-options small { color: #d2e6f4; }
-#ranking #ranking-list li { border-color: #ffffff29; }
-#ranking #ranking-list li:first-child { color: #ffda65; }
-#ranking #close-ranking:hover { background: #ffffff21; }
+#sound-options #pause-note { color: #a6e0ff; }
+#sound-options small { color: #d2e6f4; }
 #sound-options #open-sources { color: #bdecff; }
 #sound-options :is(#open-sources,.key-guide,#mobile-input-settings) { border-color: #ffffff26; }
 #sound-options #open-sources:hover { background: #ffffff16; }
@@ -163,11 +152,6 @@
 #sound-options input { accent-color: #a7e2ff; }
 #sound-options select { border-radius: 6px; padding: 6px 10px; font: inherit; color: var(--rally-navy); }
 
-#ranking-tabs { display:flex; gap: 6px; }
-#ranking-tabs button, #submit-ranking { color: white; border: 1px solid #ffffff40; border-radius: 9px; padding: 8px 14px; min-height: 44px; background: transparent; }
-#ranking-tabs button[aria-pressed=true], #submit-ranking { background: #ffffff28; }
-#ranking-status { font-size: 13px; }
-#ranking-rule { display: block; margin-top: 12px; }
 #ring-hud strong::before { content:''; display:inline-block; vertical-align:-1px; margin-right:7px; width:10px; height:10px; border-radius:50%; border:3px solid #cebaff; }
 
 #share-dialog {
@@ -189,7 +173,7 @@
 }
 .share-options { display:flex; gap:8px; }
 #copy-result { flex:1; }
-#share-copy, #pilot-name {
+#share-copy {
   display:block;
   font:inherit;
   width:100%;
@@ -201,11 +185,6 @@
   padding:10px;
   resize:none;
 }
-#pilot-name-label { font-size:13px; }
-#pilot-name { font-size:16px; }
-#pilot-name::placeholder { color:#bfdce9; }
-#ranking-list small { overflow-wrap:anywhere; text-align:right; max-width:12em; }
-#submit-ranking { width:100%; background:#ffdc79; color:#112e44; }
 #comparison .result-actions { gap:6px; }
 #comparison .result-actions button { padding-inline:11px; }
 @media (max-width:550px), (max-height:540px) {
@@ -220,3 +199,81 @@
   #comparison .record-board { padding:6px; }
   #comparison #result-heading { font-size:13px; }
 }
+
+/* Flight board. The distance column stays aligned even for long names. */
+#ranking {
+  width:min(390px,94vw);
+  max-width:94vw;
+  max-height:90dvh;
+  padding:0 clamp(16px,5vw,24px);
+  border:1px solid #cbefff38;
+  border-radius:12px;
+  background:linear-gradient(160deg,#103751ee,#061e32f2);
+  color:#f7fcff;
+  box-shadow:0 15px 56px #02152540;
+  -webkit-backdrop-filter:blur(18px);
+  backdrop-filter:blur(18px);
+  scrollbar-width:thin;
+}
+#ranking::backdrop { background:#021f353f; }
+#ranking .dialog-top {
+  padding:20px 0 15px;
+  border-bottom:1px solid #e0f4ff3b;
+  gap:8px;
+}
+#ranking-title { font-size:18px; line-height:1.4; letter-spacing:.04em; }
+#ranking #ranking-class { color:#c5dfeb; font-size:13px; line-height:1.5; margin:4px 0 0; }
+#ranking #close-ranking { min-width:44px; height:44px; margin-right:-10px; }
+#ranking #close-ranking:hover { background:#ffffff14; }
+#ranking-list { margin:0; padding:0 0 9px; list-style:none; font-variant-numeric:tabular-nums; }
+#ranking-list:empty { display:none; }
+#ranking-list li {
+  display:grid;
+  grid-template-columns:2.5em minmax(0,1fr) auto;
+  align-items:center;
+  min-height:52px;
+  gap:5px;
+  font-size:14px;
+  padding:7px 0;
+}
+#ranking-list li+li { border-top:1px solid #e6f3ff1a; }
+#ranking-list b { font-size:13px; color:#b7cedd; }
+#ranking-list span { overflow-wrap:anywhere; font-weight:550; line-height:1.45; }
+#ranking-list span small { display:inline-block; color:#b4e4e5; font-size:11px; margin-left:6px; }
+#ranking-list strong { font:650 20px/1.2 'Helvetica Neue',Arial,sans-serif; font-variant-numeric:tabular-nums; }
+#ranking-list strong small { font-size:13px; font-weight:500; margin-left:4px; }
+#ranking-list li[data-rank="1"] :is(b,strong) { color:#ffdc82; }
+#ranking-empty { padding:26px 0; text-align:center; color:#e1f0f7; font-size:14px; }
+#ranking-empty svg { display:block; width:min(175px,70%); margin:0 auto 13px; color:#b5deec; }
+#ranking-status { margin:0; text-align:center; color:#d5e9f2; padding:14px 0; font-size:13px; }
+#publish-score { display:flex; align-items:center; gap:10px; margin:0 0 18px; flex-wrap:wrap; }
+#pilot-name-label { flex:1 1 185px; }
+#ranking #pilot-name {
+  background:transparent;
+  color:inherit;
+  border:0;
+  border-radius:0;
+  border-bottom:1px solid #a6c1cd88;
+  outline:none;
+  box-shadow:none;
+  inline-size:100%;
+  height:44px;
+  padding:0;
+  font-size:16px;
+  caret-color:#ffda70;
+}
+#pilot-name::placeholder { font-size:14px; color:#bbd1dd; }
+#ranking #pilot-name:focus { border-color:#ffe0a0; }
+#submit-ranking {
+  flex:auto;
+  background:#ffda76;
+  color:#102a40;
+  border:0;
+  border-radius:7px;
+  min-height:44px;
+  padding:8px 14px;
+  font-size:14px;
+  font-weight:700;
+  overflow-wrap:anywhere;
+}
+#publish-score:not([hidden]) + #ranking-status { padding-top:0; }

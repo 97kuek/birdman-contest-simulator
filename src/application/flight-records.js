@@ -17,7 +17,9 @@ export class FlightRecords {
     if (this.#scores.has(run)) return this.#scores.get(run);
     const metres = run.distance.toFixed(2);
     const cm = Number(metres.replace('.', ''));
-    const key = (run.aircraftId ?? 'ryukai') + '.personal-best.cm.v1.' + run.weather + (run.rotorMode ? '.' + run.rotorMode : '');
+    // Keep earlier trainer scores intact, but only compare like flight models.
+    const version = run.aircraftId === 'custom' ? 'v7' : 'v1';
+    const key = (run.aircraftId ?? 'ryukai') + '.personal-best.cm.' + version + '.' + run.weather + (run.rotorMode ? '.' + run.rotorMode : '');
     let prior = this.#best.get(key) ?? null;
     let storage;
     try {
@@ -40,11 +42,18 @@ export class FlightRecords {
     }
     const personal = prior === null ? 'first' : cm > prior ? 'improved' : cm === prior ? 'tied' : 'below';
     let official = null;
-    if (run.aircraftId !== 'ren') {
+    if (run.aircraftId !== 'ren' && run.aircraftId !== 'custom') {
       if (cm > GLIDER_RECORDS.allTime) official = 'allTime';
       else if (cm > GLIDER_RECORDS.winner2026) official = 'winner2026';
     }
     const score = { metres, personal, best, official };
+    if (run.aircraftId === 'custom') {
+      try {
+        const previous = storage?.getItem(key + '.last');
+        if (previous && /^\d+$/.test(previous)) score.change = cm - Number(previous);
+        storage?.setItem(key + '.last', String(cm));
+      } catch { /* The best distance remains available in memory. */ }
+    }
     this.#scores.set(run, score);
     return score;
   }

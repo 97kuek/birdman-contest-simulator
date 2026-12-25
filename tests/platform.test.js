@@ -112,3 +112,23 @@ test('空中リングは通過後に消え、試技終了時はコース全体�
   rings.update(null, 3, false);
   assert.equal(rings.group.visible,false);
 });
+
+test('旗の上端は伸びず、向かい風では後方に伸び、風が止まると下がる', () => {
+  const {points,strips,update} = createPlatformFlag(createPlatform({},model));
+  const end = () => new Vector3().fromBufferAttribute(points,strips);
+  const length = end().x;
+  for (const wind of ['calm','head','tail','cross']) {
+    update(wind,0,0,1.5);
+    let total=0;
+    for (let i=1;i<=strips;i++) {
+      const point = j => new Vector3().fromBufferAttribute(points,j);
+      total+=point(i).distanceTo(point(i-1));
+      assert.ok(Math.abs(point(i).distanceTo(point(i+strips+1))-.72)<1e-5);
+    }
+    assert.ok(Math.abs(total-length)<1e-5);
+    if (wind==='calm') assert.ok(points.getY(0)-end().y>length*.9);
+    if (wind==='head') assert.ok(end().z>1.4);
+    if (wind==='tail') assert.ok(end().z<-1.4);
+    if (wind==='cross') assert.ok(end().x>1.4);
+  }
+});

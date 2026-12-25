@@ -35,10 +35,14 @@ export function createFlightCamera({
 
   const attachedViews = new Map([['pilot', followPilot], ['boat', followBoat], ['car', followCar]]);
   let mode = 'aircraft', hasView = false, transition = null;
+  let portraitPanel;
   let framingSpan = BASE_DESIGN.span, runwayOverview = false, pilotEye, displayMount;
   function setAircraft(model) {
     pilotEye = model.getObjectByName('pilot-eye');
     displayMount = model.getObjectByName('cockpit-display-mount');
+    const glass = displayMount?.getObjectByName('cockpit-screen')?.geometry;
+    if (glass && !glass.boundingBox) glass.computeBoundingBox();
+    portraitPanel = glass && glass.boundingBox.max.y > glass.boundingBox.max.x;
     const span = model.userData.wingSpan ?? BASE_DESIGN.span;
     if (hasView && mode === 'aircraft' && span !== framingSpan) zoom(span / framingSpan);
     framingSpan = span;
@@ -77,14 +81,14 @@ export function createFlightCamera({
     modelBase.worldToLocal(pilotEye.getWorldPosition(eye));
     const shortLandscape = canvas.clientHeight > 0 && canvas.clientHeight <= 500 && camera.aspect > 1;
     const narrowPortrait = camera.aspect <= 1 && canvas.clientWidth <= 600;
-    setAttachedLens(shortLandscape ? 48 : pilotFov);
+    setAttachedLens(shortLandscape ? (portraitPanel ? 49 : 56) : pilotFov);
     let gazeDepression = runwayOverview ? runwayGazeDepression : 0;
     if (shortLandscape || narrowPortrait) {
       // Keep the lower edge of the physical LCD above touch controls and credits.
       // Only the gaze follows the panel. Its size still changes with eye distance.
       modelBase.worldToLocal(displayMount.localToWorld(panelBottom.set(0, -.042, 0)));
       const angleToPanel = Math.atan2(eye.y - panelBottom.y, eye.z - panelBottom.z);
-      const screenLimit = shortLandscape ? .72 : .42;
+      const screenLimit = shortLandscape ? (portraitPanel ? .65 : .78) : .44;
       const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
       gazeDepression = Math.max(gazeDepression, angleToPanel - Math.atan(screenLimit * Math.tan(halfFov)));
     }

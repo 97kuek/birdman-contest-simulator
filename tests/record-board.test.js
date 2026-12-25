@@ -67,3 +67,14 @@ test('聯の記録は全ての輪の中心を通ると星がつき、滑空機�
   assert.match(get('record-detail').textContent, /★ 全て中心/);
   assert.equal(get('result-value').textContent, '86.20');
 });
+
+test('自作機は離台直後の姿勢と前回比を同じ行で比べられる', t => {
+  const fly = resultScreen(t);
+  const aircraftId = 'custom';
+  const first = fly(38.99,{ aircraftId,pitchAtTwoSeconds:-17.6 });
+  assert.equal(first.official,'離台2秒後 機首下げ 17.6°');
+  assert.equal(fly(180,{ aircraftId,pitchAtTwoSeconds:1.23 }).official,'離台2秒後 機首上げ 1.2° ／ 前回比 +141.01 m');
+  assert.equal(fly(12,{ aircraftId }).official,'前回比 -168.00 m');
+  assert.equal(fly(56,{ aircraftId,stallAt:4.18,pitchAtTwoSeconds:.24 }).official,
+    '離台4.2秒後 失速域に進入 ／ 前回比 +44.00 m');
+});

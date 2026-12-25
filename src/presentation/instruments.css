@@ -1,15 +1,5 @@
 /* Flight controls share the instrument's ivory, sea green and amber. */
 #camera-hud-panel .icon, #camera-hud-toggle .icon { width:19px; height:19px; }
-#camera-hud-toggle::after {
-  content:'';
-  width: 6px;
-  height: 6px;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg) translateY(-2px);
-  margin-inline: 3px;
-}
-#camera-hud-toggle[aria-expanded=true]::after { transform: rotate(225deg); }
 #conditions #pick-course {
   background:none;
   border:0;
@@ -88,26 +78,24 @@
   position:absolute;
   display:flex;
   align-items:center;
-  left:max(16px,var(--edge-left));
-  gap:0;
-  top:calc(var(--edge-top) + 58px);
+  right:max(12px,var(--edge-right));
+  top:calc(var(--edge-top) + 5px);
   z-index:6;
-  border-radius:10px;
+  border-radius:50%;
   color:white;
-  background:#0a263e69;
-  border:1px solid #fff3;
+  background:#09253645;
+  border:1px solid #ffffff29;
   -webkit-backdrop-filter:blur(9px);
   backdrop-filter:blur(9px);
   box-shadow:0 1px 7px #041f3912;
 }
 .flight-lab .camera-hud #camera-hud-toggle {
   display:inline-flex;
-  gap:6px;
-  min-height:44px;
-  font-size:13px;
-  padding:0 12px;
+  width:44px;
+  height:44px;
+  padding:0;
   border:0;
-  border-radius:9px;
+  border-radius:50%;
   box-shadow:none;
   color:white;
   background:transparent;
@@ -115,16 +103,21 @@
   text-shadow:0 1px 4px #06203899;
 }
 .flight-lab .camera-hud #camera-hud-toggle[aria-expanded=true] { color:var(--sunlit); }
+.flight-lab:has(#camera-hud-toggle[aria-expanded=true]) :is(#flag-inset,#pedal-controls,#wind-meter,#touch-controls) {
+  visibility:hidden;
+}
 .flight-lab .camera-hud #camera-hud-panel {
   position:absolute;
   top:calc(100% + 6px);
-  left:0;
+  right:0;
   display:none;
+  max-height:calc(100dvh - var(--edge-top) - var(--edge-bottom) - 64px);
+  overflow:auto;
   width:max-content;
   max-width:calc(100vw - var(--edge-left) - var(--edge-right));
   border:var(--bevel);
   box-shadow:var(--depth);
-  background:linear-gradient(130deg,#0a293be8,#072436cd);
+  background:linear-gradient(130deg,#0a293bf7,#072436ed);
   border-color:#ffffff40;
   border-radius:12px;
   z-index:4;
@@ -136,8 +129,8 @@
   padding:3px 0 0;
   margin:3px 0 0;
 }
-#camera-hud-toggle[aria-expanded=true] + #camera-hud-panel { display:block; }
-#camera-hud-panel :is(.camera-tools,.view-switch) {
+.flight-lab .camera-hud #camera-hud-toggle[aria-expanded=true] + #camera-hud-panel { display:block; }
+#camera-hud-panel :is(.menu-actions,.camera-tools,.view-switch) {
   display:flex;
   justify-content:space-between;
   gap:2px;
@@ -159,7 +152,7 @@
   box-shadow:inset 0 -2px var(--sunlit);
 }
 @media (hover:hover) {
-  #camera-hud-panel button:hover,.flight-lab .lab-actions button:hover,.flight-lab .camera-hud #camera-hud-toggle:hover { background:#0c2c465c; }
+  #camera-hud-panel button:hover,.flight-lab .camera-hud #camera-hud-toggle:hover { background:#0c2c465c; }
 }
 /* Departure bearing tape, with the gold index travelling across ±30°. */
 .flight-lab #align-panel {
@@ -247,8 +240,6 @@
   .heading-tip span+span, #confirm-heading .swipe-launch { display:inline; }
 }
 @media (max-width:890px), (max-height:540px) {
-  .flight-lab .camera-hud { top:calc(var(--edge-top) + 49px); left:var(--edge-left); }
-  .flight-lab .camera-hud #camera-hud-toggle { font-size:12px; padding:0 8px; gap:4px; }
   #align-panel .heading-tape { width:235px; top:calc(var(--edge-top) + 46px); }
   .flight-lab #align-panel #confirm-heading { right:max(16px,var(--edge-right)); bottom:calc(var(--edge-bottom) + 9px); min-width:140px; }
 }
@@ -264,11 +255,7 @@
 
 /* Keep the sight line clear once the aircraft is selected. */
 .flight-lab:is([data-stage=align],[data-stage=countdown],[data-stage=flight],[data-stage=landing],[data-stage=finish]) .brand { display:none; }
-.lab-actions { margin-left:auto; }
-.flight-lab:is([data-stage=align],[data-stage=countdown],[data-stage=flight],[data-stage=landing]) .camera-hud {
-  top:calc(var(--edge-top) + 5px);
-}
-.flight-lab :is(.lab-actions button,.touch-axis,#pedal-controls,#ring-hud,#wind-meter) {
+.flight-lab :is(.touch-axis,#ring-hud,#wind-meter) {
   color:white;
   background:linear-gradient(135deg,#0b33488f,#061e325e);
   text-shadow:var(--horizon-shadow);
@@ -278,14 +265,12 @@
   backdrop-filter:blur(8px);
   -webkit-backdrop-filter:blur(8px);
 }
-.flight-lab .lab-actions button { min-height:44px; min-width:44px; }
-.flight-lab .lab-actions #flight-action { padding:0 14px; }
-.flight-lab :is(.pedal-options,.axis-buttons) button {
+.flight-lab .axis-buttons button {
   border-radius:7px;
   text-shadow:var(--horizon-shadow);
   background:#e8faff12;
 }
-.flight-lab :is(.pedal-options,.axis-buttons) :is([data-engaged],[aria-pressed=true]) {
+.flight-lab .axis-buttons :is([data-engaged],[aria-pressed=true]) {
   color:#143647;
   background:#ffdc79ed;
   text-shadow:none;
@@ -295,12 +280,9 @@
 .flight-lab #commentary { font-size:clamp(13px,1.2vw,18px); }
 @media (max-width:540px) {
   .flight-lab #ring-hud { left:calc(50% - 12px); }
-  .flight-lab .lab-actions { gap:4px; }
-  .flight-lab .lab-actions #flight-action { padding:0 8px; }
   .flight-lab #camera-hud-panel button { padding-inline:6px; }
 }
 @media (max-width:370px) {
-  .flight-lab .camera-hud #camera-hud-toggle { font-size:0; gap:0; }
   .flight-lab #ring-hud { left:calc(50% - 23px); }
 }
 @media (max-width:620px) and (orientation:landscape) {
@@ -337,16 +319,8 @@
 #course-brief small, #gate-feedback small { display:block; font-size:12px; margin-top:2px; }
 #gate-feedback small:empty { display:none; }
 #race-time { color:#ffdf84; font-weight:700; margin-left:10px; font-size:13px; }
-.pedal-options [data-watts="300"] { overflow:hidden; position:relative; }
-.pedal-options [data-watts="300"]::after {
-  content:''; position:absolute; inset:auto 0 0; height:3px;
-  background:#6deada; transform:scaleX(var(--charge, .667)); transform-origin:left;
-}
-.pedal-options [data-watts="300"][aria-pressed=true]::after { background:#087982; }
-#sprint-left { font:600 12px/1.2 system-ui; font-variant-numeric:tabular-nums; }
 #tilt-dock { display:none; }
-[data-stage=align] #tilt-dock:not([hidden]),
-:is([data-stage=countdown],[data-stage=flight])[data-tilt=active] #tilt-dock:not([hidden]) {
+[data-stage=align] #tilt-dock:not([hidden]) {
   position:absolute; display:flex; align-items:flex-start;
   left:max(10px,var(--edge-left)); bottom:calc(var(--edge-bottom) + 10px);
   z-index:3; gap:6px;
@@ -373,7 +347,6 @@
   [data-stage=align] #tilt-dock:not([hidden]) { bottom:auto; top:calc(var(--edge-top) + 61px); }
   [data-stage=align] #tilt-hint:not(:empty) { bottom:auto; top:calc(100% + 5px); }
   #course-brief { top:calc(var(--edge-top) + 159px); font-size:14px; }
-  #tilt-dock:has(#tilt-zero:not([hidden])) { flex-direction:column-reverse; }
   [data-stage=align] #tilt-dock:has(#tilt-zero:not([hidden])) { flex-direction:row; }
 }
 @media (max-width:430px) {
@@ -390,4 +363,58 @@
   #course-brief small { font-size:11px; }
   [data-stage=align] #tilt-dock:not([hidden]) { bottom:auto; top:calc(var(--edge-top) + 62px); flex-direction:column; }
   [data-stage=align] #tilt-hint:not(:empty) { bottom:auto; top:calc(100% + 4px); }
+}
+
+/* Only the menu and the current pedal action stay within thumb reach. */
+#camera-hud-panel #sound-settings { display:flex; width:auto; }
+#camera-hud-panel .menu-actions { align-items:center; }
+#camera-hud-panel .view-switch { border-top:1px solid #fff3; padding-top:3px; }
+#camera-hud-panel #flight-action { color:#ffdda2; }
+#camera-hud-panel .camera-tools button { flex:1; }
+#pedal-modes kbd { margin-right:4px; opacity:.75; }
+:is([data-stage=flight],[data-stage=countdown]) #pilot-options #tilt-dock:not([hidden]) {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  padding:5px 0; border-top:1px solid #fff3;
+}
+#pilot-options #tilt-dock button { background:none; border:0; backdrop-filter:none; }
+#pilot-options #tilt-hint:not(:empty) { position:static; flex-basis:100%; text-align:center; }
+.flight-lab:is([data-stage=flight],[data-stage=landing],[data-stage=countdown],[data-stage=finish]) .topbar { background:none; }
+[data-stage=landing] .camera-hud { visibility:hidden; }
+#pedal-controls {
+  position:absolute;
+  right:max(20px,var(--edge-right));
+  bottom:calc(var(--edge-bottom) + 18px);
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+  -webkit-touch-callout:none;
+}
+.pedal-options button {
+  width:74px; height:74px; padding:0;
+  display:flex; flex-direction:column; justify-content:center; align-items:center; gap:0;
+  border-radius:50%; border:1px solid #fff5;
+  background:radial-gradient(circle,#102d3d6b,#06233499);
+  box-shadow:0 2px 6px #041f3929;
+  backdrop-filter:blur(4px);
+  color:white; font-weight:650; font-size:15px;
+  text-shadow:var(--horizon-shadow);
+  position:relative;
+  touch-action:none;
+}
+.pedal-options button::before {
+  content:""; position:absolute; inset:3px; border-radius:50%;
+  background:conic-gradient(#ffda80 calc(100% * var(--charge)),#fff3 0);
+  mask:radial-gradient(circle,transparent 63%,#000 65%);
+}
+.pedal-options button[aria-pressed=true] { background:#714411ac; }
+.pedal-options button:disabled { opacity:.65; }
+#sprint-left { font:650 13px/1.25 system-ui; color:#ffe7ac; font-variant-numeric:tabular-nums; }
+.pedal-options kbd, [data-camera=pilot] #ring-hud { display:none; }
+[data-camera=pilot][data-stage=flight] #gate-feedback {
+  top:calc(var(--edge-top) + 14px); left:50%;
+  font-size:clamp(14px,2vw,18px); padding:5px 22px;
+}
+@media (any-pointer:coarse) {
+  #pedal-modes kbd { display:none; }
+  .pedal-options button { width:68px; height:68px; }
 }

@@ -21,6 +21,7 @@ export async function onRequest({ request, env }) {
   const error = status => new Response(null, { status, headers });
   if (!['ryukai','qx25','ren'].includes(aircraft) || !/^(day|night)-(easy|normal|hard)$/.test(weather)) return error(400);
   const rings = aircraft === 'ren';
+  if (rings && env.POWERED_PREVIEW !== '1') return error(404);
   const id = searchParams.get('course') ?? '1';
   if (!/^[1-9]$/.test(id) || !courseById(+id) || (!rings && id !== '1')) return error(400);
   const event = [rings ? courseVersion : 'v1', aircraft, weather].join('/') + (id === '1' ? '' : '/' + id);

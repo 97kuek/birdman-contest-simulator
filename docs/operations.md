@@ -3,9 +3,9 @@
 ## 確認と配信
 
 - Node.js 22 で `npm ci`、`npm test`、`npm run build` を実行する。[CI](../.github/workflows/check.yml) も同じ検証だけを行う。
-- PCとタッチ端末で「視点」の開閉、発進、操縦、着水、再挑戦を確認する。聯は輪の通過とコース切替、滑空機はリプレイも確認する。
+- PCとタッチ端末で右上のメニューの開閉、発進、操縦、着水、再挑戦を確認する。竜海・QX-25・自作機の切替、リプレイ、組立場での設計と結果からの再設計も確認する。自作機の記録は端末内だけに保存し、公開ランキングには送らない。
 - [Cloudflare Pages](https://birdman-simulator.pages.dev/) が公開先。リポジトリ直下でビルド後に `npx wrangler@4.177.0 pages deploy dist --project-name birdman-simulator --branch main` を実行する。設定は [wrangler.jsonc](../wrangler.jsonc)。既存のD1を引き継ぐ。
-- 公開後はゲーム、[離台比較](https://birdman-simulator.pages.dev/opening)、[巡航試験](https://birdman-simulator.pages.dev/cruise) を確認する。[上位記録の取得](https://birdman-simulator.pages.dev/api/ranking?aircraft=ryukai&weather=day-easy) は読み取りだけで確認できる。
+- 公開後はゲーム、[離台比較](https://birdman-simulator.pages.dev/opening) を確認する。[上位記録の取得](https://birdman-simulator.pages.dev/api/ranking?aircraft=ryukai&weather=day-easy) は読み取りだけで確認できる。
 
 スマホの確認では縦・横持ちで「ジャイロ」の許可、拒否、水平合わせ、タッチ復帰を試す。描画倍率は端末倍率・2.5倍・190万画素の上限から決める。負荷に応じて0.25ずつ下げ、安定後に戻す。入力と飛行計算の周期は描画倍率と独立している。
 
@@ -30,8 +30,10 @@
 
 ## 公開版とランキング
 
-[Cloudflare Pages 版](https://birdman-simulator.pages.dev/) で結果の「ランキング」を開き、公開ボタンを押した試技だけを送信する。「みんな」は同一条件のブラウザ別ベスト上位5件。初回は公開ニックネームを1〜12文字で指定する。識別にはランダムなCookieを使い、D1に識別子、ニックネーム、公開した種目、記録と更新時刻を保存する。別のブラウザやCookie削除後は別人として扱われ、元の名前を引き継げない。投稿値は範囲を確認する。飛行の再計算や本人確認は行わない。
+[Cloudflare Pages 版](https://birdman-simulator.pages.dev/) で結果の「ランキング」を開き、公開ボタンを押した試技だけを送信する。同じ条件でのブラウザ別ベスト上位5件を表示し、通信に失敗した場合だけ端末内の記録に切り替える。初回は公開ニックネームを1〜12文字で指定する。識別にはランダムなCookieを使い、D1に識別子、ニックネーム、公開した種目、記録と更新時刻を保存する。別のブラウザやCookie削除後は別人として扱われ、元の名前を引き継げない。投稿値は範囲を確認する。飛行の再計算や本人確認は行わない。
 
 [コース定義](../src/domain/courses.js)の配置が変わったら `courseVersion` を更新する。競技ルールや計時方法が変わった場合も同様。変更前のタイムと進捗は新コースに混ぜない。新しいテーブルを使う場合、Pages 配信より先に `npx wrangler d1 migrations apply birdman-flight-records --remote` で適用する。
+
+人力プロペラ機と `cruise.html` は `npm start` でのみ試せる。公開ビルドは機体選択、機体データ、巡航試験、関連する説明を除外する。ランキングAPIも既定では聯の取得・投稿に404を返し、保存済みの記録を保持する。開発用の Functions でのみ `POWERED_PREVIEW=1` を指定すると既存のコースをテストできる。
 
 Vite などの静的配信では端末内のランキングを使える。Cloudflare Pages は `dist` を配信し、`assets/_routes.json` により `/api/ranking` だけを Functions へ送る。Pages プロジェクトと D1 のバインドは [wrangler.jsonc](../wrangler.jsonc) を参照。ローカルでは `npm run build`、`npx wrangler d1 migrations apply birdman-flight-records --local`、`npx wrangler pages dev dist` の順で確認できる。

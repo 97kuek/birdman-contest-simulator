@@ -49,6 +49,12 @@ export function ringCrossing(index, from, to, courseId) {
 
 // All displays use the horizontal range to the gate centre. Progress is
 // measured along the course axis so a lateral correction never rewinds it.
+export function correctionArrow(target) {
+  if (target?.turn) return target.turn > 0 ? '→' : '←';
+  if (target?.climb) return target.climb > 0 ? '↑' : '↓';
+  return '';
+}
+
 export function navigation({ courseId, courseLeg, forward, right = 0, track = 0, height }) {
   const gates = courseById(courseId).gates;
   const mark = gates[courseLeg];

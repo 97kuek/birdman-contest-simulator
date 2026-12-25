@@ -79,36 +79,51 @@ const integrals = {
 // The bending equilibrium is K*y = ∫(lift - mass*normalAcceleration)*shape.
 // span is the full design span in metres. Forces are N and lift slopes N/rad.
 export function solveWingStructure(profile, span, {
-  leftLift, rightLift, leftSupport = 0, rightSupport = 0, supportStation = 0, leftLiftSlope = 0, rightLiftSlope = 0, normalAcceleration, supportAcceleration = 0,
+  leftLift, rightLift, leftPolar, rightPolar, leftSupport = 0, rightSupport = 0, supportStation = 0, leftLiftSlope = 0, rightLiftSlope = 0, normalAcceleration, supportAcceleration = 0,
   leftTip, rightTip, leftTipRate = 0, rightTipRate = 0,
   referenceHalfLift = profile.mass * GRAVITY / 2,
 }) {
   const aircraftId = profile.design.aircraftId ?? 'ryukai';
   const structure = WING_STRUCTURE[aircraftId], w = integrals[aircraftId];
-  const scale = span / profile.design.span, halfSpan = span / 2;
-  const halfMass = profile.emptyMass * WING_FRACTION_OF_EMPTY_MASS / 2;
-  const referenceForce = referenceHalfLift * w.liftBend - halfMass * GRAVITY * w.massBend;
+  const scale = profile.developed ?? span / profile.design.span, halfSpan = span / 2;
+  const referenceMass = (profile.originalWing ?? profile.emptyMass * WING_FRACTION_OF_EMPTY_MASS) / 2;
+  const halfMass = profile.wingMass == null ? referenceMass : profile.wingMass/2;
+  const stiffness = profile.stiffness ?? 1;
+  const referenceForce = referenceHalfLift * w.liftBend - referenceMass * GRAVITY * w.massBend;
   // A family of wings of constant chord and spar section has Kbend ∝ EI/b³
-  // and Ktorsion ∝ GJ/b. The trainer keeps aircraft and wing mass fixed.
-  const bendingStiffness = referenceForce / (structure.referenceTip * scale ** 3);
-  const referenceTwist = TRIM_TIP_TWIST * scale;
+  // and Ktorsion ∝ GJ/b. The custom glider also varies the tube section.
+  const bendingStiffness = stiffness * referenceForce / (structure.referenceTip * scale ** 3);
+  const referenceTwist = TRIM_TIP_TWIST * scale / stiffness;
   const compliance = referenceTwist / (referenceHalfLift * w.liftTwist);
-  function aerodynamicLoad(rigidLift, slope) {
+  function aerodynamicLoad(rigidLift, slope, polar) {
     // Assume a small net nose-down moment per unit lift at the spar.
     // The existing CL curve describes the trimmed wing. Only twist away from
     // that shape changes CL. Solve the scalar torsional equilibrium directly.
-    const twistDelta = compliance * w.liftTwist * (rigidLift - referenceHalfLift)
-      / (1 - compliance * slope * w.twistSquared);
-    const correction = slope * twistDelta;
+    const trim = profile.trainer ? TRIM_TIP_TWIST : referenceTwist;
+    const freeTwist = compliance * w.liftTwist * (rigidLift - referenceHalfLift) + (referenceTwist - trim);
+    let twistDelta = freeTwist / (1 - compliance * slope * w.twistSquared);
+    let correction = slope * twistDelta, section;
+    if (polar) {
+      // Same modal weights as the linear solve, with the force evaluated
+      // at the mean elastic incidence. Never extrapolate a slope through CLmax.
+      for (let i=0; i<10; i++) {
+        section = polar(w.twistLift * twistDelta);
+        correction = (section.lift - rigidLift) / w.twistLift;
+        const next = freeTwist + compliance * w.twistSquared * correction;
+        if (Math.abs(next-twistDelta) < 1e-10 || i===9) break;
+        twistDelta = next;
+      }
+    }
     return {
-      twist: referenceTwist + twistDelta,
+      ...(section && { section }),
+      twist: trim + twistDelta,
       lift: rigidLift + correction * w.twistLift,
       moment: halfSpan * (rigidLift * w.liftArm + correction * w.twistArm),
       bendingForce: rigidLift * w.liftBend + correction * w.twistBend,
     };
   }
-  const left = aerodynamicLoad(leftLift, leftLiftSlope);
-  const right = aerodynamicLoad(rightLift, rightLiftSlope);
+  const left = aerodynamicLoad(leftLift, leftLiftSlope, leftPolar);
+  const right = aerodynamicLoad(rightLift, rightLiftSlope, rightPolar);
   const acceleration = normalAcceleration ?? (left.lift + right.lift) / profile.mass + supportAcceleration;
   const inertia = halfMass * acceleration;
   // Individual normal point loads, projected onto its bending mode.
@@ -127,8 +142,8 @@ export function solveWingStructure(profile, span, {
   const elasticInertiaArm = halfSpan * halfMass * w.massBendArm;
   const leftMoment = left.moment + leftSupport * supportStation - halfSpan * inertia * w.massArm - elasticInertiaArm * leftTipAcceleration;
   const rightMoment = right.moment + rightSupport * supportStation - halfSpan * inertia * w.massArm - elasticInertiaArm * rightTipAcceleration;
-  const limitMoment = structure.overloadFactor * profile.design.span / 2
-    * (referenceHalfLift * w.liftArm - halfMass * GRAVITY * w.massArm);
+  const limitMoment = stiffness * structure.overloadFactor * profile.design.span / 2
+    * (referenceHalfLift * w.liftArm - referenceMass * GRAVITY * w.massArm);
   const leftUtilization = Math.abs(leftMoment) / limitMoment;
   const rightUtilization = Math.abs(rightMoment) / limitMoment;
   const utilization = Math.max(leftUtilization, rightUtilization);
@@ -138,6 +153,7 @@ export function solveWingStructure(profile, span, {
     if (leftUtilization === rightUtilization) failedSide = 'both';
   }
   return {
+    ...(leftPolar && { leftSection:left.section, rightSection:right.section }),
     leftTip: leftEquilibrium, rightTip: rightEquilibrium, leftTipAcceleration, rightTipAcceleration,
     leftTwist: left.twist, rightTwist: right.twist, leftLift: left.lift, rightLift: right.lift,
     leftMoment, rightMoment, rollMoment: left.moment - right.moment,

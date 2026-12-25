@@ -34,6 +34,7 @@ function routePreview(course) {
 export function coursePicker() {
   const progress = courseProgress(() => window.localStorage);
   const dialog = $('courses'), button = $('pick-course');
+  if (!dialog) return { progress, refresh() {} };
   const rows = courses.map(course => {
     const row = document.createElement('button');
     row.type = 'button';

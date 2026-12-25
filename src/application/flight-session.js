@@ -10,9 +10,10 @@ import {
   WATER_RUNOUT_SECONDS,
   waterRunoutPose,
 } from '../domain/flight.js';
+import { trainerLaunch } from '../domain/trainer-launch.js';
 import { aircraftShoreContact } from '../domain/shoreline.js';
 import { aircraftProfile } from '../domain/aircraft-profiles.js';
-import { bodyShiftFromCg } from '../domain/pilot-shift.js';
+import { bodyShiftFromCg, cgShiftFromBody } from '../domain/pilot-shift.js';
 import { RADIANS_PER_DEGREE } from '../domain/units.js';
 import { parkedWing, poweredLaunch, wingState } from '../domain/powered-launch.js';
 import { coupledRotor } from '../domain/ren-rotor-motion.js';
@@ -36,12 +37,15 @@ export function rampSample(launch, weather, elapsed, gustOffset, profile, windTi
   const remaining = (launch.length ?? RAMP_LENGTH) - ramp.travel;
   const right = launch.edgeRight + (profile.releaseWheelAft ?? 0) * Math.sin(launch.heading) - remaining * launch.rightStep;
   const forward = launch.edgeForward + (profile.releaseWheelAft ?? 0) * Math.cos(launch.heading) - remaining * launch.forwardStep;
-  const bottomHeight = launch.edgeHeight + launch.deckClearance + remaining * launch.dropStep;
+  const bottomHeight = launch.releaseMotion ? ramp.height-CG_HEIGHT : launch.edgeHeight + launch.deckClearance + remaining * launch.dropStep;
   const height = ramp.height ?? bottomHeight + CG_HEIGHT;
   const { windSurface } = launch;
   const wing = { leftTwist: 0, rightTwist: 0, leftTip: 0, rightTip: 0 };
+  if (launch.releaseMotion) {
+    for (const k of ['leftTip','rightTip','leftTwist','rightTwist','leftTipRate','rightTipRate']) wing[k]=ramp[k];
+  }
   if (profile.propulsion) Object.assign(wing, ramp.leftTip == null ? parkedWing(profile) : wingState(ramp));
-  const wind = windAt(weather, { right, forward, height, gustOffset, windSurface }, windTime);
+  const wind = launch.trialWind?.({right,forward,height}) ?? windAt(weather, { right, forward, height, gustOffset, windSurface, waveFlow:launch.waveFlow }, windTime);
   return {
     ...(profile.propulsion && { ...(ramp.omega == null ? parkedDrive : driveSnapshot(ramp)),
       ...(ramp.frontWheelAngle == null ? wheelPose(ramp.travel, ramp.speed) : wheelFrame(ramp)) }),
@@ -50,13 +54,17 @@ export function rampSample(launch, weather, elapsed, gustOffset, profile, windTi
     right, forward, windTime, gustOffset, windSurface,
     heading: launch.heading,
     rampTravel: ramp.travel,
-    shift: profile.releaseCgShift, bodyShift: bodyShiftFromCg(profile.releaseCgShift, profile), elevatorDeg: 0, rudderDeg: 0,
+    ...(profile.trainer && {boardingTime:ramp.boardingTime}),
+    shift: profile.trainer ? cgShiftFromBody(0,profile,ramp.boardingTime) : profile.releaseCgShift,
+    bodyShift: profile.trainer ? 0 : bodyShiftFromCg(profile.releaseCgShift, profile), elevatorDeg: 0, rudderDeg: 0,
     track: launch.heading,
     groundSpeed: ramp.speed * Math.hypot(launch.forwardStep, launch.rightStep),
     verticalSpeed: -ramp.speed * launch.dropStep,
     headwind: wind.headwind * Math.cos(launch.heading) + (wind.crosswind ?? 0) * Math.sin(launch.heading),
     updraft: wind.updraft ?? 0,
     pitch: LAUNCH.pitchDeg * RADIANS_PER_DEGREE,
+    ...(launch.releaseMotion && {pitch:ramp.pitch,pitchRate:ramp.q,bank:ramp.bank,rollRate:ramp.p,
+      verticalSpeed:ramp.w,groundSpeed:ramp.u}),
     speed: Math.hypot(
       ramp.speed * launch.forwardStep + wind.headwind,
       ramp.speed * launch.rightStep + (wind.crosswind ?? 0),
@@ -78,13 +86,17 @@ export class FlightSession {
   #platformContact;
   #profile;
   #baseLaunch;
-  #poweredLaunch;
+  #resolvedLaunch;
   #rotorMode;
 
-  get launch() { return this.#poweredLaunch ?? this.#baseLaunch; }
+  get launch() {
+    if (this.#profile.trainer) this.#resolvedLaunch ??= trainerLaunch(this.#profile,this.#baseLaunch,
+      { weather:this.weather, gustOffset:this.#gustOffset });
+    return this.#resolvedLaunch ?? this.#baseLaunch;
+  }
 
   resolveLaunch() {
-    if (this.#profile.propulsion) this.#poweredLaunch ??= poweredLaunch(this.#profile, this.#baseLaunch, this.weather, this.#gustOffset);
+    if (this.#profile.propulsion) this.#resolvedLaunch ??= poweredLaunch(this.#profile, this.#baseLaunch, this.weather, this.#gustOffset);
     return this.launch;
   }
   #shoreContact;
@@ -92,8 +104,8 @@ export class FlightSession {
   #prepared = false;
   #runReferences = new WeakMap();
 
-  constructor(hull, weather, drawWindOffset = () => 0, firstLand, aircraftId = 'ryukai', platformContact, { rotorMode } = {}) {
-    this.#profile = aircraftProfile(aircraftId);
+  constructor(hull, weather, drawWindOffset = () => 0, firstLand, aircraftId = 'ryukai', platformContact, { rotorMode, design } = {}) {
+    this.#profile = aircraftProfile(aircraftId,design);
     this.#rotorMode = !!this.#profile.propulsion && flightRotorMode(rotorMode);
     this.aircraftId = aircraftId;
     this.#firstLand = firstLand;
@@ -111,8 +123,8 @@ export class FlightSession {
       this.#gustOffset = 0;
     }
     this.weather = weather;
-    this.#poweredLaunch = null;
-    const base = launchProfile(1, 0, heading, this.#profile.deckClearance);
+    this.#resolvedLaunch = null;
+    const base = launchProfile(1, 0, heading, this.#profile.deckClearance, this.#profile.trainer ? this.#profile.mass : undefined);
     if (this.#rotorMode) base.rotorMode = this.#rotorMode;
     this.#baseLaunch = Object.freeze(base);
     this.#baseline = null;
@@ -135,7 +147,7 @@ export class FlightSession {
 
   get reference() {
     if (this.#profile.propulsion) return null; // A powered trim flight need not land.
-    return (this.#baseline ??= simulateFlight(this.#profile.design, this.hull, this.options));
+    return (this.#baseline ??= simulateFlight(this.#profile.trainer ?? this.#profile.design, this.hull, this.options));
   }
 
   referenceFor(run) {
@@ -151,8 +163,9 @@ export class FlightSession {
 
   // Draw before aiming so the pilot can examine the wind before choosing a heading.
   prepareAttempt(windOffset) {
-    this.#gustOffset = WEATHER[this.weather].field ? windOffset ?? this.#drawWindOffset() : 0;
-    this.#poweredLaunch = null;
+    const next = WEATHER[this.weather].field ? windOffset ?? this.#drawWindOffset() : 0;
+    if (!this.#profile.trainer || this.#gustOffset!==next) this.#resolvedLaunch = null;
+    this.#gustOffset = next;
     this.#prepared = true;
     this.#baseline = null;
   }
@@ -177,19 +190,26 @@ export class FlightSession {
     const key = this.conditionKey;
     const options = this.options;
     const profile = this.#profile;
-    const flight = createFlight(profile.design, this.hull, { ...options, launch, ringCourse, courseId, firstLand: this.#firstLand, platformContact: this.#platformContact });
+    const flight = createFlight(profile.trainer ?? profile.design, this.hull, { ...options, launch, ringCourse, courseId, firstLand: this.#firstLand, platformContact: this.#platformContact });
     const platformContact = this.#platformContact;
     const rampPose = t => {
       const pose = rampSample(launch, weather, t, options.gustOffset, profile);
       if (flight.rampWingAt) pose.wing = flight.rampWingAt(t);
       return pose;
     };
-    let previousRamp = rampPose(0), rampHit;
+    let previousRamp = rampPose(0), previousTime = 0, rampHit;
     const number = ++this.#attemptNumber;
     const remember = (run) => {
       if ((this.#history.get(key)?.number ?? 0) >= number) return;
       const { aircraftId, weather, distance, duration } = run;
       const summary = { aircraftId, weather, distance, duration, courseTime: run.samples.at(-1).courseTime };
+      if (aircraftId === 'custom') {
+        const early = run.samples.find(s => s.t >= 2);
+        if (early) summary.pitchAtTwoSeconds = early.pitch / RADIANS_PER_DEGREE;
+        // Ignore a single transient sample when reporting stall onset.
+        const i = run.samples.findIndex((s,i,list)=>s.stallExcess>0 && list[i+1]?.stallExcess>0);
+        if (i>=0) summary.stallAt = run.samples[i].t;
+      }
       if (launch.rotorMode) summary.rotorMode = launch.rotorMode;
       this.#history.set(key, { number, summary });
       this.#replays.delete(key);
@@ -205,24 +225,30 @@ export class FlightSession {
       advance(elapsed, pitchInput, rudder, watts) {
         const airTime = elapsed - launch.duration;
         if (previousRamp) {
-          const t = Math.min(launch.duration, elapsed), nextRamp = rampPose(t);
-          // Prescribed ramp motion follows a straight incline, with a nonlinear
-          // time-to-distance mapping during acceleration.
-          const fraction = platformContact?.(previousRamp, nextRamp);
-          if (fraction != null && !rampHit) {
-            const travel = previousRamp.rampTravel + (nextRamp.rampTravel - previousRamp.rampTravel) * fraction;
-            let low = 0, high = t;
-            for (let i = 0; i < 18; i++) {
-              const mid = (low + high) / 2;
-              if (rampAt(launch, mid).travel < travel) low = mid;
-              else high = mid;
+          const t = Math.min(launch.duration, elapsed);
+          // A flexing wing can reach the deck between frames, especially when
+          // seeking directly to the release. Bound each swept contact interval.
+          const interval = launch.releaseMotion && platformContact ? 1/60 : Infinity;
+          do {
+            const end = Math.min(t, previousTime + interval);
+            const next = rampPose(end);
+            const fraction = platformContact?.(previousRamp, next);
+            if (fraction != null && !rampHit) {
+              const travel = previousRamp.rampTravel + (next.rampTravel - previousRamp.rampTravel) * fraction;
+              let low = previousTime, high = end;
+              for (let i = 0; i < 18; i++) {
+                const mid = (low + high) / 2;
+                if (rampAt(launch, mid).travel < travel) low = mid;
+                else high = mid;
+              }
+              rampHit = { ...rampPose(high), t: 0 };
             }
-            rampHit = { ...rampPose(high), t: 0 };
-          }
+            previousTime = end;
+            previousRamp = next;
+          } while (previousTime < t && !rampHit);
           if (rampHit) return { phase: 'platform-contact', sample: rampHit };
           if (airTime < 0) {
-            previousRamp = nextRamp;
-            return { phase: elapsed < launch.handoffTime ? 'push' : 'handoff', sample: nextRamp };
+            return { phase: elapsed < launch.handoffTime ? 'push' : 'handoff', sample: previousRamp };
           }
           previousRamp = null;
         }

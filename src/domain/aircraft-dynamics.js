@@ -1,9 +1,13 @@
+import { clamp } from './simulation.js';
+import { boomCompliance } from './tail-boom.js';
+import { torsoFraction, boardingReaction, boardingLegs } from './trainer-pilot.js';
+import { trainerPolar } from './trainer-polar.js';
 import { attitude, bodyMotion } from './body-motion.js';
 import { flightDensity } from './atmosphere.js';
 import { horizontalTailLoad, liftCoefficient } from './aerodynamic-lift.js';
 import { aircraftProfile } from './aircraft-profiles.js';
 import { LAUNCH } from './launch.js';
-import { bodyShiftFromCg, cgShiftFromBody, weightShiftRate } from './pilot-shift.js';
+import { bodyShiftFromCg, cgShiftFromBody, manualBodyRate, pilotInertia, PILOT_SHIFT, weightShiftRate } from './pilot-shift.js';
 import { courseAt } from './race2025.js';
 import { GRAVITY, RADIANS_PER_DEGREE } from './units.js';
 import { solveWingStructure, wingBendShape } from './wing-structure.js';
@@ -28,6 +32,7 @@ const ROLL = Object.freeze({ beta: -0.004723, roll: -0.794553, yaw: 0.203250, ru
 const YAW = Object.freeze({ beta: -0.000285, roll: -0.100557, yaw: -0.007178, rudder: -0.000305 });
 
 export function releaseState(launch, release, pilot, profile = aircraftProfile(), attitude = {}) {
+  const motion = release ? launch.releaseMotion : undefined;
   const pitchDeg = release ? (attitude.pitchDeg ?? LAUNCH.pitchDeg) : LAUNCH.deckDeg;
   const pitchRateDeg = release ? (attitude.pitchRateDeg ?? profile.releasePitchRateDeg) : 0;
   if (!Number.isFinite(pitchDeg) || !Number.isFinite(pitchRateDeg)) throw new RangeError('Release attitude must be finite.');
@@ -38,11 +43,14 @@ export function releaseState(launch, release, pilot, profile = aircraftProfile()
   return {
     pathLength: 0, height: launch.edgeHeight + (launch.releaseHeightOffset ?? 0) + CG_HEIGHT + profile.deckClearance,
     u: launch.speed * Math.cos(flightPath), w: launch.speed * Math.sin(flightPath),
-    pitch: pitchDeg * RADIANS_PER_DEGREE, q: pitchRateDeg * RADIANS_PER_DEGREE, elevatorDeg: 0,
-    bodyShift: pilot ? bodyShiftFromCg(profile.releaseCgShift, profile) : 0,
+    elevatorDeg: 0,
+    bodyShift: pilot && !profile.trainer ? bodyShiftFromCg(profile.releaseCgShift, profile) : 0,
     leftTip: 0, rightTip: 0, leftTipRate: 0, rightTipRate: 0,
     bank: 0, heading: launch.heading, right: (launch.releaseRightOffset ?? 0) + (profile.releaseWheelAft ?? 0) * Math.sin(launch.heading),
     forward: (launch.releaseForwardOffset ?? 0) + (profile.releaseWheelAft ?? 0) * Math.cos(launch.heading), v: 0, p: 0, r: 0,
+    ...motion,
+    pitch: motion && attitude.pitchDeg == null ? motion.pitch : pitchDeg * RADIANS_PER_DEGREE,
+    q: motion && attitude.pitchRateDeg == null ? motion.q : pitchRateDeg * RADIANS_PER_DEGREE,
   };
 }
 
@@ -53,45 +61,128 @@ function lateralLoads(beta, rudderRightDeg, rollRate, yawRate, speed, span, pres
   const coefficient = (axis, scale) => axis.beta * beta + axis.roll * p + axis.yaw * r + axis.rudder * dr * scale;
   return {
     side: pressureArea * coefficient(SIDE, rudderScales.force),
-    roll: pressureArea * span * coefficient(ROLL, rudderScales.force),
+    roll: pressureArea * span * (coefficient(ROLL, rudderScales.force) + (rudderScales.dihedral ?? 0)*beta),
     yaw: pressureArea * span * coefficient(YAW, rudderScales.yaw),
+  };
+}
+
+function referenceTrim(ref, useGeometry = false) {
+  const volume = useGeometry ? ref.tailArea * ref.tailArm / (ref.area * ref.chord) : ref.referenceTailVolume;
+  const baseCL = ref.mass * GRAVITY / (0.5 * ref.airDensity * ref.cruiseSpeed ** 2 * ref.area);
+  const tailCL0 = (ref.wingMomentCoefficient + baseCL * ref.wingMomentArmChords)
+    / (volume + ref.tailArea / ref.area * ref.wingMomentArmChords);
+  const wingCL0 = baseCL - tailCL0 * ref.tailArea / ref.area;
+  const referenceHalfLift = .25 * ref.airDensity * ref.cruiseSpeed ** 2 * ref.area * wingCL0;
+  return { wingCL0, tailCL0, referenceHalfLift };
+}
+
+function liftGeometry(profile, span) {
+  const { efficiency } = profile;
+  const area = profile.area * span / profile.design.span;
+  const effectiveSpan = span * (profile.span / profile.design.span);
+  const aspectRatio = effectiveSpan ** 2 / area;
+  const wingSlope = (profile.wingLiftSlopePerDegree / RADIANS_PER_DEGREE)
+    * (1 + 2 / (efficiency * profile.aspectRatio)) / (1 + 2 / (efficiency * aspectRatio));
+  const tailSlope = profile.tailLiftSlopePerDegree / RADIANS_PER_DEGREE *
+    (profile.trainer ? (1+2/6) / (1+2/(6*profile.tailScale)) : 1);
+  return { area, effectiveSpan, aspectRatio, wingSlope, tailSlope };
+}
+
+// Static 1 g loading at the selected design speed. Balance lift and
+// pitching moments for the new CG, retaining the drawing's trim datum.
+export function designLoads(profile) {
+  const ref = profile.reference;
+  const { referenceHalfLift } = referenceTrim(ref,true);
+  const { area } = liftGeometry(profile, profile.trainer.span);
+  const speed = profile.trainer.designSpeed;
+  const pressure = .5 * ref.airDensity * speed**2;
+  const moment = pressure * area * profile.chord * profile.wingMomentCoefficient;
+  const arm = profile.tailArm;
+  const lift = (profile.mass * GRAVITY * arm - moment) /
+    (2 * (arm + profile.wingMomentArmChords * profile.chord));
+  const wing = solveWingStructure(profile, profile.trainer.span, {
+    leftLift: lift, rightLift: lift, normalAcceleration: GRAVITY, referenceHalfLift,
+  });
+  // NP is the CG station where dM/dα vanishes. Use the same forces as
+  // flight (including elastic twist), away from ground effect at cruise.
+  const probe = trainerStaticProbe(profile);
+  const up = probe(speed, 1e-5), down = probe(speed, -1e-5);
+  const margin = -100 * (up.moment-down.moment) / ((up.upwardNormal-down.upwardNormal)*profile.chord);
+  // 1 g estimate with enough pitch control to balance the tail at CLmax.
+  // Cm scales with dynamic pressure, so solve for stall pressure, not cruise load.
+  const maxTotalCL = profile.maxLiftCoefficient * (1 + profile.wingMomentArmChords * profile.chord / arm)
+    + profile.wingMomentCoefficient * profile.chord / arm;
+  const cgPercent = 35 - 100 * profile.wingAft / profile.chord;
+  return { wing, wingLoading:profile.mass/area, cgPercent, npPercent:cgPercent + margin, margin,
+    aftCgPercent:cgPercent + 100 * cgShiftFromBody(PILOT_SHIFT.maxBodyTravel,profile) / profile.chord,
+    releaseCgPercent:cgPercent + 100 * profile.releaseCgShift / profile.chord,
+    stallSpeed: Math.sqrt(2 * profile.mass * GRAVITY / (profile.airDensity * area * maxTotalCL)) };
+}
+
+// Steady, straight, wings-level test at zero pitch rate. Speed is airspeed,
+// alpha is body angle of attack in radians, shift is pilot displacement in m.
+export function trainerStaticProbe(profile) {
+  const launch = { heading:0, edgeHeight:10, speed:profile.cruiseSpeed };
+  const model = aircraftDynamics(profile.trainer, launch, { weather:'calm' });
+  const state = releaseState(launch,true,false,profile,{pitchRateDeg:0});
+  return (speed,alpha,shift=0) => {
+    Object.assign(state,{ u:speed, w:0, pitch:alpha, bodyShift:shift });
+    const loads = model.loadsAt(state,0);
+    loads.groundFactor = 1;
+    return { ...model.longitudinal(state,0,loads), stallExcess:loads.stallExcess };
   };
 }
 
 export function aircraftDynamics(design, launch, options) {
   const { referenceControl, weather, wind, waveFlow, gustOffset = 0 } = options;
   const experiment = options.releaseExperiment;
-  const prescribedCourse = referenceControl && !experiment?.freeLateral;
+  const trialWind = options.trialWind ?? launch.trialWind;
+  const prescribedCourse = referenceControl && !experiment?.freeLateral && (options.aircraftId ?? design.aircraftId) !== 'custom';
   const { span, incidence } = design;
-  const profile = aircraftProfile(options.aircraftId ?? design.aircraftId);
+  const profile = aircraftProfile(options.aircraftId ?? design.aircraftId, design);
   const { efficiency, chord, tailArm, tailArea, pitchInertia, rollInertia, yawInertia } = profile;
   const airDensity = flightDensity(weather, gustOffset, profile.airDensity);
-  const area = profile.area * span / profile.design.span;
+  const { area, effectiveSpan, aspectRatio, wingSlope, tailSlope } = liftGeometry(profile, span);
+  // Positive incidence raises the leading edge relative to the stock tail.
+  // The baseline tail setting remains in tailCL0, even when the wing moves.
+  const tailSetting = (profile.trainer?.tailIncidence ?? 0) * RADIANS_PER_DEGREE;
+  const wingAft = profile.trainer ? -profile.wingMomentArmChords * chord : 0;
   const wingMountHeight = design.wingMountHeight ?? profile.wingHeight;
   if (!Number.isFinite(wingMountHeight)) throw new RangeError('Wing height must be finite.');
-  const effectiveSpan = span * (profile.span / profile.design.span);
-  const aspectRatio = effectiveSpan ** 2 / area;
   // Transfer the trainer's rudder derivatives by fin area and yaw moment arm;
   // QX uses a hinged rudder on a fixed fin. Its flap effectiveness is estimated.
   const trainer = aircraftProfile();
-  const finRatio = (profile.finArea / profile.area) / (trainer.finArea / trainer.area);
+  const finRatio = (profile.finArea / (profile.trainer ? area : profile.area)) / (trainer.finArea / trainer.area);
   const rudderForceScale = profile.rudderEffectiveness * finRatio;
   const rudderScales = { force: rudderForceScale,
-    yaw: rudderForceScale * ((profile.finArm / profile.span) / (trainer.finArm / trainer.span)) };
-  const resolveWingGust = (!referenceControl || waveFlow) && Boolean(WEATHER[weather].field);
+    yaw: rudderForceScale * ((profile.finArm / (profile.trainer ? effectiveSpan : profile.span)) / (trainer.finArm / trainer.span)) };
+  if (profile.trainer) {
+    // Integrate the sideslip-induced lift difference on each outer panel.
+    // Linear lift slope per degree, chord weighted by spanwise lever arm.
+    const { angle, joint } = profile.trainer;
+    const j = joint/100;
+    const moment = .93*(1-j*j)/2 - .648*(1-j**4)/4;
+    const outer = profile.wingLiftSlopePerDegree * Math.sin(angle*RADIANS_PER_DEGREE) * moment/(2*.714);
+    // Retain a residual for the high wing and elastic dihedral.
+    rudderScales.dihedral = -.00235 - outer - ROLL.beta;
+  }
+  const resolveWingGust = (!referenceControl || waveFlow) && Boolean(WEATHER[weather].field || trialWind);
   // Centroid of a semi-elliptical span load, measured from the aircraft centreline.
   const halfWingArm = effectiveSpan * 2 / (3 * Math.PI);
   const halfPatch = sign => ({ chord, width: effectiveSpan / 2, offset: sign * (effectiveSpan / 4 - halfWingArm) });
   const leftPatch = halfPatch(-1), rightPatch = halfPatch(1);
-  const wingSlope = (profile.wingLiftSlopePerDegree / RADIANS_PER_DEGREE)
-    * (1 + 2 / (efficiency * profile.aspectRatio)) / (1 + 2 / (efficiency * aspectRatio));
-  const tailSlope = profile.tailLiftSlopePerDegree / RADIANS_PER_DEGREE;
   // Reference wing and tail lift coefficients trim the baseline at its design cruise.
-  const baseCL = profile.mass * GRAVITY / (0.5 * profile.airDensity * profile.cruiseSpeed ** 2 * profile.area);
-  const tailCL0 = (profile.wingMomentCoefficient + baseCL * profile.wingMomentArmChords)
-    / (profile.referenceTailVolume + tailArea / profile.area * profile.wingMomentArmChords);
-  const wingCL0 = baseCL - tailCL0 * tailArea / profile.area;
-  const parasite = profile.dragCoefficient * (DRAG.variableAreaFraction * area + DRAG.fixedAreaFraction * profile.area);
+  // Keep the same airfoil and tail setting when the builder moves the CG.
+  // Re-trimming here would silently cancel the player's balance adjustment.
+  const ref = profile.reference ?? profile;
+  const { wingCL0, tailCL0, referenceHalfLift } = referenceTrim(ref,!!profile.trainer);
+  const boom=profile.trainer ? boomCompliance(profile,options.boomModulus) : null;
+  // Effective dynamic pressure in the wing/body wake. Preserve the
+  // reference 1g tail load while applying the loss to the entire polar.
+  const tailEfficiency=profile.trainer ? .90 : 1;
+  const datumTail=.5*ref.airDensity*ref.cruiseSpeed**2*ref.tailArea*tailCL0;
+  const parasite = profile.dragCoefficient * (DRAG.variableAreaFraction * area + DRAG.fixedAreaFraction * profile.area)
+    + (profile.trainer ? .009*(tailArea-ref.tailArea) + .003*profile.boomDelta : 0);
   const windRiseLength = wind ? WIND_RISE_METRES.current : WIND_RISE_METRES.previous;
   const launchCos = Math.cos(launch.heading), launchSin = Math.sin(launch.heading);
 
@@ -108,7 +199,7 @@ export function aircraftDynamics(design, launch, options) {
     // off-centre stations must inherit the path heading too.
     const frame = prescribedCourse && position.heading !== undefined
       ? { ...axes, ch: Math.cos(position.heading), sh: Math.sin(position.heading) } : axes;
-    const wind = windAt(weather, { ...position, pathLength, height: position.height ?? state.height,
+    const wind = trialWind ? trialWind(position) : windAt(weather, { ...position, pathLength, height: position.height ?? state.height,
       gustOffset, waveFlow, axes: frame, patch }, time, windRiseLength);
     // Fixed wind cards are in platform axes, including on the prescribed reference track.
     // The historical scalar wind scenario is the calibrated longitudinal component.
@@ -132,13 +223,13 @@ export function aircraftDynamics(design, launch, options) {
 
   // One bending mode per half-wing, sampled at its lift centroid.
   const bendAtLoadCentre = wingBendShape(profile.design.aircraftId ?? 'ryukai', 4 / (3 * Math.PI));
-  const referenceHalfLift = .25 * profile.airDensity * profile.cruiseSpeed ** 2 * profile.area * wingCL0;
+
   const rigidWing = options.rigidWing ?? false;
 
-  function wingLoads(state, time, air, leftSupport, rightSupport) {
+  function wingLoads(state, time, air, leftSupport, rightSupport, support) {
     const { height } = state;
     const { speed, alpha, cp, sp, cb, sb, ch, sh } = air;
-    const wingHeight = height + wingMountHeight - CG_HEIGHT;
+    const wingHeight = height + wingMountHeight - CG_HEIGHT - wingAft * sp;
     const wingAngle = wingCL0 / wingSlope + alpha + (incidence - profile.design.incidence) * RADIANS_PER_DEGREE;
     const centre = resolveWingGust || experiment?.wingWindAt ? location(state) : null;
     const wingRight = ch * cb + sh * sp * sb, wingForward = -sh * cb + ch * sp * sb;
@@ -147,29 +238,38 @@ export function aircraftDynamics(design, launch, options) {
       const bend = rigidWing ? 0 : bendAtLoadCentre * tip;
       const localHeight = wingHeight - arm * cp * sb + bend * cp * cb;
       const local = centre ? airflow(state, time, {
-        right: centre.right + arm * wingRight + bend * (ch * sb - sh * sp * cb),
-        forward: centre.forward + arm * wingForward - bend * (sh * sb + ch * sp * cb),
+        right: centre.right - wingAft * cp * sh + arm * wingRight + bend * (ch * sb - sh * sp * cb),
+        forward: centre.forward - wingAft * cp * ch + arm * wingForward - bend * (sh * sb + ch * sp * cb),
         height: localHeight,
       }, experiment?.wingWindAt?.(time, arm < 0 ? 'left' : 'right'), air, arm < 0 ? leftPatch : rightPatch) : air;
       // The right wing moves down during positive roll. Upward elastic motion
       // opposes that incidence change. Both act on the load carried by the spar.
-      const baseAngle = wingAngle + local.alpha - alpha;
+      const armFromCg = profile.trainer ? wingAft - cgShiftFromBody(state.bodyShift, profile, state.boardingTime) : 0;
+      const stationAlpha = armFromCg ? Math.atan2(local.downSpeed + state.q * armFromCg, local.axialSpeed) : local.alpha;
+      const baseAngle = wingAngle + stationAlpha - alpha;
       const rollAngle = rigidWing ? 0 : Math.atan2(state.p * arm, local.speed);
       const angle = baseAngle + rollAngle
         - (rigidWing ? 0 : Math.atan2(bendAtLoadCentre * tipRate, local.speed));
       const pressureArea = .25 * airDensity * local.speed ** 2 * area;
-      const cl = liftCoefficient(angle, wingSlope, profile.maxLiftCoefficient);
+      const polar = profile.trainer ? twist => {
+        const {cl,extraCd,excess} = trainerPolar(angle + twist,wingSlope,profile.maxLiftCoefficient);
+        return {lift:pressureArea*cl, drag:pressureArea*extraCd, excess};
+      } : undefined;
+      const section = polar?.(0);
+      const lift = a => profile.trainer ? trainerPolar(a,wingSlope,profile.maxLiftCoefficient).cl
+        : liftCoefficient(a, wingSlope, profile.maxLiftCoefficient);
       const rigidRollLift = rollAngle === 0 ? 0 : pressureArea
-        * (liftCoefficient(baseAngle + rollAngle, wingSlope, profile.maxLiftCoefficient)
-          - liftCoefficient(baseAngle, wingSlope, profile.maxLiftCoefficient));
-      return { lift: pressureArea * cl, rigidRollLift,
+        * (lift(baseAngle + rollAngle) - lift(baseAngle));
+      return { lift: section?.lift ?? pressureArea * lift(angle), rigidRollLift, polar, section,
         slope: Math.abs(angle * wingSlope) < profile.maxLiftCoefficient ? pressureArea * wingSlope : 0,
         ground: groundEffectFactor((rigidWing ? wingHeight : localHeight) - local.effectiveLevel, effectiveSpan) };
     }
     const left = halfLoad(-halfWingArm, state.leftTip, state.leftTipRate);
     const right = halfLoad(halfWingArm, state.rightTip, state.rightTipRate);
     const structure = rigidWing ? null : solveWingStructure(profile, span, {
-      leftSupport, rightSupport, supportStation: experiment?.supportStation,
+      leftPolar:left.polar, rightPolar:right.polar,
+      leftSupport, rightSupport, supportStation: support?.station ?? experiment?.supportStation,
+      normalAcceleration: support?.normalAcceleration,
       supportAcceleration: time >= 0 ? (leftSupport + rightSupport) / profile.mass : 0,
       leftLift: left.lift, rightLift: right.lift, leftLiftSlope: left.slope, rightLiftSlope: right.slope, referenceHalfLift,
       leftTip: state.leftTip, rightTip: state.rightTip, leftTipRate: state.leftTipRate, rightTipRate: state.rightTipRate,
@@ -181,27 +281,36 @@ export function aircraftDynamics(design, launch, options) {
     // its strip estimate with the same geometric arm as the structural solve.
     const rigidRollMoment = (left.rigidRollLift - right.rigidRollLift) * span * 2 / (3 * Math.PI);
     const roll = structure ? structure.rollMoment - rigidRollMoment : (leftForce - rightForce) * halfWingArm;
-    return { structure, wingLift: leftForce + rightForce, gustRoll: roll * Math.cos(alpha), groundFactor, wingAngle };
+    const a = structure?.leftSection ?? left.section, b = structure?.rightSection ?? right.section;
+    return { ...(a && { profileDrag:a.drag+b.drag, stallExcess:Math.max(a.excess,b.excess) }),
+      structure, wingLift: leftForce + rightForce, gustRoll: roll * Math.cos(alpha), groundFactor, wingAngle };
   }
 
-  function loadsAt(state, time) {
+  function rampLoads(state, time, support) {
     const air = airflow(state, time);
     const left = experiment?.handForceAt?.(time, 'left') ?? 0;
     const right = experiment?.handForceAt?.(time, 'right') ?? 0;
     const normal = air.cp * air.cb;
     return { air, handForce: left + right, handDifference: left - right,
-      ...wingLoads(state, time, air, left * normal, right * normal) };
+      ...wingLoads(state, time, air, support?.left ?? left * normal, support?.right ?? right * normal, support) };
   }
 
-  function rates(state, time, pilotInput, turnInput, loads = loadsAt(state, time)) {
-    // u, v are horizontal ground velocities along/across heading, w is vertical up.
-    // p, q, r are body roll, pitch and yaw rates in radians per second.
-    const { u, w, q, bodyShift, p, r } = state;
-    const { speed, alpha, beta, airU, airW, cp, sp, cb, sb } = loads.air;
-    const { wingLift, gustRoll, groundFactor, wingAngle, structure } = loads;
+  // Shared flight callers may pass rudder and power as extra arguments.
+  const loadsAt = (state,time) => rampLoads(state,time);
+
+  function longitudinal(state,time,loads) {
+    const { q, bodyShift } = state;
+    const { speed, alpha, cp, sp, cb } = loads.air;
+    const { wingLift, groundFactor, wingAngle } = loads;
     const pressure = 0.5 * airDensity * speed ** 2;
-    const cl = rigidWing ? liftCoefficient(wingAngle, wingSlope, profile.maxLiftCoefficient) : pressure ? wingLift / (pressure * area) : 0;
-    const downwash = (wingCL0 - groundFactor * cl) / (Math.PI * efficiency * aspectRatio);
+    const cl = rigidWing && !profile.trainer ? liftCoefficient(wingAngle, wingSlope, profile.maxLiftCoefficient) : pressure ? wingLift / (pressure * area) : 0;
+    // Keep the original trim datum. Convect the induced angle over the
+    // wing AC to tail AC distance, in two equal transport cells. A static
+    // probe without a wake history evaluates the settled angle directly.
+    const induced = groundFactor * cl / (Math.PI * efficiency * aspectRatio);
+    const downwash = profile.trainer
+      ? wingCL0 / (Math.PI * efficiency * aspectRatio) - (state.downwash ?? induced)
+      : (wingCL0 - groundFactor * cl) / (Math.PI * efficiency * aspectRatio);
     const elevatorAngle = state.elevatorDeg * RADIANS_PER_DEGREE;
     // Sample the flow at the horizontal stabilizer. Keep the CG wind
     // axes for force projection. horizontalTailLoad adds q × arm once.
@@ -218,26 +327,61 @@ export function aircraftDynamics(design, launch, options) {
     const tailUp = experiment?.tailUpdraftAt?.(state.pathLength - tailArm * cp) ?? 0;
     if (tailUp) tailAir = { alpha, axialSpeed: tailAir.axialSpeed - sp * tailUp,
       downSpeed: tailAir.downSpeed + cb * cp * tailUp };
-    const tail = horizontalTailLoad(tailAir, q, tailArm, airDensity, tailArea, tailSlope,
-      tailCL0 / tailSlope + downwash - elevatorAngle * profile.elevatorEffectiveness, profile.maxLiftCoefficient);
+    const shift = cgShiftFromBody(bodyShift, profile, state.boardingTime);
+    const tailFromCg = profile.trainer ? tailArm - shift : tailArm;
+    // Incidence is referenced to the loaded, nominal 1g configuration.
+    // Use the wing and tail normal load for the distributed inertia load.
+    // On the deck the feet and wing carriers support the missing weight.
+    const supported=state.boardingTime===undefined ? 0 : torsoFraction(state.boardingTime);
+    const massRatio=boom ? (1-supported)*boom.effectiveMass/profile.mass : 0;
+    const neutralLoad=boom ? datumTail+massRatio*(wingLift*Math.cos(alpha)-profile.mass*GRAVITY) : 0;
+    const flex=boom?.anglePerNewton ?? 0;
+    const tail = horizontalTailLoad(tailAir, q, tailFromCg, airDensity*tailEfficiency, tailArea, tailSlope,
+      tailCL0 / (tailSlope*tailEfficiency) + tailSetting + downwash - elevatorAngle * profile.elevatorEffectiveness
+        + flex*neutralLoad, profile.maxLiftCoefficient,flex*(1-massRatio));
+    const boomAngle=flex*(neutralLoad-(1-massRatio)*tail.upwardNormal);
+    const lift = wingLift + tail.lift;
+    const wingStall = Math.max(0, Math.abs(wingAngle) - profile.maxLiftCoefficient / wingSlope);
+    const inducedDrag = pressure ? groundFactor * (lift / (pressure * area)) ** 2 / (Math.PI * aspectRatio * efficiency) : 0;
+    // The total-lift term already includes the tail as if it spanned the
+    // main wing. Replace just its self-induced term with the short tail's.
+    const tailPressure = profile.trainer ? .5 * airDensity * tailEfficiency * (tailAir.axialSpeed**2 + (tailAir.downSpeed + q*tailFromCg)**2) : 0;
+    const tailDrag = tailPressure ? tail.lift**2 / (Math.PI * tailPressure)
+      * (1 / (.85 * profile.trainer.tail**2) - tailEfficiency * groundFactor / (efficiency * effectiveSpan**2)) : 0;
+    // Two exposed lower legs below the pod. The main polar already
+    // contains the closed fuselage. Only add the projected exposed area.
+    const exposed = state.boardingTime===undefined ? 0 : boardingLegs(state.boardingTime);
+    const legDrag = pressure * 2 * .10 * profile.deckClearance * exposed;
+    const drag = profile.trainer
+      ? legDrag + tail.drag + tailDrag + pressure * (parasite + area * inducedDrag) + loads.profileDrag
+      : tail.drag + pressure * (parasite + area * (inducedDrag + DRAG.postStallFactor * Math.sin(wingStall) ** 2));
+    // Project the aerodynamic force onto the normal to the body-axis CG lever.
+    const upwardNormal = lift * Math.cos(alpha) + drag * Math.sin(alpha);
+    const tailNormal = tail.upwardNormal + tailDrag * Math.sin(alpha);
+    const wingNormal = profile.trainer ? upwardNormal - tailNormal : wingLift;
+    const { handForce } = loads;
+    const handLever = handForce ? experiment.handArm + shift : 0;
+    const handMoment = handForce * handLever * cp * cb;
+    const moment = handMoment - legDrag * Math.cos(alpha) * (CG_HEIGHT+.5*profile.deckClearance) + profile.wingMomentCoefficient * pressure * area * chord
+      + wingNormal * profile.wingMomentArmChords * chord - tailArm * tailNormal + upwardNormal * shift;
+    return {lift,drag,upwardNormal,moment,handLever,induced,boomAngle};
+  }
+
+  function rates(state, time, pilotInput, turnInput, loads = loadsAt(state, time)) {
+    const { u, w, q, p, r } = state;
+    const { speed, alpha, beta, airU, airW, cp, sp, cb, sb } = loads.air;
+    const { gustRoll, structure, handForce, handDifference } = loads;
+    const {lift,drag,moment,handLever,induced} = longitudinal(state,time,loads);
+    const pressure = 0.5 * airDensity * speed ** 2;
+    const differentialMoment = handDifference * (experiment?.supportStation ?? 0);
     const bendRates = {
       leftTip: state.leftTipRate, rightTip: state.rightTipRate,
       leftTipRate: structure?.leftTipAcceleration ?? 0,
       rightTipRate: structure?.rightTipAcceleration ?? 0,
     };
-    const lift = wingLift + tail.lift;
-    const wingStall = Math.max(0, Math.abs(wingAngle) - profile.maxLiftCoefficient / wingSlope);
-    const inducedDrag = pressure ? groundFactor * (lift / (pressure * area)) ** 2 / (Math.PI * aspectRatio * efficiency) : 0;
-    const drag = tail.drag + pressure * (parasite + area * (inducedDrag + DRAG.postStallFactor * Math.sin(wingStall) ** 2));
-    // Project the aerodynamic force onto the normal to the body-axis CG lever.
-    const upwardNormal = lift * Math.cos(alpha) + drag * Math.sin(alpha);
-    const { handForce, handDifference } = loads;
-    const handLever = handForce ? experiment.handArm + cgShiftFromBody(bodyShift, profile) : 0;
-    const differentialMoment = handDifference * (experiment?.supportStation ?? 0);
-    const handMoment = handForce * handLever * cp * cb;
-    const moment = handMoment + profile.wingMomentCoefficient * pressure * area * chord
-      + wingLift * profile.wingMomentArmChords * chord - tailArm * tail.upwardNormal + upwardNormal * cgShiftFromBody(bodyShift, profile);
-    const shiftRate = weightShiftRate(state, time, speed, pilotInput, Math.max(0, state.height - CG_HEIGHT), options);
+    // The launch crew and seated pilot keep their grip during the deck run.
+    const shiftRate = options.freezePilot ? 0 : profile.trainer ? manualBodyRate(state.bodyShift, pilotInput)
+      : weightShiftRate(state, time, speed, pilotInput, Math.max(0, state.height - CG_HEIGHT), options);
     if (prescribedCourse) {
       // Pressure uses the complete airspeed. Lift and drag rotate in the pitch plane.
       const pitchPlaneSpeed = Math.hypot(airU, airW);
@@ -249,16 +393,26 @@ export function aircraftDynamics(design, launch, options) {
       };
     }
 
+    // d(I omega)/dt includes inertia change during manual weight shift.
+    const moving = profile.trainer && pilotInertia(profile, state.bodyShift, shiftRate, state.boardingTime);
+    const iy = moving ? moving.pitch : pitchInertia;
+    const iz = moving ? moving.yaw : yawInertia;
+    const inertiaRate = moving ? moving.rate : 0;
+    const legTorque = moving ? boardingReaction(profile,state.boardingTime).rate : 0;
+    const convection = 2*Math.max(0,loads.air.axialSpeed)/(tailArm-wingAft);
+    const nearWake = state.nearWake ?? induced;
     const lateral = lateralLoads(beta, turnInput * profile.rudderLimitDeg, p, r, speed, effectiveSpan, pressure * area, rudderScales);
     const axial = lift * Math.sin(alpha) - drag * Math.cos(alpha);
     const normal = -lift * Math.cos(alpha) - drag * Math.sin(alpha);
     return {
       ...bodyMotion(state, loads.air, profile.mass, { x: axial, y: lateral.side, z: normal, up: handForce }),
       ...bendRates, bodyShift: shiftRate,
-      q: (moment + (yawInertia - rollInertia) * r * p) / pitchInertia,
-      p: (lateral.roll + gustRoll + differentialMoment * cb * cp + (pitchInertia - yawInertia) * q * r) / rollInertia,
-      r: (lateral.yaw + differentialMoment * sp - handForce * handLever * cp * sb + (rollInertia - pitchInertia) * p * q) / yawInertia,
+      ...(profile.trainer && {nearWake:(induced-nearWake)*convection,
+        downwash:(nearWake-(state.downwash ?? induced))*convection}),
+      q: (moment + (iz - rollInertia) * r * p - (inertiaRate + (moving?.verticalRate ?? 0)) * q - legTorque) / iy,
+      p: (lateral.roll + gustRoll + differentialMoment * cb * cp + (iy - iz) * q * r) / rollInertia,
+      r: (lateral.yaw + differentialMoment * sp - handForce * handLever * cp * sb + (rollInertia - iy) * p * q - inertiaRate * r) / iz,
     };
   }
-  return { airflow, rates, location, loadsAt, prescribedCourse };
+  return { airflow, rates, location, loadsAt, rampLoads, longitudinal, prescribedCourse };
 }

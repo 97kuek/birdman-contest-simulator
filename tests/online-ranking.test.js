@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { onRequest } from '../functions/api/ranking.js';
 
-function fixture(t) {
+function fixture(t, preview = true) {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../migrations/0001_ranking.sql',import.meta.url),'utf8'));
   db.exec(readFileSync(new URL('../migrations/0002_pilots.sql',import.meta.url),'utf8'));
@@ -23,7 +23,7 @@ function fixture(t) {
     const request = new Request(url, score === undefined ? { headers: { cookie } } : {
       method: 'POST', body, headers: { cookie, origin, 'Content-Type':'application/json', 'Content-Length': String(Buffer.byteLength(body)) },
     });
-    return onRequest({ request, env: { DB } });
+    return onRequest({ request, env: { DB, POWERED_PREVIEW: preview ? '1' : undefined } });
   };
 }
 
@@ -81,4 +81,12 @@ test('名前はブラウザ単位。重複・名前変更・旧コースの投�
   assert.equal(data.rows.length,1);
   assert.equal(data.rows[0].nickname,'翼A');
   assert.equal((await (await send('qx25',undefined,cookie)).json()).nickname,'翼A');
+});
+
+test('公開環境では聯の取得・投稿を止め、滑空機の記録を受け付ける', async t => {
+  const send = fixture(t,false);
+  assert.equal((await send('ren')).status,404);
+  assert.equal((await send('ren&course=5',15800)).status,404);
+  assert.equal((await send('qx25',9000)).status,200);
+  assert.equal((await send('ryukai')).status,200);
 });

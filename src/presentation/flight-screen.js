@@ -37,7 +37,7 @@ export function selectedWeather() {
 export function setupTrials({
   session,
   aircraftPose,
-  selectAircraft, setLaunchState,
+  selectAircraft, setLaunchState, workshop,
   crewTime,
   crewAnswer,
   distanceToBoat,
@@ -55,6 +55,7 @@ export function setupTrials({
   let screen = 'setup';
   let countdown, active, landing, ruling, review, finishRun, quickRetry;
   // The session owns the history. Only the displayed attempt owns a GPU trail.
+  let transfer;
   let trail, resultRecord, waterRun, atWater = false;
   const captions = setupCaptions();
   const advanceToInputTime = () => tick(flightClock.now());
@@ -71,7 +72,15 @@ export function setupTrials({
     }
     stopHeading();
     if (name !== 'flight' && name !== 'countdown') tilt.end();
+    if (name !== 'transfer') {
+      transfer = null;
+      document.body.removeAttribute('data-transport');
+    }
     screen = name;
+    // Keep calibration directly accessible before launch, then inside the pause menu.
+    const dock = $('tilt-dock');
+    if (name === 'align') $('align-panel').after(dock);
+    else $('pilot-options').append(dock);
     competition.stage(name);
     if (name !== 'setup') $('conditions').open = false;
     if (name !== 'setup') $('loading').hidden = true;
@@ -83,8 +92,9 @@ export function setupTrials({
     $('align-panel').hidden = name !== 'align';
     $('launch-call').hidden = name !== 'countdown';
     $('wind-meter').hidden = !['align', 'countdown', 'flight', 'replay'].includes(name);
-    $('flight-action').hidden = !['align', 'countdown', 'flight'].includes(name);
-    $('flight-action').textContent = name === 'flight' ? '中断' : '戻る';
+    if (skipTransport) skipTransport.hidden = name !== 'transfer';
+    $('flight-action').hidden = !['transfer','align', 'countdown', 'flight'].includes(name);
+    $('flight-action').textContent = name === 'flight' ? '飛行をやめる' : '機体選択に戻る';
     $('previous-result').hidden = competition.courseSelected || !session.latest;
   }
   const { tilt, pilotInput, clearInput, releaseInput, advanceHeading, stopHeading } = bindPilotControls({
@@ -192,15 +202,36 @@ export function setupTrials({
     aim();
   };
   function aim(retry = false) {
-    quickRetry = retry === true;
+    const moving = workshop && screen === 'setup' && motion.matches && session.aircraftId !== 'ren';
+    quickRetry = retry === true || (workshop && session.aircraftId !== 'ren');
+    if (moving) {
+      transfer = {seconds:0,last:flightClock.now()};
+      $('canvas-host').style.setProperty('--boarding',0);
+      document.body.setAttribute('data-transport','');
+    }
     tilt.prepare();
     competition.begin(session);
     resetAttempt();
     updateHeading();
-    stage('align');
+    stage(moving ? 'transfer' : 'align');
     setView('pilot');
     renderWind(session.onDeck);
     $('viewer').focus({ preventScroll: true });
+  }
+  const skipTransport = workshop && document.createElement('button');
+  if (skipTransport) {
+    skipTransport.id = 'skip-transport';
+    skipTransport.textContent = '搬入をスキップ';
+    skipTransport.onclick = finishTransfer;
+    $('viewer').append(skipTransport);
+  }
+  function finishTransfer() {
+    if (screen !== 'transfer') return;
+    stage('align');
+    setView('pilot');
+    updateHeading();
+    renderWind(session.onDeck);
+    $('viewer').focus({ preventScroll:true });
   }
   function confirmHeading() {
     if (screen !== 'align') return;
@@ -223,6 +254,9 @@ export function setupTrials({
     const count = /^[123]$/.test(cue.label);
     if (count && motion.matches) call.style.setProperty('--remaining', Math.max(0, 1 - cue.elapsed) + 'turn');
     if ($('call-text').textContent === cue.label && call.dataset.wing === cue.wing) return;
+    if (count || cue.go) {
+      document.dispatchEvent(new CustomEvent('start-signal', {detail:cue.go?'go':'count'}));
+    }
     call.classList.toggle('counting', count);
     call.dataset.wing = cue.wing;
     $('call-speaker').hidden = !cue.wing;
@@ -334,6 +368,10 @@ export function setupTrials({
   function tick(now) {
     if (flightClock.paused) return;
     switch (screen) {
+      case 'transfer':
+        if (advanceTimer(transfer,now) >= 6.5) finishTransfer();
+        else $('canvas-host').style.setProperty('--boarding',Math.min(1,transfer.seconds/.45,(6.5-transfer.seconds)/.32));
+        return;
       case 'align': return advanceHeading(now);
       case 'countdown': return advanceCountdown(now);
       case 'flight': return advanceFlight(now);
@@ -460,6 +498,7 @@ export function setupTrials({
   aircraftPose.placeOnDeck(session.launch, session.onDeck);
   function forecast() {
     competition.configure(session);
+    workshop?.show(session.aircraftId === 'custom');
     const weather = WEATHER[selectedWeather()];
     const level = weather.label.split('・')[1];
     $('wind-summary').textContent = (weather.period === 'day' ? '昼' : '夜') + '・' + level;
@@ -507,10 +546,19 @@ export function setupTrials({
       setLaunchState();
     }
   });
+  workshop?.onFly(async design => {
+    const direction = session.launch.direction;
+    ({ session, aircraftPose } = await selectAircraft('custom', design));
+    changeConditions(direction);
+    forecast();
+    prepare();
+    aim();
+  });
   setLaunchState();
   stage('setup');
   return {
     tick, aim,
+    get transportTime() { return transfer?.seconds; },
     suspendInput() { releaseInput(); captions.clear(); },
     get showFlag() { return screen === 'align' || screen === 'countdown' || (active && !active.airborne); },
     get motionRate() {

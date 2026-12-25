@@ -1,5 +1,5 @@
-import { navigation } from '../domain/ren-practice.js';
-import { centerSeconds, missSeconds } from '../domain/ring-race.js';
+import { correctionArrow, navigation } from '../domain/ren-practice.js';
+import { centerSeconds, missSeconds, raceSeconds } from '../domain/ring-race.js';
 import { byId as $ } from './dom.js';
 
 function write(id, text) {
@@ -56,11 +56,10 @@ export function raceHud(ghost) {
         write('gate-grade',turnLabel[target.upcoming]);
         write('gate-gap','');
       }
-      const steer = target.turn ? (target.turn > 0 ? '→ ' : '← ')
-        : target.climb ? (target.climb > 0 ? '↑ ' : '↓ ') : '';
+      const steer = correctionArrow(target);
       write('ring-next', target.number + '/' + course.gates.length);
       write('ring-metres',steer + Math.round(target.metres) + ' m');
-      const score = t + missed * missSeconds - sample.centers * centerSeconds;
+      const score = raceSeconds(t,missed,sample.centers);
       write('race-time', score.toFixed(1) + ' s');
       clock.style.setProperty('--progress',target.progress);
       return ghost.position(t);

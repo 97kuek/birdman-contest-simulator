@@ -1,23 +1,53 @@
+import { boardingEnd, firstSwing, legInertia, hipLimit, pilotMoments, travelForPilotShift } from './trainer-pilot.js';
 import { clamp } from './simulation.js';
 import { aircraftProfile } from './aircraft-profiles.js';
 
 const ryukai = aircraftProfile();
 
 // Tatsumi's published empty/gross masses are 48/100 kg. Of the remaining
-// 52 kg we model 4 kg of equipment and grip-supported mass as stationary.
+// 52 kg we model 4 kg of equipment as stationary.
 // The effective moving mass and the cabin travel are simulation assumptions.
 export const PILOT_SHIFT = Object.freeze({
   emptyMass: ryukai.emptyMass, fixedPayloadMass: 4, releaseCgShift: ryukai.releaseCgShift,
-  maxBodyTravel: 0.10, maxBodyRate: 0.30, cruiseActiveResponseSeconds: 0.20,
+  maxBodyTravel: hipLimit, maxBodyRate: 0.30, cruiseActiveResponseSeconds: 0.20,
 });
 function movingMassFraction(profile) {
   return (profile.mass - profile.emptyMass - PILOT_SHIFT.fixedPayloadMass) / profile.mass;
 }
 
 // Metres along the aircraft, aft positive. Replay samples store the combined CG.
-export const cgShiftFromBody = (bodyShift, profile = ryukai) => profile.fixedPilot ? 0 : bodyShift * movingMassFraction(profile);
-export const bodyShiftFromCg = (cgShift, profile = ryukai) => profile.fixedPilot ? 0 : cgShift / movingMassFraction(profile);
+export function cgShiftFromBody(bodyShift, profile = ryukai, boardingTime) {
+  if(profile.fixedPilot) return 0;
+  if(profile.trainer) return pilotMoments(bodyShift,boardingTime).dx*profile.trainer.pilot/profile.mass;
+  return bodyShift*movingMassFraction(profile);
+}
+export function bodyShiftFromCg(cgShift, profile = ryukai) {
+  if(profile.fixedPilot) return 0;
+  if(profile.trainer) return travelForPilotShift(cgShift*profile.mass/profile.trainer.pilot);
+  return cgShift/movingMassFraction(profile);
+}
 export const limitBodyShift = metres => clamp(metres, -PILOT_SHIFT.maxBodyTravel, PILOT_SHIFT.maxBodyTravel);
+
+// Longitudinal contribution to pitch and yaw inertia. Subtract the
+// translation of the entire system, including the non-moving airframe.
+export function pilotInertia(profile, bodyShift, bodyRate = 0, boardingTime) {
+  const mass = profile.trainer.pilot;
+  const station = profile.pilotStation - profile.cg;
+  function change(dt) {
+    const time=boardingTime===undefined ? undefined : boardingTime+dt;
+    const {dx,dxx}=pilotMoments(bodyShift+bodyRate*dt,time);
+    return mass*(dxx+2*station*dx-mass/profile.mass*dx*dx);
+  }
+  const delta=change(0), dt=1e-5;
+  const moving=bodyRate || (boardingTime>=firstSwing && boardingTime<=boardingEnd);
+  return {
+    pitch: profile.pitchInertia + delta + legInertia(profile,boardingTime),
+    yaw: profile.yawInertia + delta,
+    rate: moving ? (change(dt)-change(-dt))/(2*dt) : 0,
+    verticalRate: boardingTime>=firstSwing && boardingTime<boardingEnd
+      ? (legInertia(profile,boardingTime+dt)-legInertia(profile,boardingTime-dt))/(2*dt) : 0,
+  };
+}
 
 // Inferred input for the 2025 reference flight. Times are seconds from release.
 // The target moves through the same travel and rate limits as a player's input.
@@ -59,6 +89,15 @@ export function resolveOpening(overrides) {
     throw new RangeError('Opening control times must be ordered and response time and speed limit must be positive.');
   }
   return opening;
+}
+
+// A released control corresponds to the seat centre from the first frame.
+// The posture at the deck edge is an initial condition, never a timed command.
+export function manualBodyRate(bodyShift, input) {
+  const target = limitBodyShift(input * PILOT_SHIFT.maxBodyTravel);
+  const tau = referenceTiming.returnSeconds + Math.abs(input) *
+    (PILOT_SHIFT.cruiseActiveResponseSeconds - referenceTiming.returnSeconds);
+  return clamp((target - bodyShift) / tau, -PILOT_SHIFT.maxBodyRate, PILOT_SHIFT.maxBodyRate);
 }
 
 export function weightShiftRate(state, time, speed, pilotInput, clearance, options) {

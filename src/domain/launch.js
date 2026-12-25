@@ -11,7 +11,7 @@ export const RAMP_LENGTH = 10;
 export const MAX_LAUNCH_HEADING_DEGREES = 30;
 
 // Constant effective push along the deck. After hand-off only the slope accelerates the glider.
-export function launchProfile(push = 1, coast = 0, direction = 0, deckClearance = LAUNCH.deckClearance) {
+export function launchProfile(push = 1, coast = 0, direction = 0, deckClearance = LAUNCH.deckClearance, mass = LAUNCH.mass) {
   if (!Number.isFinite(push) || push <= 0 || !Number.isFinite(coast) || coast < 0 || coast > RAMP_LENGTH ||
       !Number.isFinite(direction) || Math.abs(direction) >= 90) {
     throw new RangeError('Invalid ramp push or hand-off distance.');
@@ -27,7 +27,7 @@ export function launchProfile(push = 1, coast = 0, direction = 0, deckClearance 
   const edgeHeight = LAUNCH.edgeHeight - edgeForward * Math.tan(-deck);
   const downhill = GRAVITY * dropStep;
   const pushAcceleration = LAUNCH.speed ** 2 / (2 * RAMP_LENGTH) + GRAVITY * Math.sin(deck);
-  const acceleration = downhill + push * pushAcceleration;
+  const acceleration = downhill + push * pushAcceleration * (LAUNCH.mass / mass);
   const pushed = RAMP_LENGTH - coast;
   const handoffSpeed = Math.sqrt(2 * acceleration * pushed);
   const handoffTime = handoffSpeed / acceleration;

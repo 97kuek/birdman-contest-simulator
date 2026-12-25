@@ -26,24 +26,43 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  body[data-stage=flight] #pedal-controls {
-    left: auto;
-    right: var(--pad-right);
-    bottom: var(--pad-bottom);
-    transform: none;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-  }
-
-  body[data-stage=flight]:not([data-tilt=active]) #pedal-controls {
-    /* 18px heading, 10px frame and 8px clearance above the rudder. */
-    bottom: calc(var(--pad-bottom) + var(--pad-height) + 36px);
-  }
-
-  .pedal-options button {
-    min-height: 46px;
-    touch-action: none;
+  body[data-stage=flight]:is(:not([data-camera=pilot]),[data-arrows]):not([data-tilt=active]) #pedal-controls {
+    bottom:calc(var(--pad-bottom) + var(--pad-height) + 36px);
   }
 }
+
+body[data-camera=pilot]:not([data-arrows]) #touch-controls { display:none; }
+#drag-stick, #drag-hint { pointer-events:none; }
+#drag-stick {
+  position:fixed;
+  translate:-50% -50%;
+  width:84px; height:84px;
+  border-radius:50%;
+  background:radial-gradient(circle,transparent 17px,#fff9 17px 18px,#082a3a30 19px);
+  border:1px solid #ffffff9e;
+  box-shadow:0 1px 7px #11283b38;
+}
+#drag-stick i {
+  position:absolute;
+  inset:32px;
+  translate:var(--dx) var(--dy);
+  border-radius:50%;
+  background:#ffdd84;
+  box-shadow:0 1px 5px #132c3b88;
+}
+#drag-hint { display:none; }
+@media (any-pointer:coarse) {
+  [data-camera=pilot][data-stage=flight]:not([data-tilt=active],[data-arrows]) #drag-hint {
+    display:block;
+    position:absolute;
+    left:max(16px,var(--edge-left));
+    bottom:calc(var(--edge-bottom) + 30px);
+    font-size:13px;
+    color:white;
+    font-weight:650;
+    text-shadow:0 1px 4px #061e32, 0 0 10px #061e32;
+    animation:drag-guide 3.5s forwards;
+  }
+  #drag-stick:not([hidden]) + #drag-hint { visibility:hidden; }
+}
+@keyframes drag-guide { 80% { opacity:1; } 100% { opacity:0; } }

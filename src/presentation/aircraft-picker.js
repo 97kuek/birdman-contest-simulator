@@ -1,6 +1,6 @@
 import { bindButtonShortcuts, byId } from './dom.js';
 
-export const aircraftCards = {
+const gliders = {
   ryukai: {
     name: '竜海', university: '東京理科大学', team: '鳥人間サークル鳥科', shortTeam: '東京理科大学・鳥科',
     year: 2025, category: '滑空機', pitchLabel: '体重移動',
@@ -9,9 +9,21 @@ export const aircraftCards = {
     name: 'QX-25', university: '九州大学', team: '鳥人間チーム', shortTeam: '九州大学',
     year: 2025, category: '滑空機', pitchLabel: '前後操縦',
   },
+};
+
+const powered = import.meta.env?.PROD ? {} : {
   ren: {
     name: '聯', university: '東北大学', team: 'Windnauts', shortTeam: '東北大学 Windnauts',
     year: 2023, category: '人力プロペラ機', pitchLabel: '水平尾翼',
+  },
+};
+
+export const aircraftCards = {
+  ...gliders,
+  ...powered,
+  custom: {
+    name: '自作機', university: '自由設計', team: '練習機', shortTeam: '自作機',
+    category: '滑空機', pitchLabel: '体重移動',
   },
 };
 
@@ -21,7 +33,7 @@ function showAircraft(id) {
   byId('aircraft-name').textContent = name;
   byId('aircraft-university').textContent = university;
   byId('aircraft-team').textContent = team;
-  byId('aircraft-class').textContent = year + '年 ' + category;
+  byId('aircraft-class').textContent = year ? year + '年 ' + category : category;
   byId('broadcast-division').textContent = category + '部門';
   byId('broadcast-team').textContent = shortTeam;
   byId('pitch-label').textContent = pitchLabel;

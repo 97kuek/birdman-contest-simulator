@@ -43,6 +43,13 @@ export class InstrumentDetail extends LOD {
       const scene = await this.read(this.housing.userData.detailAsset);
       this.detail = scene.clone();
       this.detail.traverse(part => {
+        // A broader satin highlight keeps the recessed screw heads visible
+        // from the pilot eye even when the sky probe reflects dark water.
+        if (part.material?.name.startsWith('Fastener')) {
+          part.material = part.material.clone();
+          part.material.roughness = .45;
+          part.material.metalness = .48;
+        }
         part.castShadow = false;
         part.layers.mask = this.layers.mask;
       });

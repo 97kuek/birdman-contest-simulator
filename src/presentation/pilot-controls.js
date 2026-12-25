@@ -57,6 +57,12 @@ export function bindPilotControls({
   const padPointers = new Map();
   const pads = $('touch-controls');
   const padButtons = pads.querySelectorAll('[data-command]');
+  const stick = $('drag-stick');
+  function moveStick(dx, dy) {
+    const scale = Math.min(1, 34 / Math.max(1, Math.hypot(dx,dy)));
+    stick.style.setProperty('--dx', dx*scale+'px');
+    stick.style.setProperty('--dy', dy*scale+'px');
+  }
   let touch = null;
   function pilotInput(axis = 1) {
     let command;
@@ -76,6 +82,7 @@ export function bindPilotControls({
   function clearInput() {
     held.clear();
     padPointers.clear();
+    stick.hidden = true;
     touch = null;
     showInput();
   }
@@ -198,12 +205,17 @@ export function bindPilotControls({
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch' || !isFlying() || view() !== 'pilot' || touch || tilt.active) return;
     touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    stick.style.left = e.clientX+'px';
+    stick.style.top = e.clientY+'px';
+    moveStick(0,0);
+    stick.hidden = false;
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerId !== touch?.id) return;
     const dx = e.clientX - touch.x,
       dy = e.clientY - touch.y;
+    moveStick(dx,dy);
     setInput('touch-turn', Math.abs(dx) > DRAG_DEAD_ZONE_PX ? 2 * Math.sign(dx) : 0);
     setInput('touch-pitch', Math.abs(dy) > DRAG_DEAD_ZONE_PX ? Math.sign(dy) : 0);
   });
@@ -211,6 +223,7 @@ export function bindPilotControls({
     if (e.pointerId === swipe?.id) swipe = null;
     if (e.pointerId !== touch?.id) return;
     touch = null;
+    stick.hidden = true;
     setInput('touch-turn', 0);
     setInput('touch-pitch', 0);
   });

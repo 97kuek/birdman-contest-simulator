@@ -6,7 +6,7 @@ import { bindPedalControls } from '../src/presentation/pedal-controls.js';
 function fixture(t) {
   const elements = {};
   const element = id => elements[id] ??= Object.assign(new EventTarget(), {
-    clientWidth: 360,
+    clientWidth: 360, style: { setProperty() {} },
     setPointerCapture(pointerId) { this.captured = pointerId; },
     querySelectorAll: () => [],
   });
@@ -89,8 +89,8 @@ test('体重移動とラダーを保持したまま別の指でペダルを変�
     dataset: { watts }, style: { setProperty() {} }, setAttribute() {}, getAttribute() {}, contains(target) { return target === this; },
   }));
   const panel = element('pedal-controls');
-  panel.querySelectorAll = () => buttons;
-  panel.querySelector = () => buttons[1];
+  panel.querySelectorAll = () => [buttons[2]];
+  element('pedal-modes').querySelectorAll = () => buttons.slice(0,2);
   let changes = 0;
   const pedals = bindPedalControls(() => changes++);
   pedals.setActive(true);
@@ -102,6 +102,13 @@ test('体重移動とラダーを保持したまま別の指でペダルを変�
   buttons[0].onclick(finger);
   assert.equal(pedals.watts, 300);
   assert.equal(changes, 1);
+  assert.equal(element('pedal-label').textContent, '巡航へ');
+  buttons[2].onpointerup({pointerType:'touch',isPrimary:true});
+  buttons[2].onclick({pointerType:'touch',isPrimary:false});
+  assert.equal(pedals.watts,203);
+  assert.equal(element('pedal-label').textContent, '加速');
+  buttons[2].onclick({detail:0});
+  assert.equal(pedals.watts,300);
   pedals.update(0);
   assert.equal(pedals.watts,203);
   assert.equal(buttons[2].disabled,true);
@@ -112,4 +119,20 @@ test('体重移動とラダーを保持したまま別の指でペダルを変�
   assert.deepEqual([controls.pilotInput(), controls.pilotInput(2)], [0, 0]);
   buttons[0].onclick({ detail: 0 });
   assert.equal(pedals.watts, 0);
+});
+
+test('操縦席で斜めにドラッグし、中断すると方向表示と両軸の入力が消える', t => {
+  const { state, controls, touch, element } = fixture(t);
+  state.flying = true;
+  const stick = element('drag-stick');
+  touch('pointerdown',100,150,0);
+  assert.equal(stick.hidden,false);
+  touch('pointermove',105,140,14);
+  assert.deepEqual([controls.pilotInput(),controls.pilotInput(2)],[0,0]);
+  touch('pointermove',130,120,25);
+  assert.deepEqual([controls.pilotInput(),controls.pilotInput(2)],[-1,1]);
+  controls.releaseInput();
+  assert.equal(stick.hidden,true);
+  touch('pointermove',75,120,45);
+  assert.deepEqual([controls.pilotInput(),controls.pilotInput(2)],[0,0]);
 });

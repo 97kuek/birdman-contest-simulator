@@ -1,3 +1,4 @@
+import { trainerProfile } from './trainer.js';
 import { renRollInertia } from './ren-wing.js';
 import { CRUISE_AIRCRAFT } from './powered-cruise.js';
 import { LAUNCH } from './launch.js';
@@ -71,7 +72,8 @@ const ren = Object.freeze({
   elevatorControl: Object.freeze({ pressDegPerSecond: 18, returnDegPerSecond: 36 }),
 });
 
-export function aircraftProfile(aircraftId = 'ryukai') {
+export function aircraftProfile(aircraftId = 'ryukai', design) {
+  if (aircraftId === 'custom') return trainerProfile(ryukai,design);
   if (aircraftId === 'ryukai') return ryukai;
   if (aircraftId === 'qx25') return qx25;
   if (aircraftId === 'ren') return ren;

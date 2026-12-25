@@ -17,7 +17,7 @@ function sceneAssets(build) {
         if (name.endsWith('.mobile.webp')) versions[directory + '/' + name] = '';
         continue;
       }
-      if (['fujikawa-scenery.glb.gz', 'chase-van.glb.gz', 'practice-buoy.glb'].includes(name)) continue;
+      if (['fujikawa-scenery.glb.gz', 'chase-van.glb.gz', 'practice-buoy.glb', 'aircraft-ren.glb.gz', 'instrument-gps.glb.gz'].includes(name)) continue;
       const content = readFileSync(new URL(name, folder));
       versions[directory + '/' + name] = version(content);
       if (!name.endsWith('-scenery.glb.gz')) continue;
@@ -56,7 +56,9 @@ export default defineConfig(async ({ command }) => {
             this.emitFile({ type: 'asset', fileName, source: readFileSync(new URL('./assets/' + fileName, import.meta.url)) });
           }
         }
-        this.emitFile({ type: 'asset', fileName: '_routes.json', source: readFileSync(new URL('./assets/_routes.json', import.meta.url)) });
+        for (const fileName of ['_routes.json','_redirects']) {
+          this.emitFile({ type: 'asset', fileName, source: readFileSync(new URL('./assets/'+fileName, import.meta.url)) });
+        }
       },
       generateBundle() {
         for (const [fileName, source] of Object.entries(files)) this.emitFile({ type: 'asset', fileName, source });
@@ -68,6 +70,13 @@ export default defineConfig(async ({ command }) => {
           res.setHeader('Content-Type', 'application/octet-stream');
           res.end(files[file]);
         });
+      },
+    }, {
+      name: 'omit-powered-preview',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'pre',
+        handler: html => html.replace(/<!-- powered-preview -->[\s\S]*?<!-- end-powered-preview -->/g, ''),
       },
     }, {
       name: 'preload-launch-scene',
@@ -89,7 +98,7 @@ export default defineConfig(async ({ command }) => {
     build: {
       copyPublicDir: false,
       rollupOptions: {
-        input: ['index.html', 'opening.html', 'cruise.html'],
+        input: ['index.html', 'opening.html'],
         output: {
           // Keep Three.js cacheable across flight-model and UI updates.
           // Keep the optional gzip fallback off the initial load path.

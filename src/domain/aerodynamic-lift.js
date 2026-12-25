@@ -13,11 +13,20 @@ export function liftCoefficient(angle, slope, maximum) {
 // At a centreline tail aft of the CG, omega × r adds q * arm to body-down
 // velocity. Spanwise flow does not contribute to the tail's section lift.
 export function horizontalTailLoad({ axialSpeed, downSpeed, alpha }, pitchRate, arm,
-  density, area, slope, incidenceOffset, maxLiftCoefficient) {
+  density, area, slope, incidenceOffset, maxLiftCoefficient, compliance=0) {
   const localDown = downSpeed + pitchRate * arm;
   const localAlpha = Math.atan2(localDown, axialSpeed);
   const pressure = 0.5 * density * (axialSpeed ** 2 + localDown ** 2);
-  const sectionLift = pressure * area * liftCoefficient(localAlpha + incidenceOffset, slope, maxLiftCoefficient);
+  const demand = localAlpha + incidenceOffset;
+  const normalScale = pressure * area * Math.cos(localAlpha);
+  // Upward tail load bends the boom up, reducing stabilizer incidence.
+  // Solve the linear branch exactly. Beyond stall iterate the bounded polar.
+  const feedback = normalScale * compliance;
+  let angle = demand/(1+feedback*slope);
+  if (feedback && Math.abs(angle*slope)>maxLiftCoefficient) {
+    for(let i=0;i<6;i++) angle=demand-feedback*liftCoefficient(angle,slope,maxLiftCoefficient);
+  }
+  const sectionLift = pressure * area * liftCoefficient(angle, slope, maxLiftCoefficient);
   // Resolve one force into CG wind axes for translation and body axes for torque.
   const rotation = localAlpha - alpha;
   return {

@@ -9,6 +9,7 @@ import { waterWing } from './water-wing.js';
 import { wingBendShape } from './wing-structure.js';
 import { waterRotor } from './water-rotor.js';
 import { GRAVITY, RAD_PER_RPM } from './units.js';
+import { wingRise } from './trainer.js';
 import { aircraftProfile } from './aircraft-profiles.js';
 import { REN_STRUCTURE, renSparHeight } from './ren-wing.js';
 import { REN_TAIL, tailSection } from './ren-tail.js';
@@ -59,8 +60,8 @@ export function waterImpact(contact) {
 
 function waterHistory(contact, hull, substeps, fairingOptions) {
   if (!Number.isInteger(substeps) || substeps < 1) throw new RangeError('Invalid water substeps');
-  const profile = aircraftProfile(contact.aircraftId), powered = !!profile.propulsion;
-  const mass = profile.mass, half = profile.span / 2;
+  const profile = aircraftProfile(contact.aircraftId,contact.design), powered = !!profile.propulsion;
+  const mass = profile.mass, half = (profile.trainer?.span ?? profile.span) / 2;
   const { waves, startTime, side, bankRate, pitchVelocity, yaw, strikeSpeed, impact } = waterImpact(contact);
   const { airWeather, gustOffset } = contact;
   const spatialWind = WEATHER[airWeather]?.field;
@@ -73,13 +74,14 @@ function waterHistory(contact, hull, substeps, fairingOptions) {
   const panels = [-1, 1].map(sign => waterWing(contact.wing, sign, half, hinge));
   const panelIndex = x => Number(x > 0);
   const impactArea = .65; // effective area after 12 cm immersion, not at first contact
-  const wingUp = x => powered ? renSparHeight(x) - CG_HEIGHT : profile.wingHeight + (x / half) ** 2 * 1.05;
+  const wingAft = profile.wingAft ?? 0;
+  const wingUp = x => powered ? renSparHeight(x) - CG_HEIGHT : profile.trainer ? profile.wingHeight - CG_HEIGHT + wingRise(profile.trainer,x) : profile.wingHeight + (x / half) ** 2 * 1.05;
   const unloadedTip = powered ? -REN_STRUCTURE.trimTip : 0;
   const tipAt = (x, t) => {
     const initial = contact.wing?.[x > 0 ? 'rightTip' : 'leftTip'] ?? 0;
     return unloadedTip + (initial - unloadedTip) * Math.exp(-t / UNLOAD_SECONDS);
   };
-  const bendAt = (x, t) => tipAt(x, t) * wingBendShape(contact.aircraftId ?? 'ryukai', Math.abs(x) / half);
+  const bendAt = (x, t) => tipAt(x, t) * wingBendShape(profile.design.aircraftId ?? 'ryukai', Math.abs(x) / half);
   const splashes = [];
   const tracker = x => wingSplashTracker(splashes, x, contact);
   const wingTips = [-half, half].map(tracker);
@@ -96,14 +98,15 @@ function waterHistory(contact, hull, substeps, fairingOptions) {
     pilotVolume: (profile.mass - profile.emptyMass) / WATER_DENSITY, ...fairingOptions,
   });
   if (!fairing) {
-    for (const z of [-.62,.62]) cell(0, z, keel, .21, .075, cockpitOpening);
-    cell(0, -1.25, keel + .28, .08, .030, cockpitOpening);
+    const cg = profile.cg ?? 0;
+    for (const z of [-.62,.62]) cell(0, z-cg, keel, .21, .075, cockpitOpening);
+    cell(0, -1.25-cg, keel + .28, .08, .030, cockpitOpening);
   }
   cell(0, profile.tailArm ?? 6, powered ? .54 : .35, .075, .016, .002);
   for (const sign of [-1,1]) {
     for (const fraction of [.30,.82]) {
       const x = sign * fraction * half;
-      cell(x, 0, wingUp(x), .72, .075, .003);
+      cell(x, wingAft, wingUp(x), .72, .075, .003);
     }
   }
   const rotor = powered && contact.rpm !== undefined &&
@@ -266,8 +269,8 @@ function waterHistory(contact, hull, substeps, fairingOptions) {
         const x = index ? half : -half;
         const tip = panel.position(x, wingUp(x) + bendAt(x,t));
         const high = tip.up * cb - tip.x * sb;
-        const edgeAft = high * sp, edgeSide = tip.x * cb + tip.up * sb;
-        const height = mid.height + high * cp;
+        const edgeAft = high * sp + wingAft * cp, edgeSide = tip.x * cb + tip.up * sb;
+        const height = mid.height + high * cp - wingAft * sp;
         const level = surface && (panel.failed || height < surface.bound) ? surface.at(edgeAft, edgeSide) : undefined;
         wingTips[index](t, mid, ch, sh, edgeAft, edgeSide, height, level, surface);
         const tipHeight = height - (level ?? 0);

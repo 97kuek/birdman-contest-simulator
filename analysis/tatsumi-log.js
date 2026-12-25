@@ -39,3 +39,16 @@ export function angleSlope(samples, getAngle) {
   }
   return timeVariance > 0 ? covariance / timeVariance : null;
 }
+
+export function readTatsumiImu(path) {
+  return readPinnedRows(path, '9cce461e0fc803541f131cd6177a8c110967fc6e',
+    ['FlightTime','bno_pitch','data_air_bno_pitch','bno_accz_mss','data_air_bno_accz_mss',
+      'bno_accy_mss','data_air_bno_accy_mss','data_air_AoA_angle_deg','data_main_gps_groundspeed_ms',
+      'data_air_sdp_airspeed_ms','urm_alt','dps_alt',
+      'data_main_gps_hour','data_main_gps_minute','data_main_gps_second','data_main_gps_centisecond',
+      'data_main_gps_latitude_deg','data_main_gps_longitude_deg','data_main_gps_altitude_m',
+      'data_main_dps_altitude_m','data_under_dps_altitude_m','air_dps_altitude_m'])
+    .map(([time,main,air,az,airAz,ay,airAy,vane,gps,pitot,range,barometer,h,m,s,cs,latitude,longitude,gpsHeight,mainDps,underDps,airDps])=>
+      ({time,main:-main,air,az,airAz,ay,airAy,vane:vane-113,gps,pitot,range,barometer,
+        utc:3600*h+60*m+s+cs/100,latitude,longitude,gpsHeight,mainDps,underDps,airDps}));
+}

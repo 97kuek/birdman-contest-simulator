@@ -10,7 +10,7 @@ const paths = {
   moon:'M21 14A9.6 9.6 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z',
   play:'M7 4.5 19 12 7 19.5z', pause:'M7 5h3v14H7z M14 5h3v14h-3z',
   settings:'m9 3 .6-1h4.8l.6 2 1.9 1.1 2-.4 2.3 4-1.5 1.5v2.3l1.5 1.5-2.3 4-2-.4-2 1.1-.5 2h-4.8l-.6-2-2-1.1-2 .4-2.3-4 1.5-1.5v-2.3L2.7 9l2.3-4 2 .4L9 4z M15.4 11.4a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 0 1 6.8 0z',
-  camera:'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0z',
+  menu:'M3 6h18M3 12h18M3 18h18',
   pin:'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
   plus:'M5 12h14m-7-7v14', minus:'M5 12h14', frame:'M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5',
   undo:'M3 6v5h5m-5 0a8 8 0 1 1 2 7', close:'m6 6 12 12m0-12L6 18'
@@ -44,6 +44,15 @@ export function setupViewerShell() {
   };
   const hudToggle = byId('camera-hud-toggle');
   const hud = hudToggle.parentElement;
+  const arrows = byId('show-arrows');
+  const preference = 'birdman.show-arrows.v1';
+  try { arrows.checked = localStorage.getItem(preference) === '1'; } catch { /* Per visit only. */ }
+  const showArrows = () => document.body.toggleAttribute('data-arrows',arrows.checked);
+  showArrows();
+  arrows.onchange = () => {
+    showArrows();
+    try { localStorage.setItem(preference,arrows.checked ? '1' : '0'); } catch { /* Per visit only. */ }
+  };
   const hudOpen = () => hudToggle.getAttribute('aria-expanded') === 'true';
   function closeHud(restoreFocus) {
     hudToggle.setAttribute('aria-expanded', 'false');
@@ -52,9 +61,11 @@ export function setupViewerShell() {
   hudToggle.onclick = () => hudToggle.setAttribute('aria-expanded', String(!hudOpen()));
   new MutationObserver(() => closeHud(false)).observe(document.body, {attributes:true, attributeFilter:['data-stage']});
   hud.addEventListener('click', event => {
-    if (hudOpen() && event.target.closest('[data-view], #camera-reset, #fullscreen')) closeHud(true);
+    if (!hudOpen()) return;
+    if (event.target.closest('#sound-settings, #flight-action')) closeHud(false);
+    else if (event.target.closest('[data-view], #camera-reset, #fullscreen, [data-watts]')) closeHud(true);
   });
-  hud.addEventListener('keydown', event => {
+  document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && hudOpen()) {
       event.stopPropagation();
       closeHud(true);
@@ -107,13 +118,13 @@ export function showCameraMode(mode, attached) {
     const pressed = button.dataset.view === mode || (button.dataset.view === 'aircraft' && !attached);
     button.setAttribute('aria-pressed', String(pressed));
     if (pressed) {
-      byId('camera-hud-toggle').setAttribute('aria-label', '視点（現在は' + button.textContent + '）');
+      byId('camera-hud-toggle').setAttribute('aria-label', 'メニュー（現在は' + button.textContent + '）');
     }
     button.title = button.textContent + '（Cで視点切替）';
   }
 }
 
-export function bindViewerControls(host, renderer, cameraRig) {
+export function bindViewerControls(host, renderer, cameraRig, onResize) {
   const { camera, setView, zoom } = cameraRig;
   for (const button of document.querySelectorAll('[data-view]')) {
     button.onclick = () => setView(button.dataset.view);
@@ -141,6 +152,7 @@ export function bindViewerControls(host, renderer, cameraRig) {
     if (!width || !height) return;
     cameraRig.setAspect(width / height);
     renderer.setSize(width, height, false);
+    onResize?.();
     camera.userData.renderHeight = renderer.domElement.height;
     framePanel();
   }

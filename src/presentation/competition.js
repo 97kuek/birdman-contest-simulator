@@ -24,22 +24,28 @@ export function setupCompetition() {
     picker.refresh(powered);
     $('ranking-class').textContent = aircraftCards[category.aircraftId].name +
       (powered ? '・' + progress.current.name : '') + '　' + WEATHER[category.weather].label;
-    $('ranking-rule').textContent = (powered ? '中心で1秒短縮、ミスで5秒加算。' : '滑空距離を競います。') +
-      '同じ機体・時間帯・難易度では毎回同じ風が吹きます。';
   }
   function display(rows, online) {
-    $('local-ranking').setAttribute('aria-pressed', !online);
-    $('online-ranking').setAttribute('aria-pressed', online);
     $('ranking-empty').hidden = rows.length > 0;
+    $('ranking-caption').textContent = online ? '最初の記録を待っています' : 'オフラインです';
     $('ranking-list').replaceChildren(...rows.map(row => {
       const li = document.createElement('li');
       const place = document.createElement('b'), value = document.createElement('strong');
-      const when = document.createElement('small');
-      place.textContent = 1 + rows.filter(other => compareScores(other, row) < 0).length + '位';
-      value.textContent = (scoreValue(row) / 100).toFixed(2) + (powered ? ' 秒' : ' m');
-      when.textContent = online ? (row.nickname || '匿名') + (row.mine ? '（自分）' : '') : date.format(row.time);
-      when.title = date.format(row.time);
-      li.append(place, value, when);
+      const pilot = document.createElement('span'), unit = document.createElement('small');
+      const rank = 1 + rows.filter(other => compareScores(other,row) < 0).length;
+      li.dataset.rank = rank;
+      place.textContent = rank + '位';
+      pilot.textContent = online ? row.nickname || '匿名' : date.format(row.time);
+      if (row.mine) {
+        const mine = document.createElement('small');
+        mine.textContent = '自分';
+        pilot.append(mine);
+      }
+      pilot.title = date.format(row.time);
+      value.textContent = (scoreValue(row)/100).toFixed(2);
+      unit.textContent = powered ? '秒' : 'm';
+      value.append(unit);
+      li.append(place,pilot,value);
       return li;
     }));
   }
@@ -48,13 +54,16 @@ export function setupCompetition() {
     $('ranking-status').hidden = !message;
   }
   async function show(event) {
+    if (category.aircraftId === 'custom') return;
     const current = ++revision;
     const offer = event.currentTarget === $('result-ranking') && submission;
     const submit = $('submit-ranking');
     const label = $('pilot-name-label'), input = $('pilot-name');
-    label.hidden = submit.hidden = $('ranking-tabs').hidden = true;
-    status();
-    display(scores.read(category), false);
+    const form = $('publish-score');
+    label.hidden = form.hidden = $('ranking-empty').hidden = true;
+    $('ranking-list').replaceChildren();
+    form.onsubmit = null;
+    status('読み込み中…');
     $('ranking').showModal();
     const url = new URL('./api/ranking', document.baseURI);
     url.search = new URLSearchParams({ aircraft: category.aircraftId, weather: category.weather });
@@ -71,31 +80,37 @@ export function setupCompetition() {
     try {
       let { rows, nickname } = await request();
       if (current !== revision) return;
-      $('ranking-tabs').hidden = false;
-      display(rows, true);
-      $('online-ranking').onclick = () => display(rows, true);
-      $('local-ranking').onclick = () => display(scores.read(category), false);
+      status();
+      display(rows,true);
       if (!offer || offer.sent) return;
-      submit.hidden = submit.disabled = false;
-      label.hidden = Boolean(nickname);
+      form.hidden = submit.disabled = false;
       input.value = '';
-      if (!nickname) status('初回のみ設定。このブラウザでは同じ名前を使います。');
-      submit.textContent = '今回の' + (offer.score / 100).toFixed(2) + (powered ? '秒' : ' m') + (nickname ? 'を「' + nickname + '」で公開' : 'を公開');
-      submit.onclick = async () => {
+      const distance = (offer.score/100).toFixed(2) + (powered ? ' 秒' : ' m');
+      submit.textContent = nickname ? nickname + ' で ' + distance + ' を公開' : distance + ' をランキングに載せる';
+      form.onsubmit = async e => {
+        e.preventDefault();
+        if (submit.disabled) return;
+        if (!nickname && label.hidden) {
+          label.hidden = false;
+          submit.textContent = '公開する';
+          input.focus();
+          return;
+        }
         const name = nickname || publicName(input.value);
         if (!name) {
           status('名前は文字・数字・「_」「-」「・」の1〜12文字で入力してください。');
           input.focus();
           return;
         }
+        status();
         submit.disabled = true;
         try {
           rows = (await request(name)).rows;
           offer.sent = true;
           if (current !== revision) return;
-          label.hidden = submit.hidden = true;
+          form.hidden = true;
           display(rows, true);
-          status('自己ベストを公開しました。');
+          if (!rows.some(row => row.mine)) status('記録を送信しました');
         } catch (error) {
           if (current !== revision) return;
           status(error.message === 'taken' ? '使用中の名前です。別の名前を入力してください。' : '送信できませんでした。端末の記録は残ります。');
@@ -103,9 +118,13 @@ export function setupCompetition() {
         }
       };
     } catch {
-      if (current === revision) status('この端末の記録を表示しています。');
+      if (current !== revision) return;
+      const local = scores.read(category);
+      display(local,false);
+      status(local.length ? 'オフライン · 端末の記録' : '');
     }
   }
+  $('ranking').onclose = () => { revision++; };
   $('show-ranking').onclick = $('result-ranking').onclick = show;
   return {
     configure,
@@ -135,6 +154,7 @@ export function setupCompetition() {
       return delta;
     },
     record(score, direction) {
+      if (category.aircraftId === 'custom') return;
       submission = { score: Math.round(score * 100), sent: false };
       return scores.add(category, score, direction);
     },
@@ -149,7 +169,7 @@ export function setupCompetition() {
         if (progress.cleared === courses.length) $('result-heading').textContent = '全コース完走！';
       }
       const visible = kind === 'rings' || (kind === 'scored' && !powered);
-      $('result-ranking').hidden = !visible;
+      $('result-ranking').hidden = !visible || category.aircraftId === 'custom';
 
     },
   };

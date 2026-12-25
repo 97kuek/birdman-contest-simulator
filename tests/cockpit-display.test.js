@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PerspectiveCamera, Raycaster, Vector3 } from 'three';
+import { gpsRoute } from '../src/rendering/aircraft/ren-gps.js';
 import { InstrumentDetail } from '../src/rendering/aircraft/instrument-detail.js';
 import { createAircraft } from '../src/rendering/aircraft.js';
 import { createCockpitDisplay } from '../src/rendering/aircraft/display.js';
@@ -140,4 +141,17 @@ test('機外から操縦席へ戻ると最新の計器値を一度だけ描き�
   face.onBeforeRender();
   assert.deepEqual(labels.slice(0,3), ['対気 m/s','高度 m','7.2']);
   assert.equal(labels.filter(value => value === '7.2').length,1);
+});
+
+test('聯の計器は次の輪への修正方向とペナルティ・中心通過を含む記録を表示する', () => {
+  const flight = { courseId:1, courseLeg:2, forward:180, right:24, height:9 };
+  assert.equal(gpsRoute(flight).time,'');
+  const gps = gpsRoute({...flight, t:27.22, missed:1, centers:1});
+  assert.equal(gps.time,'31.2');
+  assert.equal(gps.cue,'←');
+  assert.equal(gps.target.number,3);
+  const finish = gpsRoute({...flight,courseLeg:5,courseTime:48.2});
+  assert.equal(finish.time,'');
+  assert.equal(finish.cue,'');
+  assert.equal(finish.label,'完走 48.2 秒');
 });

@@ -1,3 +1,4 @@
+import { boardingLegs, runningFraction } from '../../domain/trainer-pilot.js';
 import { MathUtils } from 'three';
 import { RAMP_LENGTH } from '../../domain/launch.js';
 import { deckHeight, deckRun, deckSlope } from '../launch-deck.js';
@@ -6,16 +7,19 @@ import { deckHeight, deckRun, deckSlope } from '../launch-deck.js';
 // flying posture. Individual joint angles, gait phase and boarding duration
 // are animation estimates. Use ramp distance and air time so replay seeking
 // and a release frame reached at a different render rate give the same pose.
+export function boardingTime(sample) {
+  return sample.boardingTime ?? sample.t ?? ((sample.rampTravel ?? 0) - RAMP_LENGTH) / Math.max(.1, sample.groundSpeed ?? 0);
+}
+
 export function pilotLaunchWeight(sample) {
-  const releaseTime = sample.t ?? ((sample.rampTravel ?? 0) - RAMP_LENGTH) / Math.max(.1, sample.groundSpeed ?? 0);
-  return 1 - MathUtils.smoothstep(releaseTime, -.14, .18);
+  return runningFraction(boardingTime(sample));
 }
 
 export function pilotJumpLift(weight) {
   return .052 * Math.sin(Math.PI*weight);
 }
 
-export function poseLaunchLegs(legs, sample, weight, clearance) {
+export function poseLaunchLegs(legs, sample, launchWeight, clearance, slipCorrection=0, stagger=false) {
   const travel = sample.rampTravel ?? (sample.t === undefined ? 0 : RAMP_LENGTH);
   const stepLength = Math.sqrt(.64**2 + .45*travel);
   const steps = 2*travel / (.64 + stepLength);
@@ -26,8 +30,9 @@ export function poseLaunchLegs(legs, sample, weight, clearance) {
   const originZ = deckRun - travel*forwardStep;
   for (const leg of legs) {
     const { hip, knee, shoe, side, thighLength, calfLength, rest } = leg;
+    const weight=stagger ? boardingLegs(boardingTime(sample),side) : launchWeight;
     hip.position.y = MathUtils.lerp(rest.height, leg.standingHip, weight) + pilotJumpLift(weight);
-    if (weight === 0) {
+    if (weight === 0 && !slipCorrection) {
       hip.rotation.x = rest.hip;
       knee.rotation.x = rest.knee;
       shoe.rotation.x = rest.shoe;
@@ -44,7 +49,7 @@ export function poseLaunchLegs(legs, sample, weight, clearance) {
     const calfFlight = leg.calfAxis + rest.hip + rest.knee;
     const proneReach = thighLength*Math.cos(thighFlight) + calfLength*Math.cos(calfFlight);
     const proneHeight = rest.height - thighLength*Math.sin(thighFlight) - calfLength*Math.sin(calfFlight);
-    const aft = MathUtils.lerp(proneReach, stride, weight);
+    const aft = MathUtils.lerp(proneReach+slipCorrection, stride, weight);
     const tuckedHeight = MathUtils.lerp(proneHeight, footHeight, weight) + .11*Math.sin(Math.PI*weight);
     const drop = hip.position.y - tuckedHeight;
     const d = MathUtils.clamp(Math.hypot(drop,aft),.01,thighLength+calfLength-.0001);

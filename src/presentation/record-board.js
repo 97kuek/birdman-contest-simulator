@@ -18,6 +18,18 @@ function gliderComparison(score, cm) {
   return winner + ' まであと ' + metres(winner2026 - cm);
 }
 
+function designResult({ pitchAtTwoSeconds:pitch, stallAt }, score) {
+  const parts = [];
+  if (Number.isFinite(stallAt)) {
+    parts.push('離台' + stallAt.toFixed(1) + '秒後 失速域に進入');
+  } else if (Number.isFinite(pitch)) {
+    const angle = Math.abs(pitch).toFixed(1);
+    parts.push('離台2秒後 ' + (angle==='0.0' ? '水平' : (pitch<0?'機首下げ ':'機首上げ ') + angle + '°'));
+  }
+  if (score.change != null) parts.push('前回比 ' + (score.change>0?'+':'') + metres(score.change));
+  return parts.join(' ／ ') || '自作機';
+}
+
 function scoredBoard(run, score) {
   const cm = Math.round(Number(score.metres) * 100);
   const official = score.official;
@@ -33,7 +45,7 @@ function scoredBoard(run, score) {
       official === 'winner2026' ? '優勝記録超え！' : updated ? '自己ベスト更新！' : 'ただ今の記録',
     value: score.metres,
     detail: [WEATHER[run.weather].label, personal[score.personal]].filter(Boolean).join(' ／ '),
-    award: gliderComparison(score, cm),
+    award: run.aircraftId !== 'custom' ? gliderComparison(score, cm) : designResult(run, score),
     highlight: official || (updated ? 'personal' : ''),
   };
 }
