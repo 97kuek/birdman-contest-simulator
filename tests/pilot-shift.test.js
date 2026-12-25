@@ -64,12 +64,15 @@ test('9姿勢で身体と目がポッド内に収まり、機首の計器まで�
   const panelBack = Math.max(...[-.0415,.0415].map(y => panel.localToWorld(new Vector3(0,y,0)).z));
   grip.updateWorldMatrix(true,false);
   const initialGrip = grip.matrixWorld.clone();
+  let previousEyeHeight = -Infinity;
   for (let i = -4; i <= 4; i++) {
     const displacement = i * PILOT_SHIFT.maxBodyTravel / 4;
     position.pose({ t: 2, heading: 0, pitch: 0, right: 0, forward: 0, height: .45, shift: cgShiftFromBody(displacement) });
     base.updateMatrixWorld(true);
     close(body.position.z, displacement);
     close(eye.getWorldPosition(point).z, -.86 + displacement);
+    assert.ok(point.y > previousEyeHeight);
+    previousEyeHeight = point.y;
     assert.ok(point.z - panelBack > .19);
     const eyeSection = skin.find(s => point.z >= s.lo && point.z <= s.hi);
     assert.ok(eyeSection.planes.every(p => p.distanceToPoint(point) < -.20));

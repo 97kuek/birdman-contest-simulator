@@ -1,5 +1,6 @@
 import { poseAt, WATER_RUNOUT_SECONDS } from '../domain/flight.js';
 
+import { glideChart } from './glide-chart.js';
 import { aircraftCards } from './aircraft-picker.js';
 import { byId } from './dom.js';
 
@@ -8,6 +9,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     play = byId('replay-play'),
     seek = byId('replay-seek'),
     speed = byId('replay-speed');
+  const chart = glideChart();
   const rates = [1, 2, 0.5];
   let endTime = 0,
     rateIndex = 0,
@@ -26,6 +28,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     setRate((rateIndex + 1) % rates.length);
   };
   function display() {
+    chart.update(time);
     seek.value = String(time);
     seek.setAttribute('aria-valuetext', time.toFixed(2) + '秒 / ' + endTime.toFixed(2) + '秒');
     byId('replay-time').textContent = time.toFixed(2) + ' / ' + endTime.toFixed(2) + ' s';
@@ -87,7 +90,8 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     get time() {
       return run ? time : null;
     },
-    open(record) {
+    open(record, review) {
+      chart.open(review);
       run = record.run;
       endTime = run.duration + WATER_RUNOUT_SECONDS;
       time = 0;

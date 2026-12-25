@@ -34,6 +34,8 @@
 
 [コース定義](../src/domain/courses.js)の配置が変わったら `courseVersion` を更新する。競技ルールや計時方法が変わった場合も同様。変更前のタイムと進捗は新コースに混ぜない。新しいテーブルを使う場合、Pages 配信より先に `npx wrangler d1 migrations apply birdman-flight-records --remote` で適用する。
 
+機体・飛行条件別の前回と自己ベストは、このブラウザに距離と離台後の時刻・高度・対気速度（毎秒4点と着水点）を保存する。比較機能の導入前に残した距離から軌跡は復元しない。詳細な操縦履歴はセッション内のみ。設計図の共有リンクは `#glider=` 以下に寸法・搭乗条件・設計速度と配色を含み、保存名や記録は含まない。ランキングAPIに設計図や高度の履歴は送信しない。
+
 人力プロペラ機と `cruise.html` は `npm start` でのみ試せる。公開ビルドは機体選択、機体データ、巡航試験、関連する説明を除外する。ランキングAPIも既定では聯の取得・投稿に404を返し、保存済みの記録を保持する。開発用の Functions でのみ `POWERED_PREVIEW=1` を指定すると既存のコースをテストできる。
 
 Vite などの静的配信では端末内のランキングを使える。Cloudflare Pages は `dist` を配信し、`assets/_routes.json` により `/api/ranking` だけを Functions へ送る。Pages プロジェクトと D1 のバインドは [wrangler.jsonc](../wrangler.jsonc) を参照。ローカルでは `npm run build`、`npx wrangler d1 migrations apply birdman-flight-records --local`、`npx wrangler pages dev dist` の順で確認できる。

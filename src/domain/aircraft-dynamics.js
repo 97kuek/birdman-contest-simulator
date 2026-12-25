@@ -260,7 +260,7 @@ export function aircraftDynamics(design, launch, options) {
         : liftCoefficient(a, wingSlope, profile.maxLiftCoefficient);
       const rigidRollLift = rollAngle === 0 ? 0 : pressureArea
         * (lift(baseAngle + rollAngle) - lift(baseAngle));
-      return { lift: section?.lift ?? pressureArea * lift(angle), rigidRollLift, polar, section,
+      return { angle, lift: section?.lift ?? pressureArea * lift(angle), rigidRollLift, polar, section,
         slope: Math.abs(angle * wingSlope) < profile.maxLiftCoefficient ? pressureArea * wingSlope : 0,
         ground: groundEffectFactor((rigidWing ? wingHeight : localHeight) - local.effectiveLevel, effectiveSpan) };
     }
@@ -282,7 +282,11 @@ export function aircraftDynamics(design, launch, options) {
     const rigidRollMoment = (left.rigidRollLift - right.rigidRollLift) * span * 2 / (3 * Math.PI);
     const roll = structure ? structure.rollMoment - rigidRollMoment : (leftForce - rightForce) * halfWingArm;
     const a = structure?.leftSection ?? left.section, b = structure?.rightSection ?? right.section;
-    return { ...(a && { profileDrag:a.drag+b.drag, stallExcess:Math.max(a.excess,b.excess) }),
+    // Report the first half-wing to reach its lift peak, in radians.
+    // Stock wings switch slope at CLmax before the elastic correction.
+    const stallExcess = a ? Math.max(a.excess,b.excess)
+      : Math.max(Math.abs(left.angle),Math.abs(right.angle)) - profile.maxLiftCoefficient / wingSlope;
+    return { stallExcess, ...(a && { profileDrag:a.drag+b.drag }),
       structure, wingLift: leftForce + rightForce, gustRoll: roll * Math.cos(alpha), groundFactor, wingAngle };
   }
 

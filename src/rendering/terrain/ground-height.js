@@ -1,9 +1,9 @@
 // Local index used only at load time. Sample the same triangle that will be
 // rendered, including the seam between the two survey resolutions.
-export function groundHeight(group) {
+export function groundHeight(group, surfaces = ['Matsubara_beach_and_estuary_·_clipped_DEM1A','GSI_terrain_·_shore']) {
   const cells = new Map();
   const cell = x => Math.floor(x/24);
-  for(const name of ['Matsubara_beach_and_estuary_·_clipped_DEM1A','GSI_terrain_·_shore']) {
+  for(const name of surfaces) {
     const mesh = group.getObjectByName(name);
     if(!mesh) continue;
     const {index, attributes:{position:p}} = mesh.geometry;

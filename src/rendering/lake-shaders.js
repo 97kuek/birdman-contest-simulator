@@ -89,7 +89,6 @@ vec2 platformPosition(vec2 world){
   return vec2(dot(world,vec2(windPlatform.x,-windPlatform.y)),
               dot(world,vec2(-windPlatform.y,-windPlatform.x)));
 }
-float surfaceWindSpeed(vec2 platform){return length(windAtPoint(platform));}
 uniform sampler2D shallowMask;
 uniform vec4 shoreBounds;
 uniform float shoreReady;
@@ -122,7 +121,7 @@ vec3 band(vec2 p,vec2 dir,float wavelength,float amplitude,float phase,float foo
   return filtered*amplitude*(.63*vec3(sin(angle),dir*(k*cos(angle)))+
                              .37*vec3(sin(secondary),oblique*(k2*cos(secondary))));
 }
-vec3 waves(vec2 p,float shore,float footprint){
+vec3 waves(vec2 p,float shore,float footprint,out vec2 localFlow){
   vec3 landing=vec3(0.);
   float age=impact.z;
   if(age>0. && age<7.){
@@ -137,7 +136,13 @@ vec3 waves(vec2 p,float shore,float footprint){
   vec2 point=platformPosition(p);
   float waveGroup=1.+.14*cos(dot(point,vec2(.10,.07))-.27*waveClock)
                    +.10*cos(dot(point,vec2(.04,-.12))+.31*waveClock);
-  float speed=windOffset>=0.?surfaceWindSpeed(point):meanWind;
+  // Reuse the physical field lookup in the small-ripple shading pass.
+  // localFlow is horizontal air travel in world XZ, in metres per second.
+  vec2 wind=windOffset>=0.?windAtPoint(point):vec2(0.);
+  vec2 right=vec2(windPlatform.x,-windPlatform.y);
+  vec2 aft=vec2(windPlatform.y,windPlatform.x);
+  localFlow=windOffset>=0.?wind.x*aft-wind.y*right:meanWind*windDirection(vec2(.906,.423));
+  float speed=windOffset>=0.?length(wind):meanWind;
   float windScale=.13+.64*speed+.28*gust;
   float offshore=1.-.72*shore;
   vec3 surface=${resolved};

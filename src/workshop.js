@@ -1,3 +1,4 @@
+import { gliderPlans, sharedGlider } from './application/glider-plans.js';
 import { trainerModel } from './rendering/trainer-model.js';
 import { createTransport } from './rendering/transport.js';
 import { hangarView } from './rendering/trainer-view.js';
@@ -22,13 +23,18 @@ export function setupWorkshop(syncPause,facility,crewModel,host) {
     const trim = Math.max(-16,Math.min(16,saved.balance));
     design = trainerDesign({ ...design, seat:trim*mass/design.pilot });
   }
+  const shared = sharedGlider(location.hash);
+  const plans = gliderPlans(()=>localStorage);
   const editor = createDesigner(hangar.designer, () => design, async draft => {
     await fly(draft);
     design = draft;
     try { localStorage.setItem(key, JSON.stringify(design)); } catch { /* keep in memory */ }
-  }, syncPause);
+  }, syncPause, plans);
   return {
     transport,
+    hasSharedDesign:!!shared,
+    openSharedDesign() { if (shared) editor.openDraft(shared); },
+    record(summary) { plans.record(design,summary); },
     invalidate:hangar.invalidate,
     draw(current,render) {
       hangar.draw(current,editor.open,{

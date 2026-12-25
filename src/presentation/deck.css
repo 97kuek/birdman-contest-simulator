@@ -277,3 +277,56 @@
   overflow-wrap:anywhere;
 }
 #publish-score:not([hidden]) + #ranking-status { padding-top:0; }
+
+/* Keep the design shortcut on the same row as conditions and rankings. */
+#setup-summary { float:right; display:flex; align-items:center; flex-direction:row-reverse; }
+#show-ranking { width:42px; justify-content:center; margin-right:-8px; }
+#create-glider { min-height:46px; color:#ffe187; font-size:13px; padding:0 4px; font-weight:750; }
+#create-glider:hover { background:none; color:white; }
+@media(max-width:359px), (max-height:540px) {
+  #conditions summary { font-size:0; gap:2px; }
+  #conditions summary::after { margin-left:6px; }
+  #flight-settings #aircraft-class { font-size:10px; }
+  #flight-settings .model-title { flex-wrap:wrap; gap:2px 6px; }
+}
+#pilot-guide {
+  position:absolute; top:29%; left:50%; transform:translate(-50%,-50%);
+  color:white; font-size:clamp(12px,1.6vw,14px); font-weight:650;
+  width:max-content; max-width:92vw; text-align:center; padding:7px 16px;
+  background:#03223c99; border-radius:7px; text-shadow:0 1px 2px #102944;
+}
+#pilot-guide strong { display:block; color:#ffdf86; margin-bottom:3px; }
+#pilot-guide span:not(:first-of-type) { display:none; }
+@media(any-pointer:coarse) {
+  #pilot-guide span:first-of-type { display:none; }
+  #pilot-guide span:nth-of-type(2) { display:inline; }
+  body:has(#tilt-toggle[aria-pressed=true]) #pilot-guide span:nth-of-type(2) { display:none; }
+  body:has(#tilt-toggle[aria-pressed=true]) #pilot-guide span:last-child { display:inline; }
+}
+@media(max-height:540px) and (orientation:landscape) {
+  #pilot-guide { top:auto; bottom:var(--edge-bottom); left:var(--edge-left); transform:none; max-width:45vw; }
+}
+#glide-chart { padding:0 14px; color:#dcf5ff; }
+#glide-chart svg { display:block; width:100%; height:clamp(38px,7vh,60px); }
+#glide-chart path { fill:none; vector-effect:non-scaling-stroke; }
+#chart-grid { stroke:#d9f0ff30; }
+#chart-reference { stroke:#a9e6ff; stroke-width:1.7; stroke-dasharray:5 3; }
+#chart-flight { stroke:#ffdb6d; stroke-width:2.3; }
+#chart-cursor { stroke:white; stroke-width:1.5; }
+.chart-key { display:flex; align-items:center; justify-content:space-between; min-height:40px;
+  font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; gap:6px; }
+#chart-current { color:#ffdb6d; font-weight:bold; }
+#chart-switch { font-size:inherit; color:#b4eaff; min-height:42px; padding:0 3px; gap:6px; }
+#chart-switch::after { content:'↻'; font-size:16px; }
+#chart-switch:hover { background:#d5f0ff12; }
+#chart-switch[data-reference=true]::before { content:''; width:16px; border-top:2px dashed; }
+@media(max-width:500px), (max-height:540px) {
+  #glide-chart { padding-inline:9px; }
+  .chart-key { font-size:11px; gap:3px; }
+  #chart-switch { gap:3px; padding:0; }
+  #chart-switch[data-reference=true]::before { width:10px; }
+  #replay-panel { overflow:auto; }
+}
+@media(max-width:359px) {
+  #chart-current { display:none; }
+}

@@ -34,6 +34,8 @@ export function createPlatformFlag(platform) {
   geometry.setIndex(indices);
   geometry.setAttribute('position',points);
   geometry.setAttribute('color',new Float32BufferAttribute([...colors,...colors],3));
+  // Keep valid lighting even before the first wind sample on the gangway.
+  geometry.computeVertexNormals();
   cloth.geometry = geometry;
   cloth.material = cloth.material.clone();
   cloth.material.side = DoubleSide;

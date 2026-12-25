@@ -1,9 +1,23 @@
 import { createPedalSound } from './pedal-sound.js';
 import { byId } from './dom.js';
+import { RADIANS_PER_DEGREE as rad } from '../domain/units.js';
 
 const PREFS_KEY = 'ryukai.sound.v1';
 const AUDIBLE_PHASES = new Set(['align', 'countdown', 'run', 'glide', 'landing', 'result', 'ruling']);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+// Sound-design thresholds only. The wing solver supplies the signed distance
+// to its lift peak, so the rumble follows angle of attack, not a fixed speed.
+export function airframeResponse(previous, sample) {
+  const dt = sample.t - previous?.t;
+  if (sample.t < .25 || !Number.isFinite(sample.stallExcess)) return { buffet: 0, flex: 0 };
+  const buffet = clamp((sample.stallExcess / rad + 2) / 2.5, 0, 1);
+  if (!(dt > 0 && dt < .25)) return { buffet, flex: 0 };
+  const load = Math.abs((sample.wing?.utilization ?? 0) - (previous.wing?.utilization ?? 0)) / dt;
+  const hip = Math.abs((sample.bodyShift ?? 0) - (previous.bodyShift ?? 0)) / dt;
+  const flex = clamp(Math.max((load - .16) / .49, (hip - .17) / .13), 0, 1);
+  return { buffet, flex };
+}
 
 function mixer(context) {
   function gain(destination, value = 0) {
@@ -19,6 +33,7 @@ function mixer(context) {
   windFilter.connect(ambience);
   boatPan.connect(ambience);
   const shore = gain(ambience), wind = gain(windFilter), motor = gain(boatPan);
+  const buffet = gain(ambience), frame = gain(ambience);
   const footsteps = gain(ambience);
   const runners = [-1, 0, 1].map(side => {
     const pan = context.createStereoPanner();
@@ -66,7 +81,7 @@ function mixer(context) {
 
   let windReady = false;
   function prepareAmbience() {
-    for (const name of ['shore', 'deck-run', 'splash', 'outboard']) load(name);
+    for (const name of ['shore', 'deck-run', 'splash', 'outboard', 'creak']) load(name);
     if (windReady) return;
     windReady = true;
     const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
@@ -77,14 +92,42 @@ function mixer(context) {
       samples[i] = filtered;
     }
     play(buffer, wind, true);
+    // Modulate the low frequencies of the same air stream. An audio-rate
+    // oscillator avoids broken pulses on slow renders and never sounds alone.
+    const bass = context.createBiquadFilter();
+    bass.type = 'lowpass';
+    bass.frequency.value = 285;
+    const flutter = gain(buffet, 1);
+    wind.connect(bass).connect(flutter);
+    const shake = context.createOscillator();
+    shake.frequency.value = 9.3;
+    shake.connect(gain(flutter.gain, .74));
+    shake.start();
   }
 
+  const joints = [[.18, .65], [1.61, .65], [3.03, .79]];
+  let previous, nextCreak = 0, joint = 0;
   return {
     prepareAmbience,
-    enable(environment, electronic, running = false) {
+    enable(environment, electronic, running = false, insideGlider = false) {
       level(footsteps, environment && running ? 1 : 0);
       level(ambience, environment ? 1 : 0);
       level(instruments, electronic ? 1 : 0);
+      level(frame, environment && insideGlider ? 1 : 0);
+      if (!environment || !insideGlider) {
+        previous = null;
+        level(buffet, 0);
+      }
+    },
+    airframe(sample) {
+      const { buffet: rumble, flex } = airframeResponse(previous, sample);
+      previous = sample;
+      smooth(buffet.gain, Math.round(35 * rumble) / 20, .07);
+      const wood = recordings.get('creak');
+      if (!wood || flex < .12 || context.currentTime < nextCreak) return;
+      const [offset, duration] = joints[joint++ % joints.length];
+      play(wood, frame, false, .13 + .28 * flex, offset, duration);
+      nextCreak = context.currentTime + 1.1;
     },
     surroundings(height, distance, speed, cockpit, boatRange, boatSpeed, boatSide, wet) {
       const throttle = clamp(boatSpeed / 8, 0, 1);
@@ -113,7 +156,7 @@ function mixer(context) {
       // Eight different shoe contacts cut from one run, 320 ms per contact.
       const clip = (contact + (side + 1) * 3) % 8;
       const distanceGain = view === 'boat' ? 0.16 : view === 'pilot' ? 1 : 0.58;
-      const volume = (side === 0 ? 0.95 : 0.29) * distanceGain;
+      const volume = (side === 0 ? 0.68 : 0.23) * distanceGain;
       play(buffer, runners[side + 1], false, volume, clip * 0.32, 0.32);
     },
     effect(name, volume) {
@@ -152,7 +195,8 @@ export function setupFlightSound() {
   }
   function gates(cockpit) {
     const audible = available() && AUDIBLE_PHASES.has(phase);
-    mix?.enable(audible && environment.checked, audible && cockpit && instrument.checked && phase === 'glide', phase === 'run');
+    const flying = cockpit && phase === 'glide';
+    mix?.enable(audible && environment.checked, audible && flying && instrument.checked, phase === 'run', flying);
   }
   function unlock() {
     if (!Audio || (!environment.checked && !instrument.checked)) return;
@@ -165,6 +209,10 @@ export function setupFlightSound() {
   for (const id of ['previous-result', 'launch', 'retry', 'result-replay', 'confirm-heading', 'replay-play']) {
     byId(id).addEventListener('click', unlock);
   }
+  // The design dialog is constructed after the user selects the aircraft.
+  document.addEventListener('click', event => {
+    if (event.target.closest('#design-fly')) unlock();
+  }, true);
   for (const control of [instrument, environment]) control.onchange = () => {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({ instrument: instrument.checked, environment: environment.checked }));
@@ -188,6 +236,7 @@ export function setupFlightSound() {
       gates(cockpit);
       if (!available() || !AUDIBLE_PHASES.has(phase) || context.state !== 'running') return;
       if (environment.checked) {
+        if (cockpit && phase === 'glide') mix.airframe(sample);
         mix.drive(sample, aircraftRange, phase === 'run' || phase === 'glide' || phase === 'countdown');
         mix.surroundings(sample.bottomHeight, sample.distance ?? 0, reading.airspeed, cockpit, boatRange, boatSpeed, boatSide, phase === 'landing' || phase === 'result');
       }
@@ -204,7 +253,7 @@ export function setupFlightSound() {
     },
     splash(sample) {
       if (available() && environment.checked && context?.state === 'running')
-        mix.effect('splash', clamp(0.84 + Math.abs(sample.verticalSpeed) * 0.16, 0.84, 1));
+        mix.effect('splash', clamp(0.65 + Math.abs(sample.verticalSpeed) * 0.12, 0.65, 0.8));
     },
   };
 }

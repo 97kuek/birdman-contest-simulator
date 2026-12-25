@@ -286,3 +286,63 @@ body:has(#designer[open]) :is(.topbar,#flight-settings,#viewer>*:not(#canvas-hos
   .design-metrics b {font-size:16px}
   #designer #design-loading {font-size:14px}
 }
+
+/* One entry point for the saved designs and the sharable copy. */
+#designer #design-plans {color:var(--gold);gap:2px;margin-left:12px;white-space:nowrap}
+#designer #design-plans svg {width:15px}
+#designer header {white-space:nowrap}
+#designer #design-title,#plan-title {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#designer #design-title {max-width:clamp(80px,calc(27vw - 134px),180px)}
+@media (max-width:760px) and (min-height:541px) {
+  #designer #design-title {max-width:34vw}
+}
+@media (max-width:430px), (max-height:540px) and (max-width:745px) {
+  #designer #design-reset {font-size:0;gap:0}
+}
+@media (min-width:761px) and (max-width:880px), (max-height:540px) and (max-width:890px), (max-width:355px) {
+  #designer h2 {position:absolute;clip-path:inset(50%);width:1px;overflow:hidden}
+  #designer #design-plans {margin-left:0}
+}
+dialog.workshop-sheet {
+  width:min(454px,96vw);max-width:96vw;max-height:92dvh;overflow:auto;overscroll-behavior:contain;
+  border:1px solid #c9e7ff55;border-radius:16px;color:#f4faff;
+  background:linear-gradient(140deg,#15334df5,#091e30f5);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+  padding:12px clamp(12px,4vw,22px) 18px;font-variant-numeric:tabular-nums;
+}
+.workshop-sheet::backdrop {background:#04162480}
+.workshop-sheet [hidden] {display:none}
+.workshop-sheet button,.workshop-sheet input,.workshop-sheet select {
+  font-size:14px;min-height:44px;border-radius:8px;padding:0 12px;
+  background:#bfe3ff14;color:white;border:1px solid #c9e7ff44;
+}
+.workshop-sheet button {font-weight:650;white-space:nowrap}
+.workshop-sheet button:hover {background:#bfe3ff31}
+.workshop-sheet :is(.plan-save,[data-adjust],[data-load]) {background:#ffda72;color:#0c2640}
+.workshop-sheet :is(.plan-save,[data-adjust],[data-load]):hover {background:#ffeaab}
+.workshop-sheet :is([data-close],[data-remove],[data-launch]) {background:transparent;border-color:transparent}
+.workshop-sheet [data-remove] {color:#ffc9b6}
+.workshop-sheet [data-close] {font-size:24px;width:44px;margin-right:-8px}
+.workshop-sheet form,.plan-compare,.plan-actions {display:flex;align-items:center;gap:8px}
+.workshop-sheet form {margin-top:8px}
+.workshop-sheet input,.workshop-sheet select {font-size:16px;min-width:0;flex:1;color-scheme:dark}
+.workshop-sheet input::placeholder {color:#c3d5e0}
+.workshop-sheet [data-link] {width:100%;margin-top:8px}
+.workshop-sheet p {color:#d2e6f3;line-height:1.6;font-size:13px;margin:8px 0;overflow-wrap:anywhere}
+.plan-compare {font-size:14px;margin:14px 0 4px;justify-content:space-between}
+#plan-sheet table {width:100%;font-size:13px;table-layout:fixed;border-collapse:collapse}
+#plan-sheet caption {text-align:left;font-size:12px;color:#b8d2e9;padding-top:10px}
+#plan-sheet :is(th,td) {text-align:right;padding:6px 0;border-bottom:1px solid #dbedff26;overflow-wrap:anywhere}
+#plan-sheet tr th:first-child {text-align:left;font-weight:500;color:#cee3f6}
+#plan-sheet .plan-change td:first-of-type {color:#ffda72}
+#plan-sheet td i {display:inline-block;width:clamp(9px,3vw,15px);height:14px;border:1px solid #ffffff4d;vertical-align:middle}
+.plan-actions {justify-content:space-between;margin-top:16px}
+.plan-actions [data-load] {margin-left:auto}
+#plan-preflight h2 {margin:6px 0 10px;font-size:18px}
+#plan-preflight p {font-size:15px}
+@media (max-width:355px) {
+  #plan-sheet table {font-size:12px}
+  .workshop-sheet button {padding:0 8px}
+}
+.design-bounds span {white-space:nowrap}
+#design-caption {text-align:center;text-wrap:balance}

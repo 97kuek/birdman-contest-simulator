@@ -1,6 +1,7 @@
 import { vehicles } from './vehicles.js';
 import { groundHeight } from './ground-height.js';
 import { addFarmland } from './farmland.js';
+import { addBeachTeams } from './beach-teams.js';
 import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry } from 'three';
 
 // The quay and paths are traced in local metres on the Matsubara ortho.
@@ -150,6 +151,7 @@ export function addHarbour(group, foliage, phone) {
   ]) line(x,z,endX,endZ,spacing,grove);
 
   addFarmland(group,height,frame,grove,phone);
+  addBeachTeams(group,frame,shade,phone);
   const body=new BoxGeometry(1,1,1);
   const normals=body.attributes.normal, colors=normals.clone();
   for(let i=0;i<colors.count;i++) {

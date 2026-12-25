@@ -1,4 +1,5 @@
 import { byId } from './dom.js';
+import { teamSound } from './team-sound.js';
 
 // The menu mix stays independent of the aircraft's instrument and wind buses.
 export function setupMenuSound() {
@@ -16,9 +17,11 @@ export function setupMenuSound() {
   } catch { /* Use the switches for this visit. */ }
 
   const tracks = new Map();
-  let context, volume, theme, lastStage, lastClick = -Infinity;
+  let context, team, volume, theme, lastStage, lastClick = -Infinity;
   let airborne = false, cheer, starter;
   const allowed = () => !document.hidden && !byId('source-dialog').open && !byId('graphics-recovery').open;
+  const live = () => allowed() && effects.checked && byId('camera-hud-toggle').getAttribute('aria-expanded') !== 'true'
+    && !byId('sound-options').matches(':popover-open');
   function load(name) {
     if (!tracks.has(name)) {
       const file = fetch(new URL('sound/' + name + '.mp3', document.baseURI))
@@ -31,12 +34,13 @@ export function setupMenuSound() {
   function refresh() {
     if (!context) return;
     const stage = document.body.dataset.stage;
+    team.update(stage, live(), byId('record-board').dataset);
     if (stage !== 'flight') airborne = false;
-    if (starter && (!['countdown','flight'].includes(stage) || !effects.checked || !allowed())) {
+    if (starter && (!['countdown','flight'].includes(stage) || !live())) {
       starter.stop();
       starter = null;
     }
-    if (cheer && (stage !== 'flight' || !effects.checked || !allowed())) {
+    if (cheer && (stage !== 'flight' || !live())) {
       cheer.stop();
       cheer = null;
     }
@@ -52,13 +56,14 @@ export function setupMenuSound() {
     if (!music.checked && !effects.checked) return;
     if (!context) {
       context = new Audio();
+      team = teamSound(context, load);
       volume = context.createGain();
       volume.gain.value = 0;
       volume.connect(context.destination);
     }
     if (context.state !== 'running') context.resume().catch(() => {});
     refresh();
-    if (effects.checked) { for (const name of ['launch','switch','finish','wind-pass','departure','count','go']) load(name); }
+    if (effects.checked) { for (const name of ['launch','switch','finish','wind-pass','departure','count','go','team','cheer']) load(name); }
     if (!music.checked || theme) return;
     const buffer = await load('summer-flight');
     if (!buffer || theme) return;
@@ -84,13 +89,13 @@ export function setupMenuSound() {
       gain.connect(pan).connect(context.destination);
     } else gain.connect(context.destination);
     if (name === 'count' || name === 'go') {
-      if (document.body.dataset.stage !== (name==='go'?'flight':'countdown')) return;
+      if (!live() || document.body.dataset.stage !== (name==='go'?'flight':'countdown')) return;
       starter?.stop();
       starter = source;
       source.onended = () => { if (starter === source) starter = null; };
     }
     if (name === 'departure') {
-      if (document.body.dataset.stage !== 'flight') return;
+      if (!live() || document.body.dataset.stage !== 'flight') return;
       cheer = source;
       source.onended = () => { if (cheer === source) cheer = null; };
     }
@@ -99,7 +104,7 @@ export function setupMenuSound() {
   function press(target) {
     if (performance.now() - lastClick < 55) return;
     lastClick = performance.now();
-    if (target.closest('#launch, #retry, #next-course')) cue('launch', .94, .95);
+    if (target.closest('#launch, #design-fly, #retry, #next-course')) cue('launch', .94, .95);
     else cue('switch', .26, 1.18);
   }
   // Preload when ready. Some browsers require pointerup (touch) or a
@@ -115,7 +120,11 @@ export function setupMenuSound() {
     refresh();
   });
   document.addEventListener('start-signal', ({detail}) => cue(detail, detail==='go'?.72:.52, 1));
-  document.addEventListener('team-cheer', () => cue('departure', .7, 1));
+  document.addEventListener('team-cheer', () => {
+    team?.departure();
+    cue('departure', .61, 1);
+  });
+  document.addEventListener('flight-milestone', ({detail}) => team?.milestone(detail));
   document.addEventListener('click', event => {
     const target = event.target.closest('button, summary, input');
     if (target && !target.closest('#confirm-heading, #touch-controls, #pedal-controls, [type=range]')) press(target);
@@ -133,5 +142,7 @@ export function setupMenuSound() {
   document.addEventListener('visibilitychange', refresh);
   const observer = new MutationObserver(refresh);
   observer.observe(document.body, { attributes: true, attributeFilter: ['data-stage'] });
+  observer.observe(byId('camera-hud-toggle'), { attributes: true, attributeFilter: ['aria-expanded'] });
+  byId('sound-options').addEventListener('toggle', refresh);
   for (const id of ['source-dialog', 'graphics-recovery']) observer.observe(byId(id), { attributes: true, attributeFilter: ['open'] });
 }

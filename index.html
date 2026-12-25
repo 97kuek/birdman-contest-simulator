@@ -143,6 +143,12 @@
           </div>
           <span class="heading-tip"><span>← → で調整</span><span>左右にスワイプ</span></span>
         </div>
+        <div id="pilot-guide" hidden>
+          <strong>旗が下になびくと向かい風</strong>
+          <span>離台後　↓ 機首上げ　↑ 機首下げ　← → 旋回</span>
+          <span>離台後　下にドラッグで機首上げ・左右で旋回</span>
+          <span>離台後　手前に起こすと機首上げ・左右に傾けて旋回</span>
+        </div>
         <button id="confirm-heading" aria-keyshortcuts="Space"><span class="keyboard-launch"><kbd>Space</kbd> で発進</span><span class="swipe-launch">タップで発進</span><i aria-hidden="true"></i></button>
       </div>
       <div id="tilt-dock" hidden>
@@ -201,6 +207,19 @@
       </div>
     </section>
     <section id="replay-panel" hidden aria-label="操縦リプレイ">
+      <div id="glide-chart" hidden>
+        <div class="chart-key">
+          <span>高度 <b id="chart-height"></b></span>
+          <span id="chart-current"></span>
+          <button id="chart-switch" aria-label="比較する飛行を切り替える"></button>
+        </div>
+        <svg viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true">
+          <path id="chart-grid" d="M0 30H600 M0 59H600" />
+          <path id="chart-reference" />
+          <path id="chart-flight" />
+          <path id="chart-cursor" d="M0 0V60" />
+        </svg>
+      </div>
       <div class="replay-transport">
         <button id="replay-play" class="transport-button" aria-label="再生" title="再生" data-state="play">
           <span class="play-mark"><i data-icon="play"></i></span><span class="pause-mark"><i data-icon="pause"></i></span><span class="restart-mark"><i data-icon="undo"></i></span>
@@ -225,7 +244,8 @@
           <button type="button" class="aircraft-arrow" id="aircraft-next" aria-label="次の機体" aria-keyshortcuts="ArrowRight" disabled>›</button>
         </div>
         <div class="setup-summary" id="setup-summary">
-          <button id="show-ranking" type="button" aria-haspopup="dialog"><i data-icon="trophy"></i>ランキング</button>
+          <button id="show-ranking" type="button" aria-label="ランキング" title="ランキング" aria-haspopup="dialog"><i data-icon="trophy"></i></button>
+          <button id="create-glider" type="button" aria-haspopup="dialog">機体を設計</button>
         </div>
         <details id="conditions">
           <summary>飛行条件<span id="wind-summary"></span></summary>
@@ -256,7 +276,7 @@
     <p><a href="https://www.ifs.tohoku.ac.jp/~Boeing/ppt/20231214/5_Windnauts_2022-23.pdf#page=20" target="_blank" rel="noreferrer">Windnautsの三面図と巡航設計値 ↗</a></p>
 <!-- end-powered-preview -->
     <h3>自作滑空機</h3><p>組立場で設計できる架空の練習機です。主翼や尾翼の寸法、搭乗位置に応じて質量・重心・たわみ・空気力を計算します。</p><a href="https://github.com/97kuek/birdman-contest-simulator/blob/main/docs/trainer.md" target="_blank" rel="noreferrer">設計方法と計算の根拠 ↗</a>
-    <h3>音</h3><p>波音は琵琶湖で収録された環境音です。助走と着水には別収録の効果音を用い、風切り音は対気速度に応じて合成しています。追走艇にはロワール川で収録された船外機の音を用いています。BGM、歓声、発進の合図、操作音と記録発表の音は、このゲーム用に生成しました。</p>
+    <h3>音</h3><p>波音は琵琶湖で収録された環境音です。助走と着水には別収録の効果音を用い、風切り音は対気速度に応じて合成しています。追走艇にはロワール川で収録された船外機の音を用いています。BGM、チームの掛け声、機体のきしみ、拍手、歓声、発進の合図、操作音と記録発表の音は、このゲーム用に生成しました。</p>
     <p>録音素材（CC0）　<a href="https://freesound.org/people/nomadas/sounds/690161/" target="_blank" rel="noreferrer">船外機 · nomadas ↗</a>　<a href="https://freesound.org/people/pflanigan/sounds/390287/" target="_blank" rel="noreferrer">湖岸 · pflanigan ↗</a>　<a href="https://freesound.org/people/sillygrizzlies/sounds/635059/" target="_blank" rel="noreferrer">木の階段を走る靴音 · sillygrizzlies ↗</a>　<a href="https://freesound.org/people/timgormly/sounds/148317/" target="_blank" rel="noreferrer">着水音 · timgormly ↗</a></p>
 <!-- powered-preview -->
     <h3>人力プロペラ機の巡航試験</h3><a href="./cruise.html">聯とSkyronでペダル出力を変えてみる →</a>

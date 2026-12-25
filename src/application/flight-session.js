@@ -203,12 +203,20 @@ export class FlightSession {
       if ((this.#history.get(key)?.number ?? 0) >= number) return;
       const { aircraftId, weather, distance, duration } = run;
       const summary = { aircraftId, weather, distance, duration, courseTime: run.samples.at(-1).courseTime };
-      if (aircraftId === 'custom') {
+      if (aircraftId !== 'ren') {
         const early = run.samples.find(s => s.t >= 2);
         if (early) summary.pitchAtTwoSeconds = early.pitch / RADIANS_PER_DEGREE;
-        // Ignore a single transient sample when reporting stall onset.
-        const i = run.samples.findIndex((s,i,list)=>s.stallExcess>0 && list[i+1]?.stallExcess>0);
-        if (i>=0) summary.stallAt = run.samples[i].t;
+        // Stock aircraft briefly cross CLmax at release. Require 0.2 s
+        // above the peak, keeping the trainer's two-sample diagnostic.
+        const sustain = aircraftId === 'custom' ? 2 : 5;
+        let count = 0;
+        for (const [i, sample] of run.samples.entries()) {
+          count = sample.stallExcess > 0 ? count + 1 : 0;
+          if (count === sustain) {
+            summary.stallAt = run.samples[i + 1 - sustain].t;
+            break;
+          }
+        }
       }
       if (launch.rotorMode) summary.rotorMode = launch.rotorMode;
       this.#history.set(key, { number, summary });

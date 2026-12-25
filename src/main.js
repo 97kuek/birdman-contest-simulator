@@ -244,6 +244,7 @@ async function start() {
       return;
     }
     workshop?.invalidate();
+    const airflow = flag.update(weatherMode, offset, windTime, visualTime);
     if (trials.transportTime != null) {
       const night = weather.period === 'night';
       const render = (lens, focus) => {
@@ -275,7 +276,6 @@ async function start() {
     const period = weather.period ?? 'day';
     if (document.body.dataset.period !== period) document.body.dataset.period = period;
     setNight(period === 'night', landscape, wheelPosition);
-    const airflow = flag.update(weatherMode, offset, windTime, visualTime);
     flagInset(trials.showFlag, flag, airflow, sample?.heading ?? 0);
     const age = reduceMotion.matches ? -1 : trials.contactAge(now);
     const run = trials.contactRun;
@@ -349,7 +349,7 @@ async function start() {
     return current;
   }
   trials = setupTrials({
-    ...await selectAircraft('ryukai'), selectAircraft, setLaunchState, workshop, setView, view, startLandingCamera,
+    ...await selectAircraft(workshop.hasSharedDesign ? 'custom' : 'ryukai'), selectAircraft, setLaunchState, workshop, setView, view, startLandingCamera,
     distanceToBoat: s => Math.hypot(s.right - boat.group.position.x, s.forward + boat.group.position.z),
     crewAnswer: (side, time) => current.crew.answer(side, time),
     crewTime: time => current.crew.update(current.session.launch, time, (side, contact) => sound.step(side, contact, view())),
@@ -364,6 +364,7 @@ async function start() {
   byId('startup').inert = true;
   document.dispatchEvent(new Event('flight-ready'));
   for (const panel of document.querySelectorAll('.topbar, .workspace')) panel.inert = false;
+  if (workshop.hasSharedDesign) workshop.openSharedDesign();
 }
 
 start().catch(error => {

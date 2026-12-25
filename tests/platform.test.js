@@ -95,6 +95,10 @@ test('岸の位置を変えても搬入路と接触位置が一致する', () =>
 test('風見旗の上下の縁・配色はモデルの部品を使う', async () => {
   const platform = createPlatform({}, model);
   const flag = createPlatformFlag(platform);
+  const cloth = flag.group.getObjectsByProperty('isMesh',true)
+    .find(m => m.userData.platformRole === 'cloth');
+  const { normal } = cloth.geometry.attributes;
+  for (let i=0;i<normal.count;i++) assert.equal(Math.abs(normal.getZ(i)),1);
   const first = flag.points.getX(flag.strips);
   flag.update('calm', 0, 0, 0);
   assert.ok(flag.points.getX(flag.strips) < first);

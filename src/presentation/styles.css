@@ -802,11 +802,12 @@ dialog a {
   max-height: 50dvh;
   display: flex;
   flex-direction: column;
-  background: #f8fbfff5;
-  border: 1px solid #acc6dd;
-  border-radius: 5px;
-  box-shadow: 0 5px 24px #18383d35;
-  border-top: 3px solid var(--rally-sky);
+  color: white;
+  background: var(--glass);
+  border: var(--bevel);
+  border-radius: 14px;
+  box-shadow: var(--depth);
+  backdrop-filter: blur(14px);
 }
 
 .replay-transport {
@@ -824,16 +825,16 @@ dialog a {
   border-radius: 50%;
   padding: 0;
   line-height: 1;
-  color: #254f53;
+  color: #f2fbff;
 }
 
 .transport-button:hover {
-  background: #dcebe6;
+  background: #ffffff24;
 }
 
 #replay-play {
-  background: var(--rally-navy);
-  color: white;
+  background: #ffda70;
+  color: #062944;
 }
 
 #replay-play > span {
@@ -870,7 +871,7 @@ dialog a {
 }
 
 #replay-time {
-  color: #4d6467;
+  color: #ceeafa;
   font: 11px/1.35 ui-monospace, monospace;
   white-space: nowrap;
 }
@@ -880,7 +881,7 @@ dialog a {
   width: 100%;
   height: 18px;
   margin: 0;
-  accent-color: #256b70;
+  accent-color: #ffd365;
 }
 
 /* Viewport and input adaptations */

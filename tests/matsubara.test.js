@@ -11,9 +11,10 @@ test('松原の岸壁・田畑・建具を実際の地形メッシュ上に配�
   addLakefrontBuildings(group,false);
   for (const name of ['Matsubara inhabited windows','Matsubara architectural details',
     'Matsubara rice fields and tunnels','Matsubara regatta quay','Matsubara parked cars and launches',
-    'Matsubara harbour trees']) {
+    'Matsubara harbour trees','Matsubara teams on the beach']) {
     const mesh=group.getObjectByName(name);
     assert.ok(mesh?.isMesh,name);
+    if (name==='Matsubara teams on the beach') assert.ok(mesh.count>=60);
     if (mesh.isInstancedMesh) {
       assert.ok(mesh.count>0 && mesh.instanceMatrix.array.every(Number.isFinite),name);
       const matrix=new Matrix4();

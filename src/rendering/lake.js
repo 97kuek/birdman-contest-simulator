@@ -70,7 +70,8 @@ export function addLakeAndSky(scene, compact = false) {
         vWorld=(modelMatrix*vec4(position,1.)).xyz;
         // Coarse cells retain only the fragment detail.
         if(waveFootprint<maxWaveCell && windOffset>=0.) {
-          vWorld.y+=waves(vWorld.xz,0.,waveFootprint).x;
+          vec2 flow;
+          vWorld.y+=waves(vWorld.xz,0.,waveFootprint,flow).x;
         }
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
           vDirectionalShadowCoord[0]=directionalShadowMatrix[0]*vec4(vWorld,1.);
@@ -117,24 +118,32 @@ export function addLakeAndSky(scene, compact = false) {
         vec3 eye=normalize(cameraPosition-vWorld);
         float dist=length(cameraPosition-vWorld);
         float pixel=max(length(dFdx(p)),length(dFdy(p)));
-        vec3 wave=waves(p,shallow,pixel);
+        vec2 flow;
+        vec3 wave=waves(p,shallow,pixel,flow);
         // Three independent ripple scales. Resolve highlights using the
         // geometric mean: a grazing footprint can still resolve crests.
         float across=sqrt(max(.0000001,abs(dFdx(p.x)*dFdy(p.y)-dFdx(p.y)*dFdy(p.x))));
         vec2 drift=windDirection(vec2(.906,.423));
         vec2 st=vec2(dot(p,drift),dot(p,vec2(-drift.y,drift.x)));
+        // Long, downwind lanes in the reflected sky. Advect their texture
+        // on the mean wind, avoiding UV shear as a gust changes direction.
+        // Gusts only affect the slope and contrast; height stays physical.
+        float speed=length(flow);
         float moving=clockTime*smoothstep(0.,.5,meanWind);
-        float breeze=smoothstep(0.,1.5,meanWind)*.65+.35*smoothstep(0.,.55,meanWind);
-        float windPatch=noiseField(st*vec2(.079,.024)-moving*.056);
+        float breeze=smoothstep(0.,1.5,speed)*.65+.35*smoothstep(0.,.55,speed);
+        float windPatch=noiseField((st-vec2(clockTime*meanWind,0.))*vec2(.043,.22));
+        float lanes=smoothstep(.20,.77,windPatch)*(1.-smoothstep(.35,2.,across));
+        float textureStrength=mix(.69,1.21,lanes);
         st+=.11*vec2(noiseField(st*.91),noiseField(st*.53));
         vec2 chop=ripple(st*vec2(.74,.38)-vec2(moving*.61,0.))*.046
                  +ripple(st*vec2(3.83,2.37)-vec2(moving*1.24,moving*.14))*.065*(1.-smoothstep(.09,.36,across))
                  +ripple(st*vec2(16.6,11.3)-vec2(moving*3.81,-moving*.6))*.078*(1.-smoothstep(.016,.09,across));
-        chop*=breeze*(.37+windPatch*.83)*(1.-smoothstep(.36,1.6,across));
-        vec2 slope=wave.yz+drift*chop.x+vec2(-drift.y,drift.x)*chop.y;
+        chop*=breeze*textureStrength*(1.-smoothstep(.36,1.6,across));
+        vec2 patchAxis=flow/max(.08,speed);
+        vec2 slope=wave.yz+patchAxis*chop.x+vec2(-patchAxis.y,patchAxis.x)*chop.y;
         vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
         float facing=clamp(dot(n,eye),0.,1.);
-        float grazing=clamp(facing+.245*breeze,0.,1.);
+        float grazing=clamp(facing+.245*breeze*textureStrength,0.,1.);
         float fresnel=.028+.91*pow(1.-grazing,4.);
         vec2 mirrorUV=mirrorCoord.xy/mirrorCoord.w;
         vec2 screenRight=vec2(viewMatrix[0][0],viewMatrix[2][0]);
@@ -154,7 +163,7 @@ export function addLakeAndSky(scene, compact = false) {
           if(fade>0.) lit=mix(1.,getShadow(directionalShadowMap[0],light.shadowMapSize,
             light.shadowIntensity,light.shadowBias,light.shadowRadius,coord),fade);
         #endif
-        vec3 scatter=deep*(.68+.62*max(dot(n,sunlight),0.))*(.87+.24*windPatch);
+        vec3 scatter=deep*(.68+.62*max(dot(n,sunlight),0.))*(1.+.21*breeze*(lanes-.5));
         if(shallow>.001){
           vec2 bottomUV=clamp(uv+n.xz*.00012,0.,1.);
           vec3 imageColor=texture2D(bottomPhoto,vec2(bottomUV.x,1.-bottomUV.y)).rgb;

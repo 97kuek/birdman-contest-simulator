@@ -160,9 +160,13 @@ export function createFlight(design, hull, {
     const { heading, right, forward } = location(state);
     const { speed, headwind, updraft, beta } = loads.air;
     const track = prescribedCourse ? heading : heading + Math.atan2(v, u);
+    // Reuse the contact geometry for the live distance call. Before the
+    // tail clears the edge, the absolute distance would count backwards.
+    const tail = !powered && landingMeasurement({ right, forward, heading }, shape, launch);
     return {
       t, pathLength, right, forward, gustOffset, heading, track, bank, ...(waveAir && { waveAir: true }),
-      ...(profile.trainer && { stallExcess:loads.stallExcess, boardingTime:t+(launch.releaseMotion?.boardingTime??0) }),
+      ...(!powered && { stallExcess:loads.stallExcess, tailDistance:tail.tailForward < launch.edgeForward ? 0 : tail.distance }),
+      ...(profile.trainer && { boardingTime:t+(launch.releaseMotion?.boardingTime??0) }),
       ...(lake && { waveWeather: weather }), ...(!powered && { crosswind: loads.air.crosswind }),
       ...(powered && { windSurface: launch.windSurface, windTime: t + (launch.windTimeOffset ?? 0),
         ...(launch.rotorMode && { rotorMode: launch.rotorMode }),

@@ -13,6 +13,8 @@ export function bindGliderPilot(aircraft, id) {
   const pilot = aircraft.getObjectByName('pilot');
   const torso = pilot.getObjectByName(ryukai ? 'pilot-torso' : 'qx-pilot-torso');
   const moving = pilot.getObjectByName('pilot-weight-shift');
+  const eye = pilot.getObjectByName('pilot-eye');
+  const eyeRest = eye.position.y;
   const restHeight = torso.position.y;
   const neutralHeight = pronePose(0).shoulder[1];
   const clearance = aircraftProfile(id).deckClearance;
@@ -33,11 +35,13 @@ export function bindGliderPilot(aircraft, id) {
   const poseArm = armSolver(new Vector3(0, 0, 1), !ryukai);
   function poseArms() {
     torso.updateMatrix();
+    // Tuck elbows as the pilot pulls back against the fixed handles.
+    const pull = moving.position.z / (ryukai ? hipLimit : .14);
     for (const [i, socket] of sockets.entries()) {
       shoulder.copy(socket.position).applyMatrix4(torso.matrix).add(moving.position);
       const wrist = grips[i].position, side = Math.sign(socket.position.x);
-      if (ryukai) bend.set(-side*.17, 1, 0);
-      else bend.set(side*.26, -.8, .5);
+      if (ryukai) bend.set(-side*(.17+.12*pull), 1, 0);
+      else bend.set(side*(.26-.10*pull), -.8, .5);
       poseArm(uppers[i], lowers[i], shoulder, wrist, bend, upperLength, lowerLength);
     }
   }
@@ -50,6 +54,9 @@ export function bindGliderPilot(aircraft, id) {
     // Apply the change in ankle-to-hip reach, not a second body shift.
     const trainer=aircraft.userData.trainer;
     const travel=moving.position.z;
+    // Neck extension over the supports follows the actual torso travel.
+    // No camera-only offset or integrated motion that could drift on seek.
+    eye.position.y=eyeRest+.085*travel*(1-weight);
     const pose=trainer && pronePose(travel);
     const torsoWeight=trainer ? torsoFraction(boardingTime(sample)) : weight;
     if(trainer) {

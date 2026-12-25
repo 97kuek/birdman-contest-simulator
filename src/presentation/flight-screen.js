@@ -53,6 +53,8 @@ export function setupTrials({
   const records = new FlightRecords(() => window.localStorage);
   const renderWind = (s) => updateWindMeter(visibleWeather(), s);
   let screen = 'setup';
+  let showTips = true;
+  try { showTips = !localStorage.getItem('glide.controls.seen'); } catch { /* Session only */ }
   let countdown, active, landing, ruling, review, finishRun, quickRetry;
   // The session owns the history. Only the displayed attempt owns a GPU trail.
   let transfer;
@@ -90,6 +92,7 @@ export function setupTrials({
     $('comparison').hidden = name !== 'result';
     $('replay-panel').hidden = name !== 'replay';
     $('align-panel').hidden = name !== 'align';
+    $('pilot-guide').hidden = !showTips || session.aircraftId === 'ren';
     $('launch-call').hidden = name !== 'countdown';
     $('wind-meter').hidden = !['align', 'countdown', 'flight', 'replay'].includes(name);
     if (skipTransport) skipTransport.hidden = name !== 'transfer';
@@ -147,9 +150,9 @@ export function setupTrials({
     if (!resultRecord || review) return;
     captions.clear();
     review = { pose: aircraftPose.sample, view: view() };
-    setView('pilot');
+    setView('aircraft');
     stage('replay');
-    replay.open(resultRecord);
+    replay.open(resultRecord, records.forRun(resultRecord.summary)?.review);
   };
 
   function showResult({ summary, run }) {
@@ -277,7 +280,10 @@ export function setupTrials({
     clearInput();
     trail = makeTrail(null, trialColor(attempt.number));
     active.releaseWaveTime = sceneSeconds() + session.launch.duration - seconds;
-    active.commentary = createRaceCommentary();
+    if (!competition.rings) {
+      active.commentary = createRaceCommentary(records.bestMetres(session), detail =>
+        document.dispatchEvent(new CustomEvent('flight-milestone', {detail})));
+    } else active.commentary = createRaceCommentary();
     active.nextShoreCheck = active.nextRadio = active.lastRing = 0;
     stage('flight');
     pedals.setActive(session.aircraftId === 'ren');
@@ -286,7 +292,12 @@ export function setupTrials({
   }
   function finish(run) {
     resultRecord = session.latest;
-    records.record(resultRecord.summary);
+    records.record(resultRecord.summary, run);
+    if (session.aircraftId === 'custom') workshop?.record(resultRecord.summary);
+    if (showTips) {
+      showTips = false;
+      try { localStorage.setItem('glide.controls.seen', '1'); } catch { /* Session only */ }
+    }
     trail.extend(run.samples);
     trail.showContact(run);
     beginLanding(run);
@@ -487,7 +498,9 @@ export function setupTrials({
         active.shoreAhead = session.shoreAhead(s);
         active.nextShoreCheck = s.t + SHORE_CHECK_SECONDS;
       }
-      const call = active.commentary.airborne(s, active.shoreAhead);
+      // Announce the projected tail distance used by the final score, not CG distance.
+      const distance = s.tailDistance ?? s.distance;
+      const call = active.commentary.airborne({ t:s.t, distance }, active.shoreAhead);
       const radio = competition.rings && !active.shoreAhead && boatAdvice(s);
       if (radio) captions.show(radio, 2200, '伴走艇');
       else if (call && (active.shoreAhead || !competition.rings)) captions.show(call, active.shoreAhead ? 6500 : 3000);
@@ -498,7 +511,7 @@ export function setupTrials({
   aircraftPose.placeOnDeck(session.launch, session.onDeck);
   function forecast() {
     competition.configure(session);
-    workshop?.show(session.aircraftId === 'custom');
+    workshop?.show(session.aircraftId === 'custom', selectedWeather());
     const weather = WEATHER[selectedWeather()];
     const level = weather.label.split('・')[1];
     $('wind-summary').textContent = (weather.period === 'day' ? '昼' : '夜') + '・' + level;

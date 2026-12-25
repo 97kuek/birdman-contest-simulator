@@ -37,6 +37,7 @@ export function addLakefrontBuildings(group, phone) {
   }
   geometry.setAttribute('color',colors);
   const panes = [0x3e5961,0x274653,0x48636c,0x3a5058,0x294453];
+  const awnings = [0x43675e,0x995641,0x355c70,0x957043];
   let seed = 156;
   const random = () => (seed = Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
   for (const mesh of group.getObjectsByProperty('isMesh',true)) {
@@ -47,11 +48,12 @@ export function addLakefrontBuildings(group, phone) {
       const near = Math.hypot(x,z) < (phone ? 325 : 490);
       const modern = length>14 || rows.length>2;
       const cap = rows.at(-1).top;
-      const box = (along,y,out,w,h,d,color,list=parts) => {
+      const box = (along,y,out,w,h,d,color,list=parts,tilt=0) => {
+        const c=Math.cos(tilt),s=Math.sin(tilt);
         const matrix = new Matrix4().set(
-          cos*w,0,-sin*d,x+along*cos-out*sin,
-          0,h,0,y,
-          sin*w,0,cos*d,z+along*sin+out*cos,
+          cos*w,-sin*s*h,-sin*c*d,x+along*cos-out*sin,
+          0,c*h,-s*d,y,
+          sin*w,cos*s*h,cos*c*d,z+along*sin+out*cos,
           0,0,0,1);
         list.push({matrix,color});
       };
@@ -63,7 +65,19 @@ export function addLakefrontBuildings(group, phone) {
         box(door,floor+.92,.076,1.74,2.28,.17,slate);
         box(door,floor+1.12,.18,1.43,1.61,.1,0x607b80);
         box(door,floor+1.04,.24,.082,1.91,.116,sash);
-        box(door,floor+2.19,.66,3.55,.17,1.44,modern?lead:0x564b3e);
+        const block=Math.floor(Math.abs(x*.89+z*1.3));
+        if (!modern && block%3===0) {
+          // Small shopfronts. Project fabric and a folded hem over the door.
+          const tint=awnings[block%awnings.length];
+          box(door,floor+2.52,.88,4.57,.105,1.92,tint,parts,.27);
+          box(door,floor+2.16,1.795,4.57,.24,.07,tint);
+          box(door,floor+2.07,1.84,4.58,.042,.03,stone);
+        } else {
+          box(door,floor+2.19,.66,3.55,.17,1.44,modern?lead:0x564b3e);
+          if (modern) {
+            for (const dx of [-1.58,1.58]) box(door+dx,floor+.91,1.21,.16,2.4,.16,stone);
+          }
+        }
         if(length>11) {
           box(length-2,floor+.35,.55,1.21,1.06,.75,0xb9bcb3);
           box(length-2,floor+.45,.97,.91,.6,.11,lead);

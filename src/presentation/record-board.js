@@ -40,12 +40,19 @@ function scoredBoard(run, score) {
     tied: '自己ベストタイ',
     below: '自己ベスト ' + metres(score.best) + ' まであと ' + metres(score.best - cm),
   };
+  const change = score.change == null ? '' : score.change === 0 ? '前回と同じ' :
+    '前回比 ' + (score.change > 0 ? '+' : '−') + metres(Math.abs(score.change));
+  const award = run.aircraftId === 'custom' ? designResult(run,score) : gliderComparison(score,cm);
+  const comparison = score.review && change;
+  const milestone = official || cm === GLIDER_RECORDS.allTime || cm === GLIDER_RECORDS.winner2026;
+  const firstDesign = run.aircraftId === 'custom' && !score.review?.last && !Number.isFinite(run.stallAt);
   return {
     title: official === 'allTime' ? '歴代最高記録超え！' :
       official === 'winner2026' ? '優勝記録超え！' : updated ? '自己ベスト更新！' : 'ただ今の記録',
     value: score.metres,
-    detail: [WEATHER[run.weather].label, personal[score.personal]].filter(Boolean).join(' ／ '),
-    award: run.aircraftId !== 'custom' ? gliderComparison(score, cm) : designResult(run, score),
+    detail: comparison ? [change, '自己ベスト ' + metres(score.best)].join('　') :
+      [WEATHER[run.weather].label, personal[score.personal]].filter(Boolean).join(' ／ '),
+    award: score.note && !milestone && !firstDesign ? score.note : award,
     highlight: official || (updated ? 'personal' : ''),
   };
 }

@@ -5,6 +5,8 @@ import { trainerTrim, trainerTailTrim } from '../domain/trainer-trim.js';
 import { byId as $ } from './dom.js';
 import { designHandles } from './design-handles.js';
 import { glideGuide } from './glide-guide.js';
+import { designLibrary, preflightSheet } from './design-library.js';
+import { preflightAdvice, designHint } from './design-advice.js';
 import './designer.css';
 
 const isTrim = key => key==='tailIncidence'||key==='designSpeed';
@@ -42,7 +44,7 @@ function balanceHint(profile,loads) {
   return pitch+'傾向　'+at+' で腰を'+(mm>0?'後ろ':'前')+'へ約'+Math.max(1,Math.round(Math.abs(mm)))+' mm';
 }
 
-export function createDesigner(createView, read, apply, syncPause) {
+export function createDesigner(createView, read, apply, syncPause, plans) {
   const dialog = document.createElement('dialog');
   dialog.id = 'designer';
   dialog.setAttribute('aria-labelledby','design-title');
@@ -50,6 +52,7 @@ export function createDesigner(createView, read, apply, syncPause) {
     <header>
       <button id="design-close" aria-label="設計を閉じる">${icon('back')}</button>
       <h2 id="design-title">機体設計</h2>
+      <button id="design-plans" aria-haspopup="dialog" title="設計図を保存・比較・共有">設計図${icon('expand')}</button>
       <button id="design-undo" aria-label="元に戻す" title="元に戻す">${icon('undo')}</button>
       <button id="design-reset" title="標準に戻す">${icon('reset')}標準に戻す</button>
     </header>
@@ -122,7 +125,14 @@ export function createDesigner(createView, read, apply, syncPause) {
     draft=trainerDesign({...draft,tailIncidence:trimTarget});
     render();
   };
-  let draft, previous, key, part, view;
+  let draft, previous, key, part, view, weather='day-easy';
+  function loadPlan(values) {
+    remember();
+    draft=trainerDesign(values);
+    select('span',true);
+  }
+  const library=designLibrary(plans,loadPlan);
+  $('design-plans').onclick=()=>library(draft,weather);
   // Draft objects are immutable. One continuous gesture is one undo step.
   function remember() {
     if (history.at(-1)?.draft===draft) return;
@@ -200,7 +210,8 @@ export function createDesigner(createView, read, apply, syncPause) {
     left.textContent=trimming?'機首上げ':isPosition(key)?'機首側':min;
     right.textContent=trimming?'機首下げ':isPosition(key)?'尾翼側':max;
     $('paint').hidden=isTrim(key);
-    slider.setAttribute('aria-describedby',trimming?'trim-status':key==='designSpeed'?'design-caption':'design-hint');
+    slider.setAttribute('aria-describedby',trimming?'trim-status':key==='designSpeed'?'design-caption':
+      part==='body'?'design-hint design-caption':'design-hint');
     dialog.classList.toggle('trimming',trimming);
     render(reset);
   }
@@ -224,8 +235,8 @@ export function createDesigner(createView, read, apply, syncPause) {
     const {incidence:trimTarget,reason,glideRatio,stable}=tailSolution;
     const warning=stable===false;
     $('design-caption').classList.toggle('unstable',warning);
-    trimStatus.classList.toggle('unstable',warning && ready);
     const ready=trimTarget===draft.tailIncidence;
+    trimStatus.classList.toggle('unstable',warning && ready);
     const problem={lift:'揚力不足',range:'尾翼の調整範囲外',stability:'縦の安定性不足'}[reason];
     trimButton.disabled=ready || !!problem;
     trimButton.classList.toggle('balanced',ready && !warning);
@@ -277,17 +288,9 @@ export function createDesigner(createView, read, apply, syncPause) {
     $('design-margin').textContent=loads.margin.toFixed(1)+'%';
     $('design-margin').classList.toggle('unstable',loads.aftCgPercent>=loads.npPercent);
     $('design-stall').textContent=loads.stallSpeed.toFixed(1)+' m/s';
-    const hints={
-      span:draft.span===previous.span?'翼端の矢印をドラッグして長さを調整':
-        '主翼 '+profile.wingMass.toFixed(1)+' kg　翼端たわみ '+Math.round(loads.wing.leftTip*100)+' cm',
-      angle:'角度を増やすと横揺れから戻りやすくなります',
-      joint:'翼の中心から上反を始める位置',
-      incidence:'角度を上げると揚力が増し、失速に近づきます',
-      wall:'主桁 '+profile.sparMass.toFixed(1)+' kg　厚いほどたわみが減ります',
-      boom:'長くすると尾翼が効き、重心が後ろへ移ります',
-      tail:'広げると姿勢が安定し、抵抗も増えます',
-    };
-    $('design-hint').textContent=part==='body'?balanceHint(profile,loads):hints[key]??'';
+    const hint=designHint(key,profile,loads,previous);
+    $('design-hint').textContent=part==='body'?balanceHint(profile,loads):hint;
+    if (part==='body') rule.querySelector('small').textContent=hint;
     for(const [id,input] of Object.entries(paints)) {
       input.parentElement.hidden=!paintParts[part].includes(id);
       if(input.value!==draft.colors[id]) input.value=draft.colors[id];
@@ -329,9 +332,10 @@ export function createDesigner(createView, read, apply, syncPause) {
     fly.textContent = fly.disabled ? launch.textContent : 'この機体で行く';
   }
   new MutationObserver(launchState).observe($('launch'),{attributes:true,childList:true});
-  function open() {
+  function open(shared) {
     previous = trainerDesign(read());
-    draft = trainerDesign(previous);
+    draft = trainerDesign(shared??previous);
+    $('design-title').textContent=shared?'共有された機体':'機体設計';
     history.length=0; undo.disabled=true; load.checked=false;
     dialog.showModal();
     syncPause();
@@ -341,7 +345,7 @@ export function createDesigner(createView, read, apply, syncPause) {
   }
   $('design-close').onclick = () => dialog.close();
   dialog.onclose = () => { guide.reset(); sliding=touching=false; syncPause(); };
-  fly.onclick = async () => {
+  async function launchDesign() {
     fly.disabled = true;
     try {
       await apply(draft);
@@ -354,20 +358,28 @@ export function createDesigner(createView, read, apply, syncPause) {
       $('design-hint').hidden=false;
       $('design-hint').textContent = '機体を準備できませんでした';
     } finally { launchState(); }
+  }
+  const warn=preflightSheet(select,launchDesign);
+  fly.onclick=()=>{
+    const advice=preflightAdvice(aircraftProfile('custom',draft));
+    if (advice) warn(advice);
+    else launchDesign();
   };
   const actions = ['show-ranking','result-ranking'].map((id,index) => {
     const button = document.createElement('button');
     button.id = index ? 'redesign' : 'edit-design';
     button.textContent = index ? '再設計' : '機体を設計';
     button.setAttribute('aria-haspopup','dialog');
-    button.onclick = open;
+    button.onclick = () => open();
     $(id).after(button);
     return button;
   });
   return {
     input:viewport.querySelector('.design-touch'),panel:dialog.querySelector('.design-panel'),
     get open() { return dialog.open; },
-    show(custom) {
+    openDraft:open,
+    show(custom,conditions='day-easy') {
+      weather=conditions;
       $('show-ranking').hidden = custom;
       for (const button of actions) button.hidden = !custom;
     },
