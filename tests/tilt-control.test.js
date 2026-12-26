@@ -164,3 +164,26 @@ test('許可ダイアログを待つ間にタッチへ戻ってもジャイロ�
   assert.equal(m.control.active,false);
   assert.equal(m.saved(),'touch');
 });
+
+test('横向きの一時停止中はジャイロを切らず、縦向き復帰後の姿勢を中立にする', async t => {
+  const m = mobileControls(t, 'touch', async () => 'granted');
+  const notice = m.elements['portrait-notice'] = {open:false};
+  document.body.dataset.stage = 'flight';
+  m.elements['tilt-toggle'].onclick();
+  await Promise.resolve();
+  m.sample(36,0);
+  m.sample(36,20);
+  assert.ok(m.control.value(2) > .4);
+  notice.open = true;
+  document.dispatchEvent(new Event('portraitchange'));
+  m.sample(0,88);
+  t.mock.timers.tick(8000);
+  assert.equal(m.control.value(2),0);
+  assert.equal(m.mode.value,'tilt');
+  notice.open = false;
+  document.dispatchEvent(new Event('portraitchange'));
+  m.sample(44,6);
+  assert.ok(m.control.active);
+  assert.equal(m.control.value(1),0);
+  assert.equal(m.control.value(2),0);
+});

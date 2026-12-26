@@ -73,12 +73,14 @@ export function setupTiltControl(beforeChange) {
     hint(message,3500);
     refresh();
   }
+  const suspended = () => document.hidden || byId('portrait-notice')?.open;
   function awaitSensor() {
+    if (suspended()) return;
     clearTimeout(timer);
     timer = setTimeout(() => stop('傾きを検出できず、タッチ操縦に変更しました。'), sensorTimeout);
   }
   function receive(event) {
-    if (document.hidden || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
+    if (suspended() || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
     clearTimeout(timer);
     const nextAngle = screenAngle();
     const next = screenTilt(event.beta, event.gamma, nextAngle);
@@ -176,6 +178,7 @@ export function setupTiltControl(beforeChange) {
       if (!document.hidden) awaitSensor();
     }
     document.addEventListener('visibilitychange', resetSample);
+    document.addEventListener('portraitchange', resetSample);
     screen.orientation?.addEventListener('change', resetSample);
     window.addEventListener('orientationchange', resetSample);
   }

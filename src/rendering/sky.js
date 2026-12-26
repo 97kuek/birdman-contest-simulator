@@ -15,7 +15,7 @@ export function createSkyDome(sunlight, haze = 0, meanWind = 1) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false,
     uniforms: {
-      compressSky: { value: 0 }, cloudLight: { value: cloudLighting() }, sunlight: { value: sunlight }, haze: { value: haze }, nightScene: { value: 0 },
+      twilight: { value: 0 }, rainScene: { value: 0 }, compressSky: { value: 0 }, cloudLight: { value: cloudLighting() }, sunlight: { value: sunlight }, haze: { value: haze }, nightScene: { value: 0 },
       clockTime: { value: 0 }, meanWind: { value: meanWind }, windRotation: { value: new THREE.Vector2(1, 0) }, gust: { value: 0 },
     },
     vertexShader: `varying vec3 ray;
@@ -38,6 +38,8 @@ export function createSkyDome(sunlight, haze = 0, meanWind = 1) {
           float veil = .46 * haze * (1. - .45 * height) * (.60 + .40 * cloud);
           color = mix(color, vec3(.78, .82, .83), veil);
         }
+        float clearDay=(1.-nightScene)*(1.-rainScene)*(1.-abs(twilight));
+        color=mix(color,color*vec3(.88,1.08,1.17)+vec3(.014,.064,.064),.7*clearDay);
         // Compress bright cumulus on the native framebuffer and on the
         // low-precision reflection target. The HDR pass has its own shoulder.
         if (compressSky > .5) {

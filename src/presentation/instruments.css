@@ -82,12 +82,7 @@
   top:calc(var(--edge-top) + 5px);
   z-index:6;
   border-radius:50%;
-  color:white;
-  background:#09253645;
-  border:1px solid #ffffff29;
-  -webkit-backdrop-filter:blur(9px);
-  backdrop-filter:blur(9px);
-  box-shadow:0 1px 7px #041f3912;
+
 }
 .flight-lab .camera-hud #camera-hud-toggle {
   display:inline-flex;
@@ -103,56 +98,70 @@
   text-shadow:0 1px 4px #06203899;
 }
 .flight-lab .camera-hud #camera-hud-toggle[aria-expanded=true] { color:var(--sunlit); }
-.flight-lab:has(#camera-hud-toggle[aria-expanded=true]) :is(#flag-inset,#pedal-controls,#wind-meter,#touch-controls) {
+.flight-lab:has(#camera-hud-toggle[aria-expanded=true]) :is(#pedal-controls,#touch-controls,#pilot-guide,#align-panel + #tilt-dock) {
   visibility:hidden;
 }
-.flight-lab .camera-hud #camera-hud-panel {
-  position:absolute;
-  top:calc(100% + 6px);
-  right:0;
+/* The camera choices use the same horizon, with a different foreground. */
+#camera-hud-panel {
+  --ink:#16405b;
   display:none;
+  position:absolute;
+  top:calc(100% + 8px);
+  right:0;
+  width:284px;
+  max-width:calc(100vw - var(--edge-left) - var(--edge-right) - 8px);
   max-height:calc(100dvh - var(--edge-top) - var(--edge-bottom) - 64px);
   overflow:auto;
-  width:max-content;
-  max-width:calc(100vw - var(--edge-left) - var(--edge-right));
-  border:var(--bevel);
-  box-shadow:var(--depth);
-  background:linear-gradient(130deg,#0a293bf7,#072436ed);
-  border-color:#ffffff40;
-  border-radius:12px;
-  z-index:4;
-  padding:5px;
+  padding:9px 10px 4px;
+  color:var(--ink);
+  background:rgba(248,253,253,.985);
+  border:1px solid #ffffffcc;
+  box-shadow:0 6px 22px #00284830;
+  border-radius:19px;
 }
-.flight-lab #camera-hud-panel .camera-tools {
-  border:0;
-  border-top:1px solid #ffffff30;
-  padding:3px 0 0;
-  margin:3px 0 0;
-}
-.flight-lab .camera-hud #camera-hud-toggle[aria-expanded=true] + #camera-hud-panel { display:block; }
+#camera-hud-toggle[aria-expanded=true] + #camera-hud-panel { display:block; }
 #camera-hud-panel :is(.menu-actions,.camera-tools,.view-switch) {
-  display:flex;
-  justify-content:space-between;
-  gap:2px;
+  display:flex; align-items:center; gap:3px;
 }
 #camera-hud-panel button {
-  min-height:44px;
-  min-width:44px;
-  padding:4px 9px;
-  color:white;
-  gap:5px;
-  font-size:13px;
-  font-weight:650;
-  border-radius:8px;
-  touch-action:manipulation;
+  display:flex; align-items:center; justify-content:center;
+  min-height:44px; min-width:44px; padding:0 7px; gap:6px;
+  font-size:13px; font-weight:650; color:var(--ink);
+  background:none; border:0; border-radius:12px;
+  box-shadow:none; text-shadow:none; touch-action:manipulation;
 }
-.flight-lab .camera-hud #camera-hud-panel button[aria-pressed=true] {
-  color:var(--sunlit);
-  background:#ffffff17;
-  box-shadow:inset 0 -2px var(--sunlit);
+#camera-hud-panel .view-switch button {
+  flex:1; flex-direction:column;
+  gap:1px; padding:5px 0 6px; letter-spacing:.03em;
 }
+#camera-hud-panel .view-switch button::before {
+  content:''; display:block; width:68px; max-width:100%; height:40px;
+  background:url('./flight-views.svg') left center / 300% 100% no-repeat;
+}
+#camera-hud-panel button[data-view=boat]::before { background-position:center; }
+#camera-hud-panel button[data-view=aircraft]::before { background-position:right; }
+#camera-hud-panel button[aria-pressed=true] {
+  background:#c4f1f3; color:#005861; box-shadow:inset 0 0 0 2px #15999b;
+}
+#camera-hud-panel .camera-lens {
+  margin:7px 0 3px; border-radius:24px; background:#dfedf2;
+}
+#camera-hud-panel #camera-reset { flex:1; font-size:12px; font-weight:550; }
+#camera-hud-panel .camera-lens button { border-radius:24px; }
+#camera-hud-panel #sound-settings { width:auto; }
+#camera-hud-panel #fullscreen { margin-left:auto; }
+#camera-hud-panel #flight-action { margin-left:auto; }
+#camera-hud-panel #pedal-modes button { flex:1; }
+[data-stage=setup] #camera-hud-panel {
+  width:max-content; padding:3px 6px; border-radius:26px;
+}
+[data-stage=setup] #camera-hud-panel :is(.view-switch,.camera-lens) { display:none; }
 @media (hover:hover) {
-  #camera-hud-panel button:hover,.flight-lab .camera-hud #camera-hud-toggle:hover { background:#0c2c465c; }
+  #camera-hud-panel button:not([aria-pressed=true]):hover { background:#0b8fa41a; }
+  .flight-lab .camera-hud #camera-hud-toggle:hover { background:#0c2c465c; }
+}
+@media(max-height:350px) {
+  #camera-hud-panel .view-switch button::before { display:none; }
 }
 /* Departure bearing tape, with the gold index travelling across ±30°. */
 .flight-lab #align-panel {
@@ -236,8 +245,15 @@
 #align-panel #confirm-heading:hover { background-color:#09293d66; }
 #align-panel #confirm-heading:active { background-color:#09293d99; }
 @media (any-pointer:coarse) {
-  .heading-tip span:first-child, #confirm-heading .keyboard-launch { display:none; }
-  .heading-tip span+span, #confirm-heading .swipe-launch { display:inline; }
+  .heading-tip span:first-child { display:none; }
+  .heading-tip span+span { display:inline; }
+}
+@media (any-pointer:coarse), (max-width:740px) and (orientation:portrait) {
+  #confirm-heading .keyboard-launch { display:none; }
+  #confirm-heading .swipe-launch { display:inline; }
+}
+@media (max-width:740px) and (orientation:portrait) and (any-pointer:fine) and (not (any-pointer:coarse)) {
+  .heading-tip { display:none; }
 }
 @media (max-width:890px), (max-height:540px) {
   #align-panel .heading-tape { width:235px; top:calc(var(--edge-top) + 46px); }
@@ -255,7 +271,7 @@
 
 /* Keep the sight line clear once the aircraft is selected. */
 .flight-lab:is([data-stage=align],[data-stage=countdown],[data-stage=flight],[data-stage=landing],[data-stage=finish]) .brand { display:none; }
-.flight-lab :is(.touch-axis,#ring-hud,#wind-meter) {
+.flight-lab :is(.touch-axis,#ring-hud) {
   color:white;
   background:linear-gradient(135deg,#0b33488f,#061e325e);
   text-shadow:var(--horizon-shadow);
@@ -276,8 +292,14 @@
   text-shadow:none;
 }
 .flight-lab #ring-hud { top:calc(var(--edge-top) + 7px); white-space:nowrap; }
-.flight-lab #flag-inset { top:calc(var(--edge-top) + 56px); border:1px solid #ffffff80; }
-.flight-lab #commentary { font-size:clamp(13px,1.2vw,18px); }
+
+#heading-slider {
+  position:absolute;inset:-16px -7px;width:calc(100% + 14px);height:44px;
+  margin:0;opacity:0;pointer-events:auto;touch-action:none;cursor:ew-resize;
+}
+.bearing-scale:focus-within {outline:1px solid white;outline-offset:6px}
+.bearing-scale:has(:focus:not(:focus-visible)) {outline:none}
+
 @media (max-width:540px) {
   .flight-lab #ring-hud { left:calc(50% - 12px); }
   .flight-lab #camera-hud-panel button { padding-inline:6px; }
@@ -366,18 +388,13 @@
 }
 
 /* Only the menu and the current pedal action stay within thumb reach. */
-#camera-hud-panel #sound-settings { display:flex; width:auto; }
-#camera-hud-panel .menu-actions { align-items:center; }
-#camera-hud-panel .view-switch { border-top:1px solid #fff3; padding-top:3px; }
-#camera-hud-panel #flight-action { color:#ffdda2; }
-#camera-hud-panel .camera-tools button { flex:1; }
 #pedal-modes kbd { margin-right:4px; opacity:.75; }
 :is([data-stage=flight],[data-stage=countdown]) #pilot-options #tilt-dock:not([hidden]) {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
-  padding:5px 0; border-top:1px solid #fff3;
+  padding:5px 0; border-bottom:1px solid #16405b1c;
 }
 #pilot-options #tilt-dock button { background:none; border:0; backdrop-filter:none; }
-#pilot-options #tilt-hint:not(:empty) { position:static; flex-basis:100%; text-align:center; }
+#pilot-options #tilt-hint:not(:empty) { color:var(--ink); background:none; text-shadow:none; position:static; flex-basis:100%; text-align:center; }
 .flight-lab:is([data-stage=flight],[data-stage=landing],[data-stage=countdown],[data-stage=finish]) .topbar { background:none; }
 [data-stage=landing] .camera-hud { visibility:hidden; }
 #pedal-controls {

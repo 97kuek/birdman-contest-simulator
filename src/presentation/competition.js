@@ -1,6 +1,6 @@
 import { paceGhost } from '../application/pace-ghost.js';
 import { raceHud } from './race-hud.js';
-import { leaderboard, RANKED_WIND, compareScores, scoreValue } from '../application/competition.js';
+import { leaderboard, RANKED_WIND, compareScores, rankingMark, scoreValue } from '../application/competition.js';
 import { publicName } from '../domain/nickname.js';
 import { courses, courseVersion } from '../domain/courses.js';
 import { coursePicker } from './course-picker.js';
@@ -155,7 +155,7 @@ export function setupCompetition() {
     },
     record(score, direction) {
       if (category.aircraftId === 'custom') return;
-      submission = { score: Math.round(score * 100), sent: false };
+      submission = { score: rankingMark(category, score), sent: false };
       return scores.add(category, score, direction);
     },
     result(kind, frame) {

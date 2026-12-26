@@ -85,11 +85,12 @@ export function terrainLighting(landscape, nightTint) {
       if (lake) shadeLakeRelief(shader);
     };
   }
-  return (night, direction) => {
-    light.value.set(direction.x, direction.y, direction.z, night ? .24 : .56);
+  return (night, direction, rain=false) => {
+    light.value.set(direction.x, direction.y, direction.z, rain ? .14 : night ? .24 : .56);
     for (const [color, daylight] of colours) {
       color.copy(daylight);
       if (night) color.multiply(tint);
+      else if (rain) color.multiplyScalar(.61);
     }
     if (night) for (const material of litWindows) material.color.setRGB(19, 6.3, 1.6);
   };
@@ -103,12 +104,14 @@ const hazeProfiles = {
 };
 
 export function addTerrainHaze(site, material) {
+  material.customProgramCacheKey = () => 'haze-' + site;
   material.onBeforeCompile = shader => {
     shader.uniforms.hazeProfile = { value: hazeProfiles[site] };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform vec3 hazeProfile;\nuniform float fogDensity;')
       .replace('#include <fog_vertex>', `#include <fog_vertex>
         #if defined(USE_FOG) && defined(FOG_EXP2)
+          // LAKE_DEFAULT
           // Integrate exp(-height / scale) along the ray. The reflected
           // camera starts below the lake, where density stays at its maximum.
           float pathLength = length(mvPosition.xyz);
@@ -116,7 +119,8 @@ export function addTerrainHaze(site, material) {
           #ifdef USE_INSTANCING
             terrainPoint = instanceMatrix * terrainPoint;
           #endif
-          float terrainY = (modelMatrix * terrainPoint).y;
+          vec3 worldPoint = (modelMatrix * terrainPoint).xyz;
+          float terrainY = worldPoint.y;
           float lo = min(terrainY, cameraPosition.y) / hazeProfile.x;
           float hi = max(terrainY, cameraPosition.y) / hazeProfile.x;
           float depth = hi - lo;
@@ -128,10 +132,15 @@ export function addTerrainHaze(site, material) {
             // Two paths: mist in low valleys and thinner air above the lake.
             // Linear optical depth keeps the far slopes below fog saturation.
             float distanceKm = pathLength * .001;
-            float valley = 1. - smoothstep(25., 520., terrainY);
-            float mist = smoothstep(.18, 2.8, distanceKm) * (.11 + .31 * valley);
-            float extinction = fogDensity * pathLength * (.22 + .25 * density);
-            vFogDepth = sqrt(mist + extinction) / fogDensity;
+            float valley = exp(-max(0.,terrainY)/165.);
+            float mist = smoothstep(.22, 4., distanceKm) * (.032 + .36 * valley);
+            float extinction = fogDensity * pathLength * (.12 + .25 * density);
+            // The nearest slopes retain their colour. Haze accumulates beyond
+            // the first range and separates overlapping ridges in the west.
+            float farAir = .22 * smoothstep(9.,17.,distanceKm)
+                         + .46 * smoothstep(20.,34.,distanceKm);
+            vFogDepth = sqrt(mist + extinction + farAir) / fogDensity;
+            // LAKE_SCATTER
           }
           if (hazeProfile.z > 0. && fogDensity > 0.) {
             // The coastal plain adds haze before the foothills. Combine
@@ -141,6 +150,30 @@ export function addTerrainHaze(site, material) {
             float optical = vFogDepth * fogDensity;
             vFogDepth = sqrt(optical*optical - log(1. - coast * meanDensity)) / fogDensity;
           }
+        #endif`);
+    if (site !== 'lake') return;
+    // Three's fog mix runs in output colour space. Express the extra
+    // scattering as a relative tint so reflection targets follow the same sun.
+    const varying = 'centroid varying vec3 lakeAir;';
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + varying)
+      .replace('// LAKE_DEFAULT','lakeAir=vec3(1.);')
+      .replace('// LAKE_SCATTER', `
+        vec3 sight = (worldPoint-cameraPosition)/max(.1,pathLength);
+        float glow = pow(max(0.,dot(sight,normalize(vec3(-.87,.395,-.214)))),7.);
+        float daytime = smoothstep(.000065,.00008,fogDensity)*(1.-smoothstep(.00009,.00028,fogDensity));
+        float layer = smoothstep(.1,6.,distanceKm);
+        vec3 blue = mix(vec3(.58,.81,1.04),vec3(1.04,1.04,1.),valley);
+        vec3 amber = vec3(1.58,1.15,.89);
+        lakeAir = mix(vec3(1.),mix(blue,amber,glow),layer*daytime);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + varying)
+      .replace('#include <fog_fragment>', `
+        #if defined(USE_FOG) && defined(FOG_EXP2)
+          float depthAir = fogDensity*vFogDepth;
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor*lakeAir, 1.-exp(-depthAir*depthAir));
+        #else
+          #include <fog_fragment>
         #endif`);
   };
 }

@@ -1,96 +1,110 @@
-// Two compressed reels. Slice at quiet gaps to keep downloads and decoder
-// startup costs low. Each entry is [buffer, offset, duration] in seconds.
-const takes = {
-  slow: ['team', .30, 1.40], step: ['team', 2.44, 1.46],
-  trust: ['team', 4.73, 1.02], ready: ['team', 6.62, .98],
-  go: ['team', 8.31, 1.74], farther: ['team', 10.84, 1.49],
-  steady: ['team', 13.02, 1.52], yes: ['team', 15.14, 1.54],
-  roar: ['cheer', 0, 2.64], clap: ['cheer', 2.64, 2.54],
+const crowd = { roar:[0,2.64], clap:[2.64,2.54] };
+const calls = { great:[.17,1.05], excellent:[2.05,1.12], unbelievable:[3.99,1.94] };
+
+const reactions = {
+  normal:   { clap:.30, delay:0,   finish:.25, rate:.96, pause:.62 },
+  good:     { clap:.47, delay:0,   finish:.35, rate:1,   pause:.81 },
+  personal: { clap:.59, delay:.08, finish:.43, rate:1.08,pause:1.06 },
+  official: { clap:.68, delay:.32, finish:.52, rate:1.16,pause:1.32 },
 };
 
-export function teamSound(context, load) {
-  let stage, enabled, generation = 0, attempt = 0, carry = 0;
-  let nextVoice = 0, nextCrowd = 0;
-  const playing = new Set();
+export function resultSound({metres, highlight}) {
+  if (highlight === 'allTime' || highlight === 'winner2026') return reactions.official;
+  if (highlight === 'personal') return reactions.personal;
+  return metres >= 200 ? reactions.good : reactions.normal;
+}
 
-  function stop() {
+export function praiseFor({metres, highlight}) {
+  if (metres >= 400) return 'unbelievable';
+  if (metres >= 300) return 'excellent';
+  if (metres >= 100 && highlight === 'personal') return 'great';
+  return null;
+}
+
+export function teamSound(context, load) {
+  let stage, enabled, generation = 0, nextCrowd = 0;
+  const playing = new Set();
+  function stop(fade = .015) {
     generation++;
-    nextVoice = nextCrowd = 0;
-    for (const {source, gain} of playing) {
-      gain.gain.setTargetAtTime(0, context.currentTime, .015);
-      source.stop(context.currentTime + .07);
+    nextCrowd = 0;
+    for (const {source,gain} of playing) {
+      gain.gain.setTargetAtTime(0, context.currentTime, fade);
+      source.stop(context.currentTime + fade*5);
     }
-    playing.clear();
+    // Keep fading sources until onended so muting can still cut a long tail.
   }
 
-  async function cue(name, level, side, delay = 0, distant = false) {
+  async function cue(name, level, delay = 0, stands = false) {
     if (!enabled) return;
-    const [track, offset, duration] = takes[name];
-    const now = context.currentTime, token = generation;
-    const when = now + delay;
-    // Closely spaced milestones share one call. The crowd can still answer it.
-    if (track === 'team') {
-      if (when < nextVoice) return;
-      nextVoice = when + duration + .55;
-    } else {
+    const [offset, duration] = crowd[name] ?? calls[name];
+    const token = generation, when = context.currentTime + delay;
+    if (crowd[name]) {
       if (when < nextCrowd) return;
       nextCrowd = when + duration;
     }
-    const buffer = await load(track);
+    const buffer = await load(crowd[name] ? 'cheer' : 'praise');
     if (!buffer || token !== generation || context.state !== 'running' || context.currentTime > when + .35) return;
     const source = context.createBufferSource(), gain = context.createGain();
     source.buffer = buffer;
     gain.gain.value = level;
     source.connect(gain);
     let output = gain;
-    if (distant) {
+    if (name === 'roar') {
       const filter = context.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = 2600;
+      filter.frequency.value = stands ? 4200 : 2600;
       output = output.connect(filter);
     }
-    if (context.createStereoPanner) {
+    if (crowd[name] && context.createStereoPanner) {
       const pan = context.createStereoPanner();
-      pan.pan.value = side;
+      pan.pan.value = stands ? .41 : name === 'roar' ? -.32 : -.17;
       output = output.connect(pan);
     }
     output.connect(context.destination);
     const clip = { source, gain };
     playing.add(clip);
-    source.onended = () => { playing.delete(clip); source.disconnect(); output.disconnect(); };
+    source.onended = () => {
+      playing.delete(clip);
+      source.disconnect();
+      output.disconnect();
+    };
     source.start(when, offset, duration);
   }
-
   return {
     update(next, audible, board) {
       const previous = stage;
-      // A short call at alignment can finish during the one-second lead-in.
-      if ((!audible && enabled) || (next !== stage && !(stage === 'align' && next === 'countdown'))) stop();
+      if ((!audible && enabled) || next !== stage) {
+        const reveal = audible && previous === 'landing' && next === 'result';
+        // Let the far stand carry across the cut into the nearer applause.
+        stop(reveal ? (resultSound(board) === reactions.official ? .34 : .105) : .015);
+      }
       stage = next;
       enabled = audible;
-      if (!enabled || previous === stage) return;
-      if (stage === 'transfer') {
-        const left = carry++ % 2 === 0;
-        cue(left ? 'step' : 'slow', .48, left ? -.42 : .39, .68);
-      } else if (stage === 'align') {
-        ++attempt;
-        if (attempt % 3) cue(attempt % 2 ? 'trust' : 'ready', .43, .36);
-      } else if (stage === 'result' && previous === 'landing' && board.outcome === 'scored') {
-        cue('clap', board.highlight ? .86 : .5, -.17, .21);
-        if (board.highlight) cue('yes', .35, .38, .39);
+      if (stage === 'result' && board.reaction === 'podium' && ['landing','ruling'].includes(previous)) {
+        cue('clap', .7);
+        return .72;
+      }
+      if (stage === 'result' && previous === 'landing' && board.outcome === 'scored') {
+        if (board.reaction === 'lead') { cue('roar',.46); return .9; }
+        if (board.reaction === 'close') return 1.12;
+        if (board.reaction === 'short') return .3;
+        const call = praiseFor(board), reaction = resultSound(board);
+        cue('clap', reaction.clap, reaction.delay);
+        const callDelay = .65 + reaction.delay;
+        if (call) cue(call, board.highlight ? .52 : .45, callDelay);
+        return call ? callDelay + calls[call][1] : reaction.pause;
       }
     },
-    departure() {
-      if (stage !== 'flight') return;
-      // Trigger is 1.3 s before leaving the platform, as the helpers run.
-      if (attempt % 2) cue('go', .44, -.34, .33);
-      else cue('roar', .45, -.21, .62);
+    deck({success,highlight,close,official}) {
+      if (stage !== 'landing' || !enabled || close || !success) return;
+      if (official) cue('roar', .63, .04, true);
+      else cue('roar', highlight ? .51 : .34, .12);
     },
     milestone(mark) {
       if (stage !== 'flight') return;
-      if (mark === 'near') cue('farther', .26, -.42, 0, true);
-      if (mark === '300') cue('steady', .24, .46, 0, true);
-      if (mark === '400' || mark === 'best') cue('roar', mark === 'best' ? .56 : .43, -.32, 0, true);
+      if (mark === 'clean') cue('clap',.25);
+      if (mark === '100' || mark === '200') cue('clap',mark === '100' ? .39 : .49);
+      if (mark === '300' || mark === '400' || mark === 'best') cue('roar',mark === 'best' ? .56 : mark === '400' ? .43 : .33);
     },
   };
 }

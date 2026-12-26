@@ -108,15 +108,20 @@ export function designLoads(profile) {
   const probe = trainerStaticProbe(profile);
   const up = probe(speed, 1e-5), down = probe(speed, -1e-5);
   const margin = -100 * (up.moment-down.moment) / ((up.upwardNormal-down.upwardNormal)*profile.chord);
-  // 1 g estimate with enough pitch control to balance the tail at CLmax.
-  // Cm scales with dynamic pressure, so solve for stall pressure, not cruise load.
-  const maxTotalCL = profile.maxLiftCoefficient * (1 + profile.wingMomentArmChords * profile.chord / arm)
-    + profile.wingMomentCoefficient * profile.chord / arm;
   const cgPercent = 35 - 100 * profile.wingAft / profile.chord;
   return { wing, wingLoading:profile.mass/area, cgPercent, npPercent:cgPercent + margin, margin,
     aftCgPercent:cgPercent + 100 * cgShiftFromBody(PILOT_SHIFT.maxBodyTravel,profile) / profile.chord,
     releaseCgPercent:cgPercent + 100 * profile.releaseCgShift / profile.chord,
-    stallSpeed: Math.sqrt(2 * profile.mass * GRAVITY / (profile.airDensity * area * maxTotalCL)) };
+    stallSpeed: levelStallSpeed(profile) };
+}
+
+// A 1 g reference only. Actual stall is based on each wing's angle of attack.
+export function levelStallSpeed(profile) {
+  const area=profile.area*(profile.trainer ? profile.trainer.span/profile.design.span : 1);
+  const arm=profile.tailArm;
+  const maxTotalCL = profile.maxLiftCoefficient * (1 + profile.wingMomentArmChords * profile.chord / arm)
+    + profile.wingMomentCoefficient * profile.chord / arm;
+  return Math.sqrt(2 * profile.mass * GRAVITY / (profile.airDensity * area * maxTotalCL));
 }
 
 // Steady, straight, wings-level test at zero pitch rate. Speed is airspeed,

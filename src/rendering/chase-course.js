@@ -58,12 +58,26 @@ function follow(state, plane, dt, side, firstLand) {
   return move(state, state.heading + turn * dt, speed, (state.speed + speed) * dt / 2, turn, firstLand);
 }
 
+// The pickup manoeuvre starts only after run-out. Aim for a point outside
+// the wing tips and brake to a stop before reaching it.
+function approach(state, plane, dt, firstLand) {
+  const dx = plane.right-state.right, dy = plane.forward-state.forward;
+  const error = Math.atan2(dx,dy)-state.heading;
+  const turn = clamp(Math.atan2(Math.sin(error),Math.cos(error))/.6,-TURN_LIMIT,TURN_LIMIT);
+  const gap = Math.max(0, Math.hypot(dx,dy)-20);
+  const target = Math.min(5, Math.max(0,Math.sqrt(2*BRAKING*gap)-BRAKING*.1), gap)*Math.max(0,Math.cos(error));
+  const speed = state.speed+clamp(target-state.speed,-BRAKING*dt,ACCELERATION*dt);
+  return move(state,state.heading+turn*dt,speed,(state.speed+speed)*dt/2,turn,firstLand);
+}
+
 export function createChaseCourse() {
+  let pickup;
   let route, states = [], side = -1;
-  return function positionAt(samples, time, firstLand, stopTime = Infinity) {
+  return function positionAt(samples, time, firstLand, stopTime = Infinity, recovery = 0) {
     if (!samples?.length || time < 0) return STATION;
     if (samples !== route) {
       route = samples;
+      pickup = null;
       states = [STATION];
       const start = samples[0];
       side = (STATION.right - start.right) * Math.cos(start.track) -
@@ -85,6 +99,13 @@ export function createChaseCourse() {
     const deceleration = Math.max(BRAKING, state.speed / WATER_RUNOUT_SECONDS);
     const coast = Math.min(time - stopTime, state.speed / deceleration);
     const speed = Math.max(0, state.speed - deceleration * coast);
-    return move(state, state.heading, speed, (state.speed + speed) * coast / 2, 0, firstLand);
+    const resting = move(state, state.heading, speed, (state.speed + speed) * coast / 2, 0, firstLand);
+    if (!(recovery > 0)) return resting;
+    pickup ??= [resting];
+    const steps = Math.min(600,recovery*10);
+    for (let i=pickup.length; i<=steps; i++)
+      pickup.push(approach(pickup[i-1],samples.at(-1),.1,firstLand));
+    const n = Math.floor(steps);
+    return approach(pickup[n],samples.at(-1),(steps-n)*.1,firstLand);
   };
 }

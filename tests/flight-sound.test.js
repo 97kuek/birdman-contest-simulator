@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { teamSound } from '../src/presentation/team-sound.js';
+import { teamSound, praiseFor, resultSound } from '../src/presentation/team-sound.js';
 import { airframeResponse } from '../src/presentation/flight-sound.js';
 import { aircraftDynamics, releaseState } from '../src/domain/aircraft-dynamics.js';
 import { aircraftProfile } from '../src/domain/aircraft-profiles.js';
@@ -18,7 +18,8 @@ function recorder(load = async name => name) {
     createBufferSource: () => ({
       ...node(),
       start(when, start, length) {
-        assert.ok(start >= 0 && start + length <= (this.buffer === 'team' ? 17 : 5.18));
+        assert.ok(start >= 0 && start + length <= (this.buffer === 'praise' ? 6 : 5.18));
+        this.when = when;
         this.offset = start;
         played.push(this);
       },
@@ -28,30 +29,21 @@ function recorder(load = async name => name) {
   return { context, played, team: teamSound(context, load) };
 }
 
-test('搬入を飛ばすと掛け声を止める。再挑戦では同じ掛け声を反復しない', async () => {
-  const {team,played} = recorder();
-  team.update('transfer', true);
-  await Promise.resolve();
-  team.update('align', true);
-  await Promise.resolve();
-  assert.ok(played[0].stopped);
-  assert.equal(played[1].buffer, 'team');
-  team.update('countdown', true);
-  team.update('flight', true);
-  team.departure();
-  await Promise.resolve();
-  assert.equal(played[2].buffer, 'team');
-  team.update('align', true);
-  await Promise.resolve();
-  assert.ok(played[2].stopped);
-  assert.notEqual(played[3].offset, played[1].offset);
-  team.update('flight', true);
-  team.departure();
-  await Promise.resolve();
-  assert.equal(played[4].buffer, 'cheer');
+test('歓声チャンネルは節目にだけ反応し、100mごとに音量を変える', async () => {
+  const requests = [];
+  const {team,played,context:recorderClock} = recorder(async name=>{requests.push(name);return name;});
+  for (const stage of ['transfer','align','countdown','flight']) team.update(stage,true);
+  team.milestone('near');
+  for (const mark of ['100','200','300','400']) {
+    team.milestone(mark);
+    await Promise.resolve();
+    recorderClock.currentTime+=4;
+  }
+  assert.deepEqual(requests,Array(4).fill('cheer'));
+  assert.equal(played.length,4);
 });
 
-test('近接した目標で声が重ならず、記録更新後の拍手は実飛行だけで鳴る', async () => {
+test('近接した目標で歓声が重ならず、記録更新後の拍手は実飛行だけで鳴る', async () => {
   const {team,played,context} = recorder();
   team.update('flight', true);
   team.milestone('near');
@@ -59,21 +51,21 @@ test('近接した目標で声が重ならず、記録更新後の拍手は実�
   team.milestone('best');
   team.milestone('400');
   await Promise.resolve();
-  assert.deepEqual(played.map(s => s.buffer), ['team','cheer']);
+  assert.deepEqual(played.map(s => s.buffer), ['cheer']);
   context.currentTime = 4;
   team.milestone('400');
   await Promise.resolve();
-  assert.equal(played[2].buffer, 'cheer');
+  assert.equal(played[1].buffer, 'cheer');
   const score = {outcome:'scored', highlight:'personal'};
   team.update('landing', true);
   team.update('result', true, score);
   await Promise.resolve();
-  assert.deepEqual(played.slice(3).map(s => s.buffer), ['cheer','team']);
+  assert.deepEqual(played.slice(2).map(s => s.buffer), ['cheer']);
   team.update('replay', true);
   team.milestone('300');
   team.update('result', true, score);
   await Promise.resolve();
-  assert.equal(played.length, 5);
+  assert.equal(played.length, 3);
   assert.ok(played.every(s => s.stopped));
 });
 
@@ -81,13 +73,12 @@ test('ミュート後や画面遷移後に遅れて届いた音声を再生し�
   let finish;
   const pending = new Promise(resolve => { finish = resolve; });
   const {team,played} = recorder(() => pending);
-  team.update('transfer', true);
-  team.update('align', true);
-  team.update('align', false);
-  finish('team');
+  team.update('flight', true);
+  team.milestone('400');
+  team.update('flight', false);
+  finish('cheer');
   await pending;
   team.update('flight', false);
-  team.departure();
   team.milestone('near');
   team.update('landing', false);
   team.update('result', false, {outcome:'scored'});
@@ -99,11 +90,16 @@ test('音の変化は機速だけで決めず、失速余裕と荷重・体重�
   const base = {t:2, bodyShift:0, wing:{utilization:.32}, stallExcess:-4*rad};
   const next = {...base,t:2.05};
   const sound = s => airframeResponse(base, {...next,...s});
-  assert.deepEqual(sound({}), {buffet:0,flex:0});
+  assert.deepEqual(sound({}), {buffet:0,flex:0,slide:0});
   assert.equal(sound({t:.1,stallExcess:rad}).buffet, 0);
   assert.equal(sound({stallExcess:-rad}).buffet, .4);
   assert.equal(sound({stallExcess:rad}).buffet, 1);
   assert.ok(sound({bodyShift:.015}).flex>.9);
+  assert.ok(sound({bodyShift:.015}).slide>.99);
+  assert.ok(sound({bodyShift:-.015}).slide<-.99);
+  assert.equal(sound({t:3,bodyShift:.1}).slide,0);
+  assert.equal(sound({t:1,bodyShift:.1}).slide,0);
+  assert.equal(sound({wing:{utilization:.38}}).slide,0);
   assert.ok(sound({wing:{utilization:.38}}).flex>.9);
   assert.equal(sound({t:3,bodyShift:.1}).flex, 0);
   assert.equal(sound({t:1,bodyShift:-.1}).flex, 0);
@@ -123,3 +119,66 @@ for (const id of ['ryukai','qx25']) {
     assert.ok(Math.abs(excess({p:.12}) - excess({p:-.12})) < 1e-9);
   });
 }
+
+test('記録に合わせて一声だけ拍手の後に鳴らし、再挑戦で止める', async () => {
+  for (const [metres, call] of [[99,''],[199,''],[200,''],[300,'excellent'],[400,'unbelievable']]) {
+    const board = { outcome:'scored', metres:String(metres) };
+    assert.equal(praiseFor(board), call || null);
+    const {team,played} = recorder();
+    team.update('landing', true);
+    const musicReturn = team.update('result', true, board);
+    assert.ok(musicReturn >= .6 && musicReturn < 3);
+    team.update('result', true, board);
+    await Promise.resolve();
+    assert.deepEqual(played.map(s=>s.buffer), call ? ['cheer','praise'] : ['cheer']);
+    if (call) {
+      assert.ok(played[1].when > played[0].when);
+      assert.ok(played[1].when < musicReturn);
+    }
+    team.update('align', true);
+    assert.ok(played.every(s=>s.stopped));
+  }
+  assert.equal(praiseFor({metres:110,highlight:'personal'}),'great');
+  assert.equal(praiseFor({metres:99,highlight:'personal'}),null);
+});
+
+test('通常・好記録・自己ベスト・大会記録で拍手と発表音に強弱をつける',async()=>{
+  const reactions = [{metres:'199.99'},{metres:'200'},{metres:'201',highlight:'personal'},
+    {metres:'443',highlight:'winner2026'}].map(resultSound);
+  for (let i=1;i<reactions.length;i++) {
+    assert.ok(reactions[i].clap > reactions[i-1].clap);
+    assert.ok(reactions[i].rate > reactions[i-1].rate);
+  }
+  assert.deepEqual(resultSound({metres:'646',highlight:'allTime'}),reactions.at(-1));
+  const {team,played}=recorder();
+  team.update('landing',true);
+  team.deck({success:false});
+  await Promise.resolve();
+  assert.equal(played.length,0);
+  team.deck({success:true,highlight:true,official:'winner2026'});
+  await Promise.resolve();
+  team.update('result',true,{outcome:'scored',metres:'443',highlight:'winner2026'});
+  await Promise.resolve();
+  assert.deepEqual(played.map(s=>s.buffer),['cheer','cheer','praise']);
+  assert.ok(played[0].when < played[1].when && played[1].when < played[2].when);
+  team.update('result',false,{outcome:'scored'});
+  assert.ok(played.every(s=>s.stopped));
+});
+
+test('着水前に歓声を先走らせず、担当者の反応から記録発表へ一度だけつなぐ',async()=>{
+  const {team,played}=recorder();
+  team.update('flight',true);
+  team.deck({success:true});
+  team.update('landing',true);
+  team.deck({close:true});
+  await Promise.resolve();
+  assert.equal(played.length,0);
+  team.deck({success:true,highlight:true});
+  team.deck({success:true,highlight:true});
+  await Promise.resolve();
+  assert.equal(played.length,1);
+  team.update('result',true,{metres:'282.39',highlight:'personal',outcome:'scored'});
+  await Promise.resolve();
+  assert.ok(played[0].stopped);
+  assert.deepEqual(played.map(clip=>clip.buffer),['cheer','cheer','praise']);
+});

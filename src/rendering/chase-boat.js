@@ -21,13 +21,13 @@ export function createChaseBoat(group) {
 
   const positionAt = createChaseCourse();
   let waves, previousWeather, previousOffset;
-  function update(samples, time, waveTime, firstLand, stopTime, weather, offset = 0) {
+  function update(samples, time, waveTime, firstLand, stopTime, weather, offset = 0, recovery = 0) {
     if (previousWeather !== weather || previousOffset !== offset) {
       waves = weather && lakeWaves(weather, offset);
       previousWeather = weather;
       previousOffset = offset;
     }
-    const state = positionAt(samples, time, firstLand, stopTime);
+    const state = positionAt(samples, time, firstLand, stopTime, recovery);
     look(weather ? waveTime : 0, state.turn);
     group.position.set(state.right, 0, -state.forward);
     group.rotation.y = -state.heading;

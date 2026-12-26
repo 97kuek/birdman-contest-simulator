@@ -89,6 +89,8 @@ export class FlightSession {
   #resolvedLaunch;
   #rotorMode;
 
+  get cruiseSpeed() { return this.#profile.trainer?.designSpeed ?? this.#profile.cruiseSpeed; }
+
   get launch() {
     if (this.#profile.trainer) this.#resolvedLaunch ??= trainerLaunch(this.#profile,this.#baseLaunch,
       { weather:this.weather, gustOffset:this.#gustOffset });

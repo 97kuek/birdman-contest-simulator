@@ -55,7 +55,7 @@ export const TATSUMI_PULLUP = Object.freeze({
   holdUntil: 0.60, easeAt: 2.45, resumeTrimAt: 4.4, activeResponseSeconds: 0.12, activeBodyRate: 0.42,
 });
 
-export function launchBodyTarget(time, input, opening = TATSUMI_PULLUP) {
+function launchBodyTarget(time, input, opening = TATSUMI_PULLUP) {
   const rest = time < opening.holdUntil ? bodyShiftFromCg(ryukai.releaseCgShift) : 0;
   // A full command can reach either stop even while the neutral stance is forward.
   return (1 - Math.abs(input)) * rest + input * PILOT_SHIFT.maxBodyTravel;

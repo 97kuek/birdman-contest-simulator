@@ -18,9 +18,11 @@ export function entryFan(compact) {
       #include <common>
       #include <logdepthbuf_pars_vertex>
       uniform float heightPx;
+      varying float cover;
       attribute float radius;
       void main() {
         vec4 eye=modelViewMatrix*vec4(position,1.);
+        cover=smoothstep(.12,.95,-eye.z);
         gl_Position=projectionMatrix*eye;
         gl_PointSize=clamp(heightPx*projectionMatrix[1][1]*radius/max(.01,-eye.z),1.,48.);
         #include <logdepthbuf_vertex>
@@ -29,11 +31,12 @@ export function entryFan(compact) {
       #include <common>
       #include <logdepthbuf_pars_fragment>
       uniform float brightness;
+      varying float cover;
       void main() {
         #include <logdepthbuf_fragment>
         vec2 uv=gl_PointCoord*2.-1.;
         float density=max(0.,1.-dot(uv,uv));
-        gl_FragColor=vec4(.76,.9,.94,.24*brightness*density*density);
+        gl_FragColor=vec4(.76,.9,.94,.24*cover*brightness*density*density);
       }`,
   });
   const mesh=new Points(geometry,surface);

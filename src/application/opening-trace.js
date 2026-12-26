@@ -1,7 +1,7 @@
 import { poseAt } from '../domain/flight.js';
 import { readFlightInstruments } from '../domain/flight-instruments.js';
 
-export const OPENING_SECONDS = 10;
+const OPENING_SECONDS = 10;
 export function openingTrace(run) {
   const end = Math.min(run.duration, OPENING_SECONDS);
   const samples = run.samples.filter((p) => p.t < end);

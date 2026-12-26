@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><base href="/"><link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>チーム紹介 ｜ 鳥人間</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(#c5e8f7,#e8f6f5 80%,#f7f8ec);color:#103955;font:600 15px system-ui,sans-serif}
+main{display:grid;grid-template-rows:auto 1fr auto;height:100dvh;min-height:530px;width:min(1120px,100%);margin:auto;padding:0 3vw}
+header,footer{display:flex;gap:12px;align-items:center;padding:12px 0}
+footer{justify-content:center}
+h1{margin:0 auto 0 0;font-size:20px}
+button,select,a{background:none;font:inherit;color:inherit;border:0;min-height:44px;cursor:pointer;text-decoration:none;padding:10px}
+button,a{background:#ffffffac;border-radius:28px;padding-inline:18px}
+a:last-child{color:white;background:#095872}
+section{position:relative;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr)}
+canvas{position:absolute;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+span{text-align:center;align-self:end;font-size:13px;letter-spacing:.04em}
+@media(max-width:650px){section{grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr)}h1{font-size:16px}header{gap:0}span{font-size:11px}button,select{font-size:13px}}
+</style></head>
+<body><main>
+<header><h1>チーム紹介</h1><select aria-label="機体"><option value="ryukai">竜海</option><option value="qx25">QX-25</option><option value="ren">聯</option><option value="custom">自作機</option></select><button>全身</button></header>
+<section><canvas aria-label="ドラッグで回転"></canvas></section>
+<footer><a href="/?design">機体を設計</a><a href="/">作業場へ</a></footer>
+</main><script type="module" src="/analysis/crew-study/gallery.js"></script></body></html>

@@ -136,7 +136,7 @@ export function createFlight(design, hull, {
     return { leftTip: state.leftTip, rightTip: state.rightTip, leftTwist, rightTwist,
       leftMoment, rightMoment, limitMoment: loads.structure.limitMoment, utilization, failedSide: damage.failure?.side ?? null,
       ...(powered && { leftTension: loads.structure.leftTension, rightTension: loads.structure.rightTension }),
-      ...(runway && { leftTipRate: state.leftTipRate, rightTipRate: state.rightTipRate }),
+      leftTipRate: state.leftTipRate, rightTipRate: state.rightTipRate,
       ...(damage.failure && { foldFraction: wingFoldFraction(origin + step * DT, damage.failure) }) };
   }
 

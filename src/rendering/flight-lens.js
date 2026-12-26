@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCanopyRain } from './canopy-rain.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 // Flight instruments are in the 3D scene. Leave the first metre in focus,
@@ -120,9 +121,12 @@ const finish = lighting + `
     c *= contact(screen,d);
     vec3 halo=texture2D(glare,screen).rgb;
     c = c*.984 + halo*mix(.083,.185,night);
-    c *= texture2D(exposure,vec2(.5)).r * (1.-.43*r2-.35*r2*r2);
+    c *= texture2D(exposure,vec2(.5)).r * (1.-.09*r2-.06*r2*r2);
     vec3 mapped=film(c);
-    mapped=mix(vec3(luma(mapped)),mapped,1.055);
+    // Keep distant terrain quiet behind the glider and the runners.
+    float farBank=smoothstep(35.,310.,d)*(1.-smoothstep(12000.,31000.,d));
+    mapped=mix(vec3(luma(mapped)),mapped,1.15-.14*farBank);
+    mapped=mix(mapped,vec3(.46,.72,.86),.093*farBank*(1.-night));
     gl_FragColor=vec4(max(mapped,vec3(0.)),1.);
     #include <colorspace_fragment>
     float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
@@ -149,14 +153,16 @@ export function createFlightLens(renderer, phone) {
   const samples = !phone && hdr ? supported(gl.RGBA16F).find(n =>
     n <= 4 && supported(gl.DEPTH_COMPONENT24).includes(n)) ?? 0 : 0;
   const size = new THREE.Vector2();
-  let pipeline;
-  return (scene, camera, time, night, travel) => {
+  let pipeline, rain;
+  return (scene, camera, time, night, travel, canopy) => {
+    if (canopy) rain ??= createCanopyRain(renderer);
     renderer.getDrawingBufferSize(size);
     const profile = lensProfile(size.x, size.y, phone, hdr, samples);
     if (!profile) {
       pipeline?.dispose();
       pipeline = null;
       renderer.render(scene,camera);
+      rain?.(canopy,camera,size);
       return;
     }
     if (pipeline?.samples !== profile.samples) {
@@ -164,6 +170,7 @@ export function createFlightLens(renderer, phone) {
       pipeline = createPasses(renderer, profile.samples);
     }
     pipeline.draw(scene, camera, profile, time, night, travel);
+    rain?.(canopy,camera,size,pipeline.colour,pipeline.exposure);
   };
 }
 
@@ -189,6 +196,8 @@ function createPasses(renderer, samples) {
   let lastTime = -Infinity, lastScene;
   return {
     samples,
+    colour:sceneTarget.texture,
+    get exposure() {return history.texture;},
     draw(scene, camera, { x, y }, time, night, travel) {
       sceneTarget.setSize(x, y);
       horizontal.setSize(Math.ceil(x/4),Math.ceil(y/4));

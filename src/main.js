@@ -9,21 +9,30 @@ import { WEATHER, windAt } from './domain/weather.js';
 import { byId } from './presentation/dom.js';
 import { setupFlightSound } from './presentation/flight-sound.js';
 import { setupMenuSound } from './presentation/menu-sound.js';
+import { setupPhonePortrait } from './presentation/phone-portrait.js';
 import { selectedWeather, setupTrials } from './presentation/flight-screen.js';
 import { bindViewerControls, setupViewerShell, showCameraMode, trackViewportFraction } from './presentation/viewer-shell.js';
 import { createAircraftPose } from './rendering/aircraft-pose.js';
 import { loadAircraftTemplate } from './rendering/aircraft/model.js';
 import { createCockpitDisplay } from './rendering/aircraft/display.js';
 import { addSkyReflection } from './rendering/sky.js';
+import { marshalLaunch, regatta } from './rendering/regatta.js';
+import { lakeFestival } from './rendering/lake-festival.js';
 import { createDaylight } from './rendering/daylight.js';
 import { createFlightRings } from './rendering/flight-rings.js';
+import { recoveryScene } from './rendering/recovery.js';
+import { crewStyle, prepareCrewStyle } from './rendering/crew-style.js';
 import { finishPilot } from './rendering/people.js';
 import { createChaseBoat } from './rendering/chase-boat.js';
 import { modelHull } from './rendering/collision-hull.js';
 import { loadAuthoredModel, loadVenueModel } from './rendering/authored-models.js';
 import { createLaunchCrew } from './rendering/crew.js';
+import { glideCues, splashCues } from './application/flight-feel.js';
+import { canopyFrame } from './rendering/canopy-rain.js';
 import { createFlightLens } from './rendering/flight-lens.js';
 import { createFlightCamera } from './rendering/flight-camera.js';
+import { courseFleet } from './rendering/course-fleet.js';
+import { createBestFlight } from './rendering/best-flight.js';
 import { createFlightTrail } from './rendering/flight-trail.js';
 import { addLakeAndSky, lakeReflectionLayer, sunDirection } from './rendering/lake.js';
 import { phone, phoneResolution, parkedPasses } from './rendering/phone-profile.js';
@@ -31,13 +40,14 @@ import { loadLandscape } from './rendering/landscape.js';
 import { terrainAssets } from './rendering/terrain/assets.js';
 import { bindLaunchButton } from './presentation/launch-button.js';
 import { deckHeight } from './rendering/launch-deck.js';
-import { createFlagInset } from './presentation/flag-inset.js';
 import { createPlatformFlag } from './rendering/platform-flag.js';
 import { createPlatform } from './rendering/platform.js';
 
 setupViewerShell();
 setupMenuSound();
 const sound = setupFlightSound();
+const portraitNotice = byId('portrait-notice');
+if (phone) setupPhonePortrait(portraitNotice);
 const host = byId('canvas-host');
 const drawWindOffset = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * WIND_GRID_SIZE;
 
@@ -56,17 +66,21 @@ async function start() {
   let workshop;
   let trials, graphicsState = 'ready';
   function syncPause() {
-    const paused = graphicsState !== 'ready' || sources.open || workshop?.open || menu.getAttribute('aria-expanded') === 'true' || settings.matches(':popover-open') || document.hidden;
+    const paused = byId('leave-match').open || portraitNotice.open || graphicsState !== 'ready' || sources.open || workshop?.open ||
+      menu.getAttribute('aria-expanded') === 'true' || settings.matches(':popover-open') || document.hidden;
     if (paused === flightClock.paused) return;
     flightClock.setPaused(paused);
+    document.body.toggleAttribute('data-flight-paused',paused);
     if (paused) {
       trials?.suspendInput();
       sound.silence();
     }
   }
   new MutationObserver(syncPause).observe(menu, { attributes: true, attributeFilter: ['aria-expanded'] });
+  new MutationObserver(syncPause).observe(byId('leave-match'), {attributes:true, attributeFilter:['open']});
   settings.addEventListener('toggle', syncPause);
   document.addEventListener('visibilitychange', syncPause);
+  document.addEventListener('portraitchange', syncPause);
   new MutationObserver(syncPause).observe(sources, { attributes: true, attributeFilter: ['open'] });
   syncPause();
   recovery.oncancel = event => event.preventDefault();
@@ -126,6 +140,7 @@ async function start() {
     loadAuthoredModel('ground-crew'), loadVenueModel('chase-boat'),
     import('./rendering/aircraft.js'),
     terrainAssets('terrain').json('flight-shore.json'),
+    prepareCrewStyle(),
   ];
   // Count resolved assets and the first rendered frame, independently of streaming scenery.
   const progress = byId('startup-progress');
@@ -133,8 +148,7 @@ async function start() {
   function showStep(step) {
     if (progress.hidden) return;
     progress.value = step;
-    byId('startup-step').textContent = step + ' / ' + progress.max;
-    byId('startup-message').textContent = step < assets.length ? '機体と会場を読み込み中…' : '景色を描画中…';
+    byId('startup').style.setProperty('--route', (100 * step / progress.max) + '%');
   }
   showStep(0);
   const [platformModel, crewModel, boatModel, { createAircraft }, shoreRings] = await Promise.all(
@@ -146,8 +160,18 @@ async function start() {
   );
   const platform = createPlatform({ shoreDistance: 168 }, platformModel);
   const flag = createPlatformFlag(platform);
-  const flagInset = createFlagInset(byId('flag-inset'));
-  facility.add(platform);
+  const festival=lakeFestival();
+  const sails=regatta();
+  const marshal=marshalLaunch();
+  facility.add(platform,festival,sails,marshal);
+  // Shoreline detail can arrive while the player picks a glider. Never
+  // hold up flight controls for a decorative mesh on a slow connection.
+  let life, lakeTick=-1, lifeWeather;
+  import('./rendering/lake-life.js').then(({lakeLife})=>{
+    life=lakeLife(phone);
+    life.visible=false;
+    facility.add(life);
+  }).catch(error=>console.warn('湖上の艇を読み込めませんでした',error));
   enableReflection(platform);
   platform.traverse(part => {
     if (part.isMesh) {
@@ -162,13 +186,16 @@ async function start() {
   const ryukai = createAircraft();
   let current;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let marks;
+  let marks, spectators;
   const boat = createChaseBoat(boatModel);
+  const driver=crewStyle?.dressHelmsman(boatModel);
   facility.add(boat.group);
+  const recover = recoveryScene(facility);
   enableReflection(boat.group);
   boat.update(null, 0, 0);
   const cameraRig = createFlightCamera({
     canvas: renderer.domElement, facility, modelBase, aircraft: ryukai, boat, reduceMotion, waterContact: () => trials?.cameraAtWater,
+    replaying: () => document.body.dataset.stage==='replay',
     groundAt: (x, z) => landscape?.ceiling.at(x, z) ?? 0,
     preparing: () => !byId('flight-settings').hidden, visibleTrackFraction: () => trackViewportFraction(host), onViewChange: showCameraMode,
   });
@@ -176,12 +203,19 @@ async function start() {
   const { camera, view, setView, startLandingCamera, moveCamera } = cameraRig;
   const listenerRight = new THREE.Vector3();
   const motorPosition = new THREE.Vector3(), wheelPosition = new THREE.Vector3();
-  let lastFrame = -Infinity, sceneTime = 0, lastImpactRun;
+  let lastFrame = -Infinity, sceneTime = 0, lastImpactRun, impactCues;
   const sceneStart = flightClock.now();
   const impactDirection = new THREE.Vector3(), impactPoint = new THREE.Vector3();
   const refreshPasses = phone && parkedPasses(camera);
   const renderScene = createFlightLens(renderer, phone);
-  function draw(exposure = 0) {
+  const sectionPlane = [new THREE.Plane(new THREE.Vector3(0,-1,0),6.35)];
+  function renderWorkshop(lens,room,cutaway) {
+    const saved=renderer.clippingPlanes;
+    if(cutaway) renderer.clippingPlanes=sectionPlane;
+    try { renderScene(room,lens,lastFrame,false,0); }
+    finally { renderer.clippingPlanes=saved; }
+  }
+  function draw(exposure = 0, canopy) {
     if (refreshPasses) {
       const parked = document.body.dataset.stage === 'setup' && graphicsState === 'ready';
       const refresh = refreshPasses(lastFrame, parked ? current : null, document.body.dataset.period, landscape);
@@ -190,7 +224,7 @@ async function start() {
     }
     const speed = current.display.sample?.groundSpeed ?? 0;
     const travel = view() === 'pilot' && !reduceMotion.matches ? speed * Math.min(.018, exposure) : 0;
-    renderScene(scene, camera, lastFrame, document.body.dataset.period === 'night', travel);
+    renderScene(scene, camera, lastFrame, document.body.dataset.period === 'night', travel, canopy);
     landscape?.streamTown?.(camera, lastFrame);
     if (landscape && !host.dataset.ready && !renderer.getContext().isContextLost()) host.dataset.ready = 'true';
   }
@@ -208,7 +242,10 @@ async function start() {
       lastFrame = timestamp;
       return;
     }
-    if (timestamp - lastFrame < 30) return;
+    // Keep the action on display cadence. Don't spend a second frame on an
+    // idle/pause view. The fixed-step flight integrator still owns simulation time.
+    const idle = trials.idleView && !workshop?.open;
+    if (portraitNotice.open || timestamp - lastFrame < (idle ? 30 : 14.5)) return;
     if (resolution) {
       const ratio = resolution(timestamp - lastFrame, host.clientWidth, host.clientHeight);
       if (ratio !== renderer.getPixelRatio()) {
@@ -224,33 +261,52 @@ async function start() {
     sceneTime = (now - sceneStart) / 1000;
     trials.tick(now);
     if (cockpitView.disabled !== trials.cameraAtWater) cockpitView.disabled = trials.cameraAtWater;
-    const exposure = .5 * frameSeconds * trials.motionRate;
-    const visualTime = reduceMotion.matches ? 0 : trials.waveTime();
-    const route = trials.boatRoute(now);
     const { sample, instruments } = current.display;
-    marks?.update(trials.ringLeg, sceneTime, reduceMotion.matches, trials.courseId);
-    const weatherMode = trials.weather;
-    const weather = WEATHER[weatherMode];
-    const windTime = sample?.windTime ?? sample?.t ?? 0;
-    const offset = sample?.gustOffset ?? 0;
-    // Reduced motion freezes decorative ripples, but the physical contact plane still follows the sample.
-    const waveClock = reduceMotion.matches ? windTime : trials.surfaceTime(windTime);
-    const indoor = workshop && (workshop.open || document.body.dataset.stage === 'setup');
-    if (indoor || trials.transportTime != null) sound.update(trials.soundPhase,sample,instruments,view(),0,0,0,0);
-    if (indoor) {
+    const route = trials.boatRoute(now);
+    recover(current,modelBase,camera,route.recovery,route.celebrate);
+    if (workshop && (workshop.open || document.body.dataset.stage === 'setup')) {
+      crewStyle?.setRain(false);
+      sound.update(trials.soundPhase,sample,instruments,view(),Infinity,0,0,0,false);
       renderer.shadowMap.autoUpdate = true;
-      workshop.draw(current,(lens,room) => renderScene(room,lens,timestamp,false,0));
+      workshop.draw(current,renderWorkshop);
       if (landscape && !host.dataset.ready) host.dataset.ready='true';
       return;
     }
     workshop?.invalidate();
-    const airflow = flag.update(weatherMode, offset, windTime, visualTime);
+    const exposure = .5 * frameSeconds * trials.motionRate;
+    const visualTime = reduceMotion.matches ? 0 : trials.waveTime();
+    marks?.update(trials.ringLeg, sceneTime, reduceMotion.matches, trials.courseId);
+    const weatherMode = trials.weather;
+    const weather = WEATHER[weatherMode];
+    const launch=trials.courseLaunch;
+    if (launch) spectators??=courseFleet(facility);
+    spectators?.update(launch,sample,visualTime,weather.period==='night');
+    festival.visible=!weather.rain && weather.period!=='night';
+    festival.position.x=24*Math.sin(visualTime*.031);
+    sails.visible=festival.visible;
+    marshal.visible=weather.period!=='night';
+    marshal.userData.patrol(visualTime);
+    // Match the replay clock. Distant paddles need no per-refresh uploads.
+    const tick=Math.floor(visualTime*(phone?24:36));
+    if(life && (tick!==lakeTick || lifeWeather!==weather)){
+      life.userData.update(visualTime,weather);
+      lifeWeather=weather;
+      lakeTick=tick;
+    }
+    sails.position.x=52*Math.sin(visualTime*.019);
+    const windTime = sample?.windTime ?? sample?.t ?? 0;
+    const offset = sample?.gustOffset ?? 0;
+    // Reduced motion freezes decorative ripples, but the physical contact plane still follows the sample.
+    const waveClock = reduceMotion.matches ? windTime : trials.surfaceTime(windTime);
+    crewStyle?.setRain(weather.rain);
+    if (trials.transportTime != null) sound.update(trials.soundPhase,sample,instruments,view(),Infinity,0,0,0,weather.rain);
+    flag.update(weatherMode, offset, windTime, visualTime);
     if (trials.transportTime != null) {
       const night = weather.period === 'night';
       const render = (lens, focus) => {
         lens.updateWorldMatrix(true,false);
         focus.getWorldPosition(wheelPosition);
-        setNight(night,landscape,wheelPosition);
+        setNight(night,landscape,wheelPosition,weather.rain,weather.period);
         lake.update(lens,wheelPosition,{ visualTime,waveClock,weather,fluctuation:0,angle:0,offset,age:-1,
           platformYaw:facility.rotation.y,heading:0 });
         renderer.shadowMap.autoUpdate = true;
@@ -264,19 +320,23 @@ async function start() {
       return;
     }
     const boatSpeed = boat.update(route.samples, route.time, waveClock, firstLand, route.stopTime,
-      reduceMotion.matches ? undefined : weatherMode, offset);
+      reduceMotion.matches ? undefined : weatherMode, offset, route.recovery);
     lake.setWake(boat.wakeOrigin, THREE.MathUtils.smoothstep(boatSpeed, 0.4, 6));
-    cameraRig.update();
+    const cues = trials.gliding ? glideCues(sample) : null;
+    const wash = trials.cockpitWash;
+    cameraRig.update(cues, wash, impactCues, trials.waterShot);
+    const shot = trials.crewShot;
+    crewStyle?.watchCourse(current.pilot,driver,visualTime,sample?.bank ?? 0,shot?.wing);
+    const restoreCrew = cameraRig.showCrew(current.crew, shot);
     current.model.userData.exposeRotor?.(camera, sample?.rpm, exposure);
     const range = camera.position.distanceTo(boat.engineOrigin.getWorldPosition(motorPosition));
     listenerRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
     const boatSide = motorPosition.sub(camera.position).dot(listenerRight) / Math.max(range, .01);
     sound.update(trials.soundPhase, sample, instruments, view(), range, boatSpeed,
-      camera.position.distanceTo(modelBase.getWorldPosition(wheelPosition)), boatSide);
+      camera.position.distanceTo(modelBase.getWorldPosition(wheelPosition)), boatSide, weather.rain, cues);
     const period = weather.period ?? 'day';
     if (document.body.dataset.period !== period) document.body.dataset.period = period;
-    setNight(period === 'night', landscape, wheelPosition);
-    flagInset(trials.showFlag, flag, airflow, sample?.heading ?? 0);
+    setNight(period === 'night', landscape, wheelPosition,weather.rain,weather.period);
     const age = reduceMotion.matches ? -1 : trials.contactAge(now);
     const run = trials.contactRun;
     if (age >= 0 && run && run !== lastImpactRun) {
@@ -295,8 +355,12 @@ async function start() {
     lake.update(camera, wheelPosition, {
       visualTime, waveClock, weather, fluctuation, angle, offset, age, splashes: sample?.splashes,
       platformYaw: facility.rotation.y, heading: sample?.heading ?? 0,
+      semiSpan: cues && !sample.rpm ? (current.model.userData.wingSpan??25.1)*.5*Math.cos(sample.bank??0) : 0,
+      skim: reduceMotion.matches ? 0 : cues?.skim ?? 0,
     });
-    draw(exposure);
+    draw(exposure,canopyFrame(weather,view(),restoreCrew,visualTime,sample,current.display.face,
+      wash == null ? null : { ...impactCues, progress:wash }, cues));
+    restoreCrew?.();
   }
 
   const setNight = createDaylight({ scene, skyLight: ambient, directLight: sun, platform, lake });
@@ -323,16 +387,19 @@ async function start() {
       facility.add(marks.group);
     }
     const previous = fleet.get(id);
-    if (!previous) finishPilot(model);
-    const crew = previous?.crew ?? createLaunchCrew(crewModel, id === 'custom' ? 'ryukai' : id);
+    if (!previous) {
+      finishPilot(model);
+      crewStyle?.dressPilot(model,id);
+    }
+    const crew = previous?.crew ?? createLaunchCrew(crewModel, id === 'custom' ? 'ryukai' : id, crewStyle && (members => crewStyle.dressTeam(members,id)));
     enableReflection(model);
     enableReflection(crew.group);
     const hull = modelHull(model);
     const session = new FlightSession(hull, selectedWeather(), drawWindOffset, firstLand, id, platform.userData.contact(hull), { design });
-    const display = previous?.display ?? createCockpitDisplay(model, { aircraftId: id, northInCourse: facility.rotation.y, shoreRings, describe,
-      courseSelected: () => trials?.selectedCourse });
+    const display = previous?.display ?? createCockpitDisplay(model, { aircraftId: id, designSpeed: () => workshop.design?.designSpeed, currentDesign: () => workshop.design, northInCourse: facility.rotation.y, shoreRings, describe,
+      weather: () => trials?.weather ?? selectedWeather(), courseSelected: () => trials?.selectedCourse });
     const aircraftPose = createAircraftPose({ modelBase, aircraft: model, crew, view, moveCamera, display });
-    return { model, crew, session, display, aircraftPose };
+    return { model, crew, session, display, aircraftPose, pilot:model.getObjectByName('sport-head') };
   }
   async function selectAircraft(id, design) {
     if (design || !fleet.has(id)) fleet.set(id, await loadAircraft(id, design));
@@ -344,6 +411,7 @@ async function start() {
       modelBase.add(current.model);
       facility.add(current.crew.group);
       cameraRig.setAircraft(current.model);
+      crewStyle?.warmCrew(id);
     }
     current.display.invalidate();
     return current;
@@ -353,7 +421,12 @@ async function start() {
     distanceToBoat: s => Math.hypot(s.right - boat.group.position.x, s.forward + boat.group.position.z),
     crewAnswer: (side, time) => current.crew.answer(side, time),
     crewTime: time => current.crew.update(current.session.launch, time, (side, contact) => sound.step(side, contact, view())),
-    playSplash: sample => sound.splash(sample),
+    playSplash(sample) {
+      const {strikeSpeed,side} = waterImpact(sample);
+      impactCues = splashCues(strikeSpeed,sample.groundSpeed ?? sample.speed ?? 0,side);
+      sound.splash(impactCues);
+    },
+    makeGhost: (...args) => createBestFlight(facility, ...args, lake),
     makeTrail: (run, color) => createFlightTrail(run, color, facility),
     sceneSeconds: () => sceneTime, flightClock,
   });
@@ -364,12 +437,17 @@ async function start() {
   byId('startup').inert = true;
   document.dispatchEvent(new Event('flight-ready'));
   for (const panel of document.querySelectorAll('.topbar, .workspace')) panel.inert = false;
-  if (workshop.hasSharedDesign) workshop.openSharedDesign();
+  function openInitialDesign() {
+    if (workshop.hasSharedDesign) workshop.openSharedDesign();
+    else if (import.meta.env.DEV && new URLSearchParams(location.search).has('design')) byId('create-glider').click();
+  }
+  if (portraitNotice.open) portraitNotice.addEventListener('close', openInitialDesign, { once: true });
+  else openInitialDesign();
 }
 
 start().catch(error => {
   console.error(error);
   byId('startup-message').textContent = '3Dを準備できませんでした';
-  byId('startup-progress').hidden = byId('startup-step').hidden = true;
+  byId('startup-progress').hidden = true;
   byId('startup-retry').hidden = false;
 });

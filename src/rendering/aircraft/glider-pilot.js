@@ -33,6 +33,7 @@ export function bindGliderPilot(aircraft, id) {
   const upperLength = ryukai ? .238 : .265, lowerLength = ryukai ? .200 : .25;
   const shoulder = new Vector3(), bend = new Vector3();
   const poseArm = armSolver(new Vector3(0, 0, 1), !ryukai);
+  const hands=matchingParts(pilot,ryukai?'pilot-grip-skin':'hand');
   function poseArms() {
     torso.updateMatrix();
     // Tuck elbows as the pilot pulls back against the fixed handles.
@@ -43,7 +44,14 @@ export function bindGliderPilot(aircraft, id) {
       if (ryukai) bend.set(-side*(.17+.12*pull), 1, 0);
       else bend.set(side*(.26-.10*pull), -.8, .5);
       poseArm(uppers[i], lowers[i], shoulder, wrist, bend, upperLength, lowerLength);
+      const sleeve=uppers[i].morphTargetInfluences;
+      if(sleeve){
+        const span=shoulder.distanceTo(wrist)/(upperLength+lowerLength);
+        sleeve[0]=1-MathUtils.smoothstep(span,.4,.98);
+      }
     }
+    const tension=MathUtils.clamp(.19+.58*Math.abs(pull)+3*Math.abs(torso.rotation.x),0,1);
+    for(const hand of hands)if(hand.morphTargetInfluences)hand.morphTargetInfluences[0]=tension;
   }
   pilot.userData.setBodyOffset = metres => {
     moving.position.z = ryukai ? limitBodyShift(metres) : MathUtils.clamp(metres, -.14, .14);

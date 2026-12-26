@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { bindPilotControls } from '../src/presentation/pilot-controls.js';
 import { bindPedalControls } from '../src/presentation/pedal-controls.js';
 
@@ -10,13 +11,14 @@ function fixture(t) {
     setPointerCapture(pointerId) { this.captured = pointerId; },
     querySelectorAll: () => [],
   });
-  const document = {
-    body: { dataset: {} }, getElementById: element,
+  const document = Object.assign(new EventTarget(), {
+    body: { dataset: {}, toggleAttribute() {} }, getElementById: element, querySelectorAll: () => [],
     querySelector: () => document.openMenu,
     elementFromPoint: () => document.hit,
-  };
+  });
   for (const [key, value] of Object.entries({
     window: new EventTarget(), document, matchMedia: () => new EventTarget(),
+    localStorage: { getItem: () => null }, MutationObserver: class { observe() {} },
   })) {
     const original = Object.getOwnPropertyDescriptor(globalThis, key);
     Object.defineProperty(globalThis, key, { configurable: true, value });
@@ -41,6 +43,50 @@ function fixture(t) {
   }
   return { state, controls, element, canvas, touch };
 }
+
+test('方向調整中にメニューを閉じるとSpaceで発進でき、Tabで戻ったボタンのSpaceは奪わない', async t => {
+  const { state, element } = fixture(t);
+  const css = registerHooks({
+    load(url, context, next) {
+      if (url.endsWith('.css')) return { format:'module', source:'', shortCircuit:true };
+      return next(url, context);
+    },
+  });
+  t.after(() => css.deregister());
+  const { setupViewerShell } = await import('../src/presentation/viewer-shell.js');
+  element('viewer').closest = () => null;
+  const toggle = element('camera-hud-toggle'), confirm = element('confirm-heading');
+  toggle.parentElement = new EventTarget();
+  toggle.getAttribute = key => toggle[key];
+  toggle.setAttribute = (key, value) => { toggle[key] = value; };
+  for (const button of [toggle, confirm]) button.focus = () => { document.activeElement = button; };
+  document.body.dataset.stage = 'align';
+  setupViewerShell();
+  window.closest = selector => selector === 'button:not(#confirm-heading)' && document.activeElement !== confirm;
+  const space = () => window.dispatchEvent(Object.assign(new Event('keydown', { cancelable:true }), { code:'Space', key:' ' }));
+  toggle.focus();
+  toggle.onclick();
+  toggle.onclick();
+  assert.equal(document.activeElement, confirm);
+  assert.equal(space(), false);
+  assert.equal(state.launches, 1);
+  toggle.focus();
+  assert.equal(space(), true);
+  assert.equal(state.launches, 1);
+  const left = element('direction-left');
+  document.activeElement = left;
+  assert.equal(space(), true);
+  left.onclick({ detail:0 });
+  assert.equal(state.heading, -.1);
+  assert.equal(state.launches, 1);
+  toggle.onclick();
+  document.dispatchEvent(Object.assign(new Event('keydown'), {key:'Escape'}));
+  assert.equal(document.activeElement, confirm);
+  document.body.dataset.stage = 'flight';
+  toggle.onclick();
+  document.dispatchEvent(Object.assign(new Event('keydown'), {key:'Escape'}));
+  assert.equal(document.activeElement, toggle);
+});
 
 test('発進案内の上から横スワイプしても向きだけ変わり、次のタップで発進する', t => {
   const { state, touch, canvas, element } = fixture(t);

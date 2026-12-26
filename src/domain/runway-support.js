@@ -8,8 +8,8 @@ export function isOnPavement(right, forward) {
 // Illustrative waiting stations along the 850 m runway, measured from its
 // south threshold. Catchers initially wait just outside the paved strip.
 export const catcherStations = Object.freeze([64, 190, 320, 450, 580, 710, 825]);
-export const catcherRunSpeed = 4.5;
-export const catcherVerge = 18.2;
+const catcherRunSpeed = 4.5;
+const catcherVerge = 18.2;
 
 const vergeRunLength = 100;
 const vergePaceRatio = .5;

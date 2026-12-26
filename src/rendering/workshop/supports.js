@@ -1,0 +1,81 @@
+import { Matrix4, Vector3 } from 'three';
+
+// Intersect the unloaded skin with the centre plane of each padded saddle.
+// Sampling the nearest vertex misses the inboard panels of long spars.
+// getVertexPosition also includes the design preview's bend and twist.
+function seat(meshes, bayInverse, x, centre, halfDepth) {
+  const point = new Vector3(), local = new Matrix4();
+  let y = Infinity, z;
+  for (const mesh of meshes) {
+    const {index,attributes} = mesh.geometry;
+    const count = index?.count ?? attributes.position.count;
+    local.multiplyMatrices(bayInverse,mesh.matrixWorld);
+    // Neither bending nor twisting moves vertices sideways. Avoid expanding
+    // every GLB triangle on each drag when it misses this lateral station.
+    const axis=local.elements;
+    const aligned=axis[4]===0 && axis[8]===0;
+    const id=i=>index?index.getX(i):i;
+    const lateral=i=>attributes.position.getX(id(i))*axis[0]+axis[12];
+    const vertex=i=>mesh.getVertexPosition(id(i),point).applyMatrix4(local);
+    for (let i=0;i<count;i+=3) {
+      // Reuse a single scratch vertex while dragging the design controls.
+      if(aligned && (lateral(i)<=x)===(lateral(i+1)<=x) && (lateral(i)<=x)===(lateral(i+2)<=x))continue;
+      vertex(i+2);
+      let ax=point.x, ay=point.y, az=point.z;
+      for (let k=0;k<3;k++) {
+        const b=vertex(i+k);
+        if ((ax<=x)!==(b.x<=x)) {
+          const t=(x-ax)/(b.x-ax);
+          const h=ay+t*(b.y-ay), depth=az+t*(b.z-az);
+          if (h<y && Math.abs(depth-centre)<=halfDepth) { y=h; z=depth; }
+        }
+        ax=b.x; ay=b.y; az=b.z;
+      }
+    }
+  }
+  return z==null ? null : {y,z};
+}
+
+function supportPoints(model,bay) {
+  model.updateWorldMatrix(true,true);
+  const inverse=new Matrix4().copy(bay.matrixWorld).invert();
+  const panels=[], belly=[];
+  const wing=model.getObjectByName('main-wing');
+  wing?.traverseVisible(o=>{ if(o.isMesh)panels.push(o); });
+  model.traverseVisible(o=>{
+    if(o.isMesh && /^(pilot-pod|qx-cowling|qx-cowling-details-trim)$/.test(o.name))belly.push(o);
+  });
+  const wingFrame=new Matrix4().multiplyMatrices(inverse,wing?.matrixWorld??model.matrixWorld);
+  const pod=model.getObjectByName('pilot-pod');
+  const bodyFrame=new Matrix4().multiplyMatrices(inverse,pod?.matrixWorld??model.matrixWorld);
+  const contact=(parts,frame,x,z,depth)=>{
+    const point=new Vector3(x,0,z).applyMatrix4(frame);
+    const underside=seat(parts,inverse,point.x,point.z,depth);
+    return underside && {...underside,x:point.x};
+  };
+  const station=Math.min(5.4,(model.userData.wingSpan??26)*.28);
+  return [
+    ...[-station,station].map(x=>contact(panels,wingFrame,x,0,1)),
+    contact(belly,bodyFrame,0,pod?0:-.6,.42)
+  ];
+}
+
+export function fitStands(bay,stands) {
+  let previous, revision;
+  const priorPose=new Matrix4();
+  return (model,key) => {
+    model.updateMatrix();
+    if (model===previous && revision===key && priorPose.equals(model.matrix)) return;
+    priorPose.copy(model.matrix);
+    previous=model; revision=key;
+    supportPoints(model,bay).forEach((point,i)=>{
+      const stand=stands[i];
+      stand.visible=!!point;
+      if(!point)return;
+      stand.position.set(point.x,0,point.z);
+      // Compress the foam by 4 mm. Its unscaled top is .99 + .05 / 2.
+      stand.scale.y=(point.y+.004)/1.015;
+      stand.updateMatrixWorld(true);
+    });
+  };
+}

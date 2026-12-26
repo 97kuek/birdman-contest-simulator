@@ -3,7 +3,7 @@ import { addTerrainHaze, terrainAssets, terrainMaterials } from './terrain/asset
 import { prepareLakeRelief } from './terrain/lake-relief.js';
 import { addTreeCrowns, shoreShadows } from './terrain/shore-light.js';
 import { sunDirection } from './lake.js';
-import { addLakefrontBuildings } from './terrain/lakeside-architecture.js';
+import { addLakefrontBuildings, paintLakefrontFacades } from './terrain/lakeside-architecture.js';
 import { addHarbour } from './terrain/harbour.js';
 import { addHikone } from './terrain/hikone.js';
 import { sceneryCeiling } from './camera-clearance.js';
@@ -35,6 +35,7 @@ export async function loadLandscape() {
   group.userData.shallows = { photo, mask, bounds: bounds.shallows, landMask, landBounds: bounds.land };
   addFlatlandDetail(group, ground);
   shoreShadows(group, bounds.shallows, sunDirection, phone, quayShade);
+  paintLakefrontFacades(group);
   addLakefrontBuildings(group, phone);
   addHikone(group, town, phone);
   group.ceiling = sceneryCeiling(group);

@@ -1,0 +1,14 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><base href="/"><link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>翼持ち ｜ モデル比較</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#143e53;background:linear-gradient(165deg,#b6e5f7,#ddf3fa 48%,#f0f7f4 85%);font:600 15px system-ui,sans-serif;height:100dvh;display:grid;grid-template-rows:auto 1fr auto;overflow:hidden}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:6px}header,footer{padding:18px 4vw}header{background:#ffffff6b}h1{margin:0;font-size:20px;letter-spacing:.07em}button{font:inherit;border:0;cursor:pointer;background:transparent;color:inherit;padding:10px 14px;border-radius:24px;min-height:44px}button[aria-pressed=true]{background:#14526b;color:white}button:hover{box-shadow:0 0 0 2px #2993ac}
+main{position:relative;min-height:0}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}main::after{position:absolute;top:6%;bottom:7%;width:1px;content:'';left:50%;background:#20465c26;pointer-events:none}
+main[data-close] section{background:linear-gradient(transparent,#f0f7f4 53%);padding-top:54px}section{display:grid;grid-template-columns:1fr 1fr;text-align:center;position:absolute;bottom:0;width:100%;pointer-events:none;font-size:19px}small{display:block;font-weight:500;font-size:13px;color:#46697b;margin-top:4px;font-variant-numeric:tabular-nums}
+footer a{color:#14526b;text-underline-offset:4px}footer{font-weight:500;font-size:13px;color:#446075}#play{background:#fff;min-width:82px} @media(max-width:620px){header,footer{padding:9px 12px;font-size:12px}button{padding:6px 9px}h1{font-size:14px}section{font-size:15px}small{font-size:11px}main::after{top:16%;bottom:12%}}
+</style></head>
+<body><header><h1>翼持ち</h1><nav><button id="standing" aria-pressed="true">全身</button><button id="closeup" aria-pressed="false">表情</button><button id="carry" aria-pressed="false">搬入</button></nav></header>
+<main><canvas></canvas><section><div>現行<small id="before"></small></div><div>スポーツ調の試作<small id="after"></small></div></section></main>
+<footer><span>ドラッグで回転</span><a href="/?crew=sport" target="_blank" rel="noopener">搬入をゲームで見る ↗</a><button id="play">自動回転</button></footer>
+<script type="module" src="/analysis/crew-study/view.js"></script></body></html>

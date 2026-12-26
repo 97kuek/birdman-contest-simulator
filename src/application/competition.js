@@ -1,7 +1,11 @@
+import { toCm } from './marks.js';
 import { courseVersion } from '../domain/courses.js';
 export const RANKED_WIND = 0;
 const limit = 5;
 
+export function rankingMark(category, score) {
+  return category.aircraftId === 'ren' ? Math.round(score * 100) : toCm(score);
+}
 export function scoreValue(row) { return row.cs ?? row.cm; }
 export function compareScores(a, b) {
   return a.cs == null ? b.cm - a.cm : a.cs - b.cs;
@@ -30,7 +34,7 @@ export function leaderboard(getStorage) {
   }
   function add(category, score, angle) {
     const unit = category.aircraftId === 'ren' ? 'cs' : 'cm';
-    const entry = { [unit]: Math.round(score * 100), angle, time: Date.now() };
+    const entry = { [unit]: rankingMark(category, score), angle, time: Date.now() };
     if (!valid(category, entry)) return null;
     const rows = read(category);
     const place = rows.filter(row => compareScores(row, entry) < 0).length + 1;

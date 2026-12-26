@@ -1,7 +1,9 @@
+import { panelFixtures } from './panel-fixtures.js';
 import { LOD, Vector3 } from 'three';
 import { cachedModel, loadVenueModel } from '../authored-models.js';
 
-const readDetail = cachedModel(loadVenueModel);
+const venueDetail = cachedModel(loadVenueModel);
+const readDetail = name => name==='instrument-air-data' ? panelFixtures() : venueDetail(name);
 const centre = new Vector3();
 const retryDelayMs = 10000;
 

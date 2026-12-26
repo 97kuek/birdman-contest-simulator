@@ -18,12 +18,12 @@ export const trainerSettings = {
   tail:     { label:'水平尾翼幅', unit:'m', min:2.8, max:3.7, step:.05, initial:3.2, part:'tail' },
 };
 
-export const trainerColors = {
+const trainerColors = {
   wing:'#e9e6d3', tip:'#d84620', body:'#c43417', boom:'#25353d', tail:'#e6e3cb', fin:'#c43417',
 };
 
 export function sparZ(f) { return .36*f**3; }
-export function trainerChord(f) { return .93-.648*f*f; }
+function trainerChord(f) { return .93-.648*f*f; }
 
 // Local section coordinates from the spar. Negative sine is the underside.
 export function wingSection(d,f,u,sine) {

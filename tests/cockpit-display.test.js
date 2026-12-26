@@ -7,6 +7,7 @@ import { createAircraft } from '../src/rendering/aircraft.js';
 import { createCockpitDisplay } from '../src/rendering/aircraft/display.js';
 import { createQx25Aircraft } from '../src/rendering/aircraft/qx25.js';
 import { createRenAircraft } from '../src/rendering/aircraft/ren.js';
+import { instrumentCue } from '../src/presentation/flight-sound.js';
 
 test('全機の計器でCanvasの左上をGLB表示面の左上に写す', t => {
   globalThis.document = { createElement: () => ({ getContext: () => ({}) }) };
@@ -154,4 +155,127 @@ test('聯の計器は次の輪への修正方向とペナルティ・中心通�
   assert.equal(finish.time,'');
   assert.equal(finish.cue,'');
   assert.equal(finish.label,'完走 48.2 秒');
+});
+
+test('滑空機の手元計器は機首基準の風を描き、離台後も巡航帯と昇降を併記する', t => {
+  const labels = [];
+  const ctx = new Proxy({fillText: text=>labels.push(text),createLinearGradient:()=>({addColorStop(){}})},
+    {get:(target,key)=>target[key]??(()=>{})});
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  t.after(()=>{delete globalThis.document;});
+  const plane=createQx25Aircraft();
+  const display=createCockpitDisplay(plane,{aircraftId:'qx25',weather:()=> 'head',describe(){}});
+  const draw=sample=>{
+    labels.length=0;
+    display.update({heading:0,speed:10,bottomHeight:6,forward:0,right:0,...sample});
+    plane.getObjectByName('cockpit-screen').onBeforeRender();
+    return [...labels];
+  };
+  assert.deepEqual(draw({}),['向かい風','弱い','速さ m/s','10.0','高さ m','6.0']);
+  draw({t:1,verticalSpeed:-.2});
+  assert.equal(display.instruments.stable,true);
+  draw({t:1,verticalSpeed:-2.7});
+  assert.equal(display.instruments.stable,false);
+  draw({t:1,verticalSpeed:-.2,bank:.35});
+  assert.equal(display.instruments.stable,false);
+  assert.equal(draw({heading:Math.PI/2})[0],'左から');
+  assert.deepEqual(draw({t:1,distance:10.3,verticalSpeed:-.4}),['飛距離  10 m','速さ m/s','10.0','高さ m','6.0']);
+  assert.deepEqual(draw({t:1.1,distance:11,verticalSpeed:.5}),['飛距離  11 m','速さ m/s','10.0','高さ m','6.0']);
+});
+
+test('水面1 mの水平飛行は静かに保ち、降下時だけ計器と警報音が同時に切り替わる', t => {
+  globalThis.document = {createElement:()=>({getContext:()=>({})})};
+  t.after(()=>{delete globalThis.document;});
+  for (const [aircraftId, create] of [['ryukai',createAircraft],['qx25',createQx25Aircraft]]) {
+    let description;
+    const panel=createCockpitDisplay(create(),{aircraftId,describe:text=>{description=text;}});
+    const read=(verticalSpeed,values={})=>{
+      panel.update({t:5,heading:0,pitch:0,bank:0,bottomHeight:1,height:1.5,speed:8,verticalSpeed,...values});
+      return instrumentCue(panel.instruments,5);
+    };
+    for (const speed of [0,-.12,.5]) {
+      assert.equal(read(speed),undefined);
+      assert.doesNotMatch(description,/低高度|着水注意/);
+    }
+    const caution=read(-.6);
+    assert.equal(caution[0],710);
+    assert.match(description,/低高度/);
+    const urgent=read(-1.5);
+    assert.ok(urgent[1]<caution[1]);
+    assert.match(description,/着水注意/);
+    assert.deepEqual(read(0,{bottomHeight:.15}),urgent);
+    assert.equal(read(0,{bottomHeight:0}),undefined);
+    assert.equal(read(-.12),undefined);
+    assert.doesNotMatch(description,/低高度|着水注意/);
+  }
+});
+
+test('滑空機の巡航目安は機体と設計に追従し、警告と操縦量はリプレイ位置で再描画する', t => {
+  const labels = [], markers = [];
+  let description;
+  const ctx = new Proxy({
+    fillText: text => labels.push(text), arc: (x,y) => markers.push([x,y]),
+    createLinearGradient: () => ({ addColorStop() {} }),
+  }, { get:(target,key) => target[key] ?? (()=>{}) });
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  t.after(() => { delete globalThis.document; });
+  let design = 8.2;
+  function panel(aircraftId) {
+    const plane = aircraftId === 'qx25' ? createQx25Aircraft() : createAircraft();
+    const display = createCockpitDisplay(plane, { aircraftId, designSpeed: () => design,
+      describe: value => { description = value; } });
+    return sample => {
+      labels.length = 0;
+      display.update({ heading:0, pitch:0, bank:0, speed:9.5, bottomHeight:6, height:6.45, ...sample });
+      plane.getObjectByName('cockpit-screen').onBeforeRender();
+      return [...labels];
+    };
+  }
+  panel('ryukai')({});
+  assert.ok(description.includes('巡航目安 10–11 m/s'));
+  const custom = panel('custom');
+  custom({});
+  assert.ok(description.includes('巡航目安 7.7–8.7 m/s'));
+  design = 12;
+  custom({});
+  assert.ok(description.includes('巡航目安 11.5–12.5 m/s'));
+  const qx = panel('qx25');
+  const low = { bottomHeight:1.1, stallExcess:.03 };
+  assert.doesNotMatch(qx(low).join(), /低高度|失速/);
+  assert.match(qx({ ...low, t:2 }).join(), /失速注意,9\.5,低高度,1\.1/);
+  assert.match(description, /失速注意。低高度。.*巡航目安 9–10/);
+  assert.ok(markers.length>0);
+  const move = { ...low, t:2, bodyShift:-.09, rudderDeg:17 };
+  qx(move);
+  assert.match(description,/体重移動 前90 mm、.*ラダー 右17°/);
+  qx({ ...move, elevatorDeg:-6 });
+  assert.match(description, /体重移動 前90 mm、昇降舵 下げ6°、ラダー 右17°/);
+  assert.doesNotMatch(qx({ ...move, t:.1, elevatorDeg:-6 }).join(), /失速/);
+  assert.doesNotMatch(description, /失速/);
+  assert.doesNotMatch(qx({ ...low, t:4, bottomHeight:0 }).join(), /低高度|失速/);
+});
+
+test('夜間の発進台では最初の描画から飛行時と同じ夜間配色を使う', t=>{
+  const colours=[];
+  const ctx=new Proxy({
+    fillText(value){if(value==='10.0')colours.push(this.fillStyle);},
+    createLinearGradient:()=>({addColorStop(){}}),
+  },{get:(obj,key)=>obj[key]??(()=>{})});
+  globalThis.document={body:{dataset:{period:'day'}},createElement:()=>({getContext:()=>ctx})};
+  t.after(()=>{delete globalThis.document;});
+  const plane=createAircraft();
+  let mode='night-easy';
+  const display=createCockpitDisplay(plane,{aircraftId:'ryukai',weather:()=>mode,describe(){}});
+  const paint=t=>{
+    display.update({t,heading:0,speed:10,bottomHeight:6,forward:0,right:0});
+    display.face.onBeforeRender();
+  };
+  paint();
+  document.body.dataset.period='night';
+  paint(1);
+  mode='day-easy';
+  paint();
+  assert.equal(colours.length,3);
+  assert.equal(colours[0],colours[1]);
+  assert.notEqual(colours[0],colours[2]);
 });

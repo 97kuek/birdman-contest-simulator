@@ -4,18 +4,14 @@ import { bindWingFlex } from './aircraft/wing-flex.js';
 import { wingBendShape, wingTwistShape } from '../domain/wing-structure.js';
 import { trainerSettings, wingRise, sparZ, wingSection } from '../domain/trainer.js';
 
-// Loft a set of closed sections. The four relative shape keys use the same
-// metre/radian convention as the contact tree and flight integrator.
-function loft(rows, sides, vertex, flexible = false) {
+function loft(rows, sides, vertex) {
   const positions = [], colors = [], faces = [];
-  const shapes = [[],[],[],[]];
   for (let i=0; i<rows.length; i++) {
     for (let j=0; j<sides; j++) {
       const k = i*sides+j, n = i*sides+(j+1)%sides;
-      const { xyz, paint, morph } = vertex(rows[i],2*Math.PI*j/sides,i);
+      const { xyz, paint } = vertex(rows[i],2*Math.PI*j/sides,i);
       positions.push(...xyz);
       colors.push(...paint.toArray());
-      if (flexible) morph.forEach((v,index) => shapes[index].push(...v));
       if (i) faces.push(k-sides,n-sides,k,k,n-sides,n);
     }
   }
@@ -24,10 +20,6 @@ function loft(rows, sides, vertex, flexible = false) {
   geometry.setAttribute('position',attribute(positions));
   geometry.setAttribute('color',attribute(colors));
   geometry.setIndex(faces);
-  if (flexible) {
-    geometry.morphTargetsRelative = true;
-    geometry.morphAttributes.position = shapes.map(attribute);
-  }
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -36,6 +28,12 @@ const color = hex => new T.Color(hex);
 const stations = count => Array.from({length:count+1},(_,i)=>i/count);
 export { sparZ };
 
+// Keep every rib and all four flex modes. The cross section, paint and
+// flex constants are shared across vertices at a station, not across edits.
+const ring=Array.from({length:28},(_,j)=>{
+  const t=2*Math.PI*j/28;
+  return {u:.5-.5*Math.cos(t),sine:Math.sin(t)};
+});
 function wingPanel(d, sign) {
   const rows = new Set([d.joint/100,.81,.811,.84,.841,.875,.876,.99,.998,1]);
   for (const f of stations(48)) {
@@ -43,21 +41,44 @@ function wingPanel(d, sign) {
     if (f) rows.add(f-.001);
     if (f<1) rows.add(f+.001);
   }
-  return loft([...rows].sort((a,b)=>a-b),28,(f,t) => {
-    const x = sign*d.span*f/2;
-    const u = .5-.5*Math.cos(t);
-    const {dy,dz} = wingSection(d,f,u,Math.sin(t));
-    const y = .555+wingRise(d,x)+dy;
-    const paint = color(f>=.876 || (f>=.811 && f<=.84) ? d.colors.tip : d.colors.wing);
-    if (Math.abs(f*48-Math.round(f*48))<.001) paint.multiplyScalar(.69);
-    if (u<.018 || u>.96) paint.multiplyScalar(.78);
-    const out = Math.max(0,Math.abs(x)-.6), rise = y-.555;
-    const twist = wingTwistShape(f);
-    return { xyz:[x,y,sparZ(f)+dz], paint, morph:[
-      [0,wingBendShape('ryukai',f),0], [0,-dz*twist,dy*twist],
-      [-sign*(out+rise),out-rise,0], [sign*(rise-out),-out-rise,0],
-    ] };
-  },true);
+  const sides=ring.length, count=rows.size*sides;
+  const attribute=()=>new T.BufferAttribute(new Float32Array(count*3),3);
+  const xyz=attribute(), paint=attribute(), bend=attribute(), twist=attribute();
+  const up=attribute(), down=attribute();
+  const faces=new Uint16Array((count-sides)*6);
+  const base=color(d.colors.wing), tip=color(d.colors.tip);
+  let k=0,index=0;
+  for(const f of [...rows].sort((a,b)=>a-b)) {
+    const x=sign*d.span*f/2, y0=.555+wingRise(d,x), z0=sparZ(f);
+    const out=Math.max(0,Math.abs(x)-.6);
+    const factor=wingTwistShape(f), slope=wingBendShape('ryukai',f);
+    const tint=(f>=.876 || (f>=.811 && f<=.84) ? tip : base).clone();
+    if(Math.abs(f*48-Math.round(f*48))<.001) tint.multiplyScalar(.69);
+    for (const {u,sine} of ring) {
+      const {dy,dz}=wingSection(d,f,u,sine);
+      const y=y0+dy, rise=y-.555, shade=u<.018 || u>.96 ? .78 : 1;
+      xyz.setXYZ(k,x,y,z0+dz);
+      paint.setXYZ(k,tint.r*shade,tint.g*shade,tint.b*shade);
+      bend.setY(k,slope);
+      twist.setXYZ(k,0,-dz*factor,dy*factor);
+      up.setXYZ(k,-sign*(out+rise),out-rise,0);
+      down.setXYZ(k,sign*(rise-out),-out-rise,0);
+      if (k>=sides) {
+        const n=(k+1)%sides?k+1:k+1-sides;
+        faces[index++]=k-sides;faces[index++]=n-sides;faces[index++]=k;
+        faces[index++]=k;faces[index++]=n-sides;faces[index++]=n;
+      }
+      k++;
+    }
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute('position',xyz);
+  geometry.setAttribute('color',paint);
+  geometry.setIndex(new T.BufferAttribute(faces,1));
+  geometry.morphTargetsRelative=true;
+  geometry.morphAttributes.position=[bend,twist,up,down];
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 // All tail coordinates rotate about the same transverse attachment line.
@@ -112,6 +133,7 @@ export function trainerModel() {
   }
   const film = new T.MeshStandardMaterial({vertexColors:true, side:T.DoubleSide, roughness:.43});
   const shellFilm = film.clone();
+  const tailFilm = film.clone();
   const wing = model.getObjectByName('main-wing');
   const rudder = model.getObjectByName('rudder-hinge');
   const pilot = model.getObjectByName('pilot');
@@ -156,7 +178,7 @@ export function trainerModel() {
     }
     if (changed('body')) replace(pod,shell(d,false),shellFilm);
     if (changed('tail','fin','tailIncidence')) {
-      replace(tail,stabilizer(d,false));
+      replace(tail,stabilizer(d,false),tailFilm);
     }
     if (changed('tail','fin')) {
       replace(fin,stabilizer(d,true));

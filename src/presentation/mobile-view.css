@@ -66,3 +66,28 @@ body[data-camera=pilot]:not([data-arrows]) #touch-controls { display:none; }
   #drag-stick:not([hidden]) + #drag-hint { visibility:hidden; }
 }
 @keyframes drag-guide { 80% { opacity:1; } 100% { opacity:0; } }
+
+#portrait-notice {
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: white;
+  background: transparent;
+  box-shadow: none;
+  font-size: clamp(16px, 4.5dvh, 22px);
+  text-align: center;
+}
+#portrait-notice[open] { display: grid; justify-items: center; gap: 14px; }
+#portrait-notice::backdrop {
+  background: linear-gradient(#06223ca3, #06223ced), url('./shore.svg') center / cover;
+  touch-action: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #portrait-notice g { transform-origin: center; animation: turn-upright 2.6s ease-in-out infinite; }
+  @keyframes turn-upright {
+    0%, 14% { transform: rotate(-90deg); }
+    50%, 88% { transform: rotate(0); opacity: 1; }
+    95% { transform: rotate(0); opacity: 0; }
+    96% { transform: rotate(-90deg); opacity: 0; }
+  }
+}

@@ -2,7 +2,7 @@ import { lakeModes } from '../domain/lake-waves.js';
 import { windFieldGLSL } from './wind-field.js';
 
 export const atmosphere = `
-uniform float nightScene;
+uniform float nightScene, rainScene, twilight;
 uniform float clockTime;
 uniform float meanWind;
 uniform float gust;
@@ -48,8 +48,18 @@ vec3 skyColor(vec3 ray) {
   float forwardGlow=pow(mu,9.);
   vec3 clouds=cloudLayer(ray);
   float clear=1.-clouds.r;
+  if(rainScene>.5){
+    // A continuous lower deck under the existing cloud field. The warm
+    // opening faces the sun but casts no pin-sharp solar disc.
+    vec2 p=ray.xz/max(.16,h+.13)-windDirection(vec2(.906,.423))*clockTime*.012;
+    float scud=.64*noiseField(p*1.35)+.36*noiseField(p*3.5);
+    vec3 grey=mix(vec3(.14,.24,.36),vec3(.55,.72,.82),
+      .6*scud+.4*clouds.g);
+    vec3 mist=vec3(.52,.68,.78);
+    return mix(grey,mist,exp(-9.*h))+vec3(.21,.19,.15)*forwardGlow;
+  }
   if(nightScene>.5) {
-    vec3 sky=mix(vec3(.062,.092,.17),vec3(.002,.006,.024),1.-exp(-9.*h));
+    vec3 sky=mix(vec3(.094,.14,.35),vec3(.009,.019,.079),1.-exp(-9.*h));
     sky+=vec3(.056,.022,.008)*exp(-38.*h);
     vec3 cloud=vec3(.026,.044,.086)*clouds.r+vec3(.084,.127,.194)*clouds.g;
     vec3 moon=vec3(.55,.76,1.)*(.09*forwardGlow+.31*pow(mu,240.)+5.*smoothstep(.99993,.99997,mu));
@@ -59,17 +69,35 @@ vec3 skyColor(vec3 ray) {
     // Thin cloud still transmits a little of the moon's light.
     return (sky+star*.49)*clear+moon*(.24+.76*clear)+cloud;
   }
-  vec3 zenith=vec3(.016,.145,.389);
-  vec3 horizon=mix(vec3(.51,.724,.88),vec3(1.16,.896,.615),forwardGlow);
-  vec3 sky=mix(zenith,horizon,exp(-7.5*h));
+  if(abs(twilight)>.5){
+    bool dusk=twilight>0.;
+    float rim=4.*clear*clouds.r;
+    float glow=pow(mu,5.);
+    vec3 high=dusk ? vec3(.055,.122,.39) : vec3(.085,.435,.74);
+    vec3 low=dusk ? mix(vec3(.86,.35,.39),vec3(1.65,.54,.14),glow) : vec3(1.12,.79,.68);
+    vec3 mid=dusk ? vec3(.37,.24,.53) : vec3(.43,.77,.94);
+    vec3 air=mix(mix(high,mid,exp(-3.8*h)),low,exp(-10.*h));
+    vec3 shade=dusk?vec3(.29,.18,.34):vec3(.48,.63,.85);
+    vec3 lit=dusk?vec3(1.48,.53,.20):vec3(1.1,.87,.71);
+    vec3 vapour=shade*clouds.r+lit*(clouds.g*.91+rim*.23+clouds.b*.26);
+    vec3 glare=lit*(.24*forwardGlow+1.25*pow(mu,165.)+4.*smoothstep(.99976,.99988,mu));
+    return air*clear+vapour+glare*(.21+.79*clear);
+  }
+  vec3 zenith=vec3(.009,.263,.68);
+  vec3 horizon=mix(vec3(.55,.93,1.19),vec3(1.16,.896,.615),forwardGlow);
+  vec3 sky=mix(zenith,horizon,exp(-6.2*h));
   sky+=vec3(.035,.152,.26)*exp(-2.7*h);
   vec3 light=vec3(1.,.87,.64);
   // Diffuse skylight beneath the cloud, sunlit edges and multiple scattering.
-  vec3 cloud=clouds.r*vec3(.268,.378,.515)+clouds.b*vec3(.43,.46,.48)
-            +clouds.g*light*(1.28+1.27*forwardGlow);
+  vec3 cloud=clouds.r*vec3(.51,.72,.96)+clouds.b*vec3(.31,.35,.39)
+            +clouds.g*light*(1.48+1.13*forwardGlow);
   vec3 sun=light*(.138*forwardGlow+.92*pow(mu,84.)+3.2*pow(mu,1050.)
                 +15.*smoothstep(.999964,.999994,mu));
-  return (sky+sun)*clear+cloud;
+  // Forward scattering brightens thin cloud edges. Use the same
+  // angular falloff for the atmosphere over the far bank and its reflection.
+  float rim=4.*clear*clouds.r;
+  vec3 veil=vec3(1.,.72,.42)*(.34*pow(mu,6.)*exp(-5.4*h)+.22*forwardGlow*rim);
+  return (sky+sun)*clear+cloud+veil;
 }
 #endif
 `;

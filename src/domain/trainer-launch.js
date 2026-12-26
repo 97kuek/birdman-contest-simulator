@@ -21,7 +21,7 @@ const smooth = x => {
 
 // The runners grip the aft portion of the wing, not its aerodynamic centre.
 // Distances are measured from the neutral loaded CG, positive aft/right/up.
-export function trainerCrew(p,base,{station=3.12, grip=.91, leftEarly=0, rightEarly=0}={}) {
+function trainerCrew(p,base,{station=3.12, grip=.91, leftEarly=0, rightEarly=0}={}) {
   const c=Math.cos(base.heading), s=Math.sin(base.heading);
   const lateral=station-1.65*Math.abs(s), f=2*lateral/p.trainer.span;
   const {dy,dz}=wingSection(p.trainer,f,grip,-2*Math.sqrt(grip*(1-grip)));

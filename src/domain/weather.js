@@ -21,7 +21,7 @@ function wave({ wavelength, period, phase, amplitude }, pathLength, elapsed) {
 // Neutral surface layer. Use z + z0 so the ratio stays finite through
 // water entry and wheel contact. z0 values (m) represent open water and
 // a flat grass field; neither venue has a measured roughness profile.
-export const WIND_REFERENCE_HEIGHT = 10;
+const WIND_REFERENCE_HEIGHT = 10;
 const profile = z0 => Object.freeze({ z0, scale: 1 / Math.log1p(WIND_REFERENCE_HEIGHT / z0) });
 export const RUNWAY_WIND = profile(.03);
 const lakeWind = profile(.001);

@@ -1,0 +1,30 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {glideChart} from '../src/presentation/glide-chart.js';
+
+test('比較が長い場合も今回の飛行時間をグラフと再生範囲の基準にする',t=>{
+  const panel={style:{setProperty(name,value){this[name]=value;}}};
+  const nodes={};
+  const get=id=>nodes[id]??={parentElement:panel,style:{...panel.style},dataset:{},setAttribute(k,v){this[k]=v;}};
+  globalThis.document={getElementById:get};
+  t.after(()=>{delete globalThis.document;});
+  const chart=glideChart();
+  const current={cm:1000,points:[[0,10,8],[.25,5,10],[.5,0,11]]};
+  const last={cm:2000,points:[[0,10,8],[2,0,8]]};
+  chart.open({current,last},1);
+  chart.update(.125);
+  assert.equal(get('chart-difference').textContent,'前回比　高度 -1.9 m　対気速度 +1.0 m/s');
+  chart.update(.75);
+  assert.equal(get('chart-difference').textContent,'');
+  assert.equal(panel.style['--playable'],1);
+  assert.equal(get('chart-cursor').style.left,'75%');
+  assert.equal(get('chart-height').textContent,'0.0 m');
+  get('chart-switch').onclick();
+  assert.equal(get('chart-difference').hidden,true);
+  assert.equal(panel.style['--playable'],1);
+  assert.equal(get('chart-cursor').style.left,'75%');
+  chart.update(.125);
+  assert.equal(get('chart-height').textContent,'7.5 m');
+  chart.open(null,1);
+  assert.equal(get('glide-chart').hidden,true);
+});

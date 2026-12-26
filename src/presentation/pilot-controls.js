@@ -108,9 +108,11 @@ export function bindPilotControls({
         heading.end(e.pointerId, readTime(), false);
     };
     onPointerEnd(button, e => heading.end(e.pointerId, readTime(), e.type === 'pointerup'));
-    // Enter and assistive-technology activation have no press duration.
+    // Keyboard and assistive-technology activation have no press duration.
     button.onclick = (e) => {
-      if (isAiming() && e.detail === 0) setHeading(readHeading() + direction * TAP_HEADING_DEGREES);
+      if (!isAiming()) return;
+      if (e.detail === 0) setHeading(readHeading() + direction * TAP_HEADING_DEGREES);
+      else if (document.activeElement === button) $('viewer').focus({ preventScroll: true });
     };
   }
   // Each finger owns one axis. Sliding off its buttons returns that axis to neutral.
@@ -143,13 +145,12 @@ export function bindPilotControls({
   };
   const arrows = { ArrowDown: 1, ArrowUp: -1, ArrowLeft: -2, ArrowRight: 2 };
   window.addEventListener('keydown', (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey ||
-        e.target.closest?.('input, select, textarea, dialog, [contenteditable=true]')) return;
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey ||
+        e.target.closest?.('input:not(#heading-slider), select, textarea, dialog, [popover], [contenteditable=true]')) return;
     const command = arrows[e.key];
     const aiming = isAiming();
     const turn = aiming && Math.abs(command) === 2;
-    const launch = aiming && e.code === 'Space' &&
-      (!e.target.closest?.('button') || e.target.closest('#align-panel'));
+    const launch = aiming && e.code === 'Space' && !e.target.closest?.('button:not(#confirm-heading)');
     if (!turn && !launch && !(isFlying() && command)) return;
     e.preventDefault();
     if (e.repeat) return;

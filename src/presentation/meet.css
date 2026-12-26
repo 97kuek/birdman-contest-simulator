@@ -1,0 +1,412 @@
+/* Lake Biwa meet. Dark ink, mint lanes and one warm selection colour. */
+:root {
+  --lanes:repeating-linear-gradient(128deg,#ffffff13 0 3px,transparent 3px 12px);
+  --selected:var(--lanes),linear-gradient(112deg,#006e9e,#00857b);
+  --race-band:linear-gradient(120deg,transparent 61%,#ffffff1c 61% 69%,transparent 69% 70%,#ffffff1c 70% 72%,transparent 72%),linear-gradient(102deg,#0762a9,#007d87 82%,#008e84);
+  --deep:#16374d;
+  --pool:#007c80;
+  --foam:#fff;
+  --press:#ffdd50;
+  --action:linear-gradient(114deg,#fff076,#ffdc49 62%,#ffc640);
+  --button-radius:30px;
+  --tap:44px;
+  --cta:52px;
+  --sea-mint:#72f4d7;
+  --key-shadow:0 3px #c68927,0 5px 12px #11365733;
+  --rim:0 3px 0 #10355825,0 6px 14px #03364821;
+  --title-face:"Avenir Next","Helvetica Neue","Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;
+}
+.flight-lab,.flight-lab button,.flight-lab select,.flight-lab .brand h1 {font-family:var(--title-face)}
+.flight-lab .brand h1 {letter-spacing:.01em;transform:none;font-weight:700;filter:none}
+.flight-lab .brand .flight-mark {display:none}
+body.flight-lab[data-stage=setup] .topbar {background:none;align-items:start;padding:calc(13px + var(--edge-top)) 0 0}
+body[data-stage=setup] .brand {
+  padding:6px 26px 6px max(20px,var(--edge-left));background:linear-gradient(112deg,white 70%,#e3fffa);
+  border-radius:0 8px 52px 0;gap:8px;box-shadow:0 3px 0 #36e2c0,0 6px 0 #007a9e,0 9px 14px #10344136;
+}
+body[data-stage=setup] .brand .flight-mark {display:block;width:44px;height:auto}
+body.flight-lab[data-stage=setup] .brand h1 {
+  font-size:clamp(19px,2vw,28px);font-weight:800;text-shadow:none;transform:skewX(-9deg);padding-inline:3px;
+  -webkit-text-stroke:0;letter-spacing:-.025em;
+}
+body.flight-lab[data-stage=setup] .camera-hud #camera-hud-toggle {
+  background:#fff;color:var(--deep);box-shadow:var(--rim);margin:9px;
+}
+/* The picker and utility rail are laid out around the actual 3D viewport.
+   The hangar camera reads the top of this grid to fit the wing. */
+body #flight-settings {
+  --gutter:0px;
+  --inset:max(4vw,var(--edge-left),var(--edge-right));
+  inset:auto 0 0;transform:none;width:100%;container-type:normal;
+  display:grid;grid-template-areas:"craft weather" "tools fly";
+  grid-template-columns:1fr auto; align-items:center;
+  padding:10px var(--inset) max(21px,var(--edge-bottom));
+  gap:27px 16px;
+  max-height:calc(100dvh - 72px);overflow:clip;overscroll-behavior:contain;
+  background:transparent;border:0;border-radius:0;box-shadow:none;isolation:isolate;
+  color:var(--deep);font-family:var(--title-face);
+}
+body #flight-settings::before {
+  content:"";position:absolute;z-index:-2;inset:0;pointer-events:none;
+  background:linear-gradient(transparent,#0d304674 38%,#07324b8c 65%,#023952a1);
+}
+body #flight-settings::after {
+  content:"";position:absolute;z-index:-1;pointer-events:none;
+  /* Anchor the crest to the actions so long aircraft names and safe
+     area padding cannot move the colour split into the team name. */
+  grid-area:2/1/3/-1;inset:-16px -10vw -100px;
+  border-radius:52% 48% 0 0 / 23px 26px 0 0;transform:rotate(-.55deg);
+  background:linear-gradient(121deg,transparent 60%,#ffffff10 60% 64%,transparent 64% 65%,#ffffff12 65% 66%,transparent 66%),
+             linear-gradient(105deg,#06639afc,#008886fa 64%,#1cc6a8fa);
+  box-shadow:0 -3px var(--sea-mint);
+}
+body #flight-settings .setup-scroll {display:contents}
+body #flight-settings .identity {
+  grid-area:craft;justify-self:start;
+  width:clamp(376px,31vw,408px);max-width:100%;margin:0;padding:0;align-items:center;gap:14px;
+  background:none;border:0;grid-template-columns:48px 1fr 48px;
+}
+body #flight-settings .aircraft-card {
+  display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;align-items:center;text-align:left;
+  touch-action:pan-y;user-select:none;-webkit-user-select:none;
+  column-gap:14px;filter:drop-shadow(0 2px 5px #06253899);
+}
+body #flight-settings .aircraft-card::before {
+  content:attr(data-series);grid-row:1/3;border-right:2px solid #ffffff87;
+  font:italic 800 clamp(32px,3.4vw,52px)/1 var(--title-face);
+  letter-spacing:-.07em;color:#87ffe4;padding-right:15px;
+}
+body #flight-settings .model-title {grid-column:2;display:flex;flex-direction:row;align-items:center;gap:8px;justify-content:start;flex-wrap:wrap;row-gap:0}
+#aircraft-feature {font:700 clamp(11px,1.05vw,14px)/1.3 var(--title-face);color:#95ffe6;white-space:nowrap}
+body #flight-settings .model-title h3 {transform:skewX(-8deg);font-weight:850;line-height:1.22;letter-spacing:.01em;font-size:clamp(30px,3vw,44px)}
+body #flight-settings .model-year {grid-column:2;text-wrap:balance;color:white;justify-content:start;font-size:clamp(12px,1.1vw,14px);font-weight:600}
+body #flight-settings .aircraft-arrow {
+  height:48px;border:0;border-radius:50%;background:white;color:#007f87;box-shadow:var(--rim)
+}
+body #flight-settings #conditions {
+  grid-area:weather;justify-self:end;
+  padding:0;gap:16px;background:none;box-shadow:none;
+}
+#flight-settings #difficulty {
+  border:0;border-radius:30px;padding-inline:16px 38px;appearance:none;
+  background:white right 15px center/14px 9px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 9'%3E%3Cpath d='m1 1 6 6 6-6' fill='none' stroke='%23007c80' stroke-width='2.4'/%3E%3C/svg%3E");
+  color:var(--deep);font-size:15px;font-weight:700;min-height:44px;box-shadow:var(--rim);
+}
+
+@supports (appearance:base-select) {
+  #flight-settings #difficulty,#difficulty::picker(select) {appearance:base-select}
+  #flight-settings #difficulty {align-items:center}
+  #difficulty::picker-icon {display:none}
+  #difficulty::picker(select) {background:white;border:0;border-radius:20px;padding:5px;box-shadow:var(--rim)}
+  #difficulty option {min-height:44px;color:var(--deep);padding-inline:14px;border-radius:16px;font:700 15px var(--title-face)}
+  #difficulty option:hover {background:#d7f5f3}
+  #difficulty option:checked {background:var(--selected);color:white}
+  #difficulty option::checkmark {display:none}
+}
+#flight-settings #wind-summary {
+  padding-right:0;color:white;font-size:15px;
+  text-shadow:0 1px 4px #062943,0 0 8px #062943;
+}
+#flight-settings #wind-summary .icon {color:white;filter:drop-shadow(0 1px 2px #062943)}
+#flight-settings #wind-summary [data-sky=sunset] .icon {color:#ffac63}
+#flight-settings #wind-summary [data-sky=dawn] .icon {color:#b4f6ff}
+#flight-settings #wind-summary [data-sky=day] .icon {color:var(--press)}
+body #flight-settings #setup-summary {grid-area:tools;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);width:min(100%,580px);gap:4px;padding:0;border:0}
+body #flight-settings #setup-summary button {
+  display:flex;align-items:center;justify-content:center;gap:7px;flex:0 1 auto;
+  background:none;color:white;font-size:clamp(12px,1.2vw,16px);
+  letter-spacing:.02em;text-shadow:0 1px 3px #004c5b;font-weight:700;
+  white-space:nowrap;border-radius:12px;min-width:0;min-height:48px;padding:2px;line-height:1.4;
+}
+body #flight-settings #setup-summary button::before {
+  content:"";flex:none;width:41px;height:41px;
+  border-radius:0;border:4px solid transparent;filter:drop-shadow(0 2px 1px #005679);
+  background:url('./sports.svg') var(--cell,0%) center/400% 100% no-repeat content-box;
+}
+#show-ranking {--cell:33.33333%}
+#play-together {--cell:66.66667%}
+#stamps-open {--cell:100%}
+body #flight-settings .setup-launch {grid-area:fly;align-items:center;gap:12px;padding:0;min-width:clamp(235px,24vw,370px)}
+body #flight-settings .setup-launch:has(#previous-result:not([hidden])) {grid-template-columns:auto 1fr}
+body #previous-result {grid-column:1;grid-row:1}
+body #flight-settings #input-notice:not([hidden]) {grid-column:1/-1;color:white}
+body #ranking,body dialog.lake-sheet,body #share-dialog,
+body #standings,body #camera-hud-panel,body #designer .design-panel {
+  --teal:var(--pool);--bay:var(--pool);--navy:var(--deep);
+  color:var(--deep);background:#fbfefd;border:0;border-radius:24px;
+  font-family:var(--title-face);box-shadow:0 8px 32px #08263744;
+}
+body #ranking #close-ranking,body :is(dialog.lake-sheet,#share-dialog) .dialog-top button,
+body #comparison .result-actions button:not(.primary),body #previous-result,body #relay-entry fieldset label,
+body #replay-panel .transport-button,body #designer header button,body #designer #design-overview {
+  color:var(--deep);background:var(--foam);border:0;border-radius:var(--button-radius);box-shadow:var(--rim);
+  font-weight:700;text-shadow:none;padding-inline:12px;min-height:var(--tap);
+}
+body #camera-hud-panel button[aria-pressed=true], body #relay-entry fieldset label:has(:checked) {
+  color:white;background:var(--selected);box-shadow:inset 0 -3px 0 var(--sea-mint)
+}
+body #flight-settings #launch:enabled,body #comparison .result-actions button.primary,body #relay-start,
+body #designer #design-fly,body.flight-lab #align-panel #confirm-heading,
+body #designer .edit-number button,body dialog.workshop-sheet :is(.plan-save,[data-adjust],[data-load]) {
+  border:0;border-radius:var(--button-radius);min-height:var(--cta);padding-inline:var(--action-pad,22px);gap:15px;
+  color:var(--deep);background:var(--action);letter-spacing:.035em;font-weight:800;
+  text-shadow:none;box-shadow:var(--key-shadow);
+}
+body #flight-settings #launch:enabled::after {
+  border:0;width:27px;height:27px;margin:0;transform:none;
+  background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='14' fill='%2316374d'/%3E%3Cpath stroke='%23ffdd50' d='m11 8 6 6-6 6' fill='none' stroke-width='3'/%3E%3C/svg%3E");
+}
+body #flight-settings #launch:disabled {
+  border-radius:36px;min-height:52px;color:var(--deep);background:#e6faf9;
+  font:700 15px var(--title-face);
+}
+body #launch:disabled::before {
+  content:"";width:19px;height:19px;border-radius:50%;border:3px solid #9bdcd5;
+  border-top-color:var(--pool);border-right-color:var(--pool);
+}
+@media (prefers-reduced-motion:no-preference) {
+  body #launch:disabled::before {animation:load-spin .8s linear infinite}
+}
+#align-panel #confirm-heading i,#align-panel #confirm-heading i::before {border-color:var(--deep)}
+body.flight-lab #align-panel #confirm-heading kbd {background:var(--deep);color:white;border:0;text-shadow:none}
+body #comparison {overflow:visible}
+body #comparison .result-actions {margin-top:12px;gap:6px}
+#comparison #record-target {
+  margin:.2em auto .28em;font:800 clamp(15px,2vw,20px)/1.35 var(--title-face);color:var(--sea-mint);
+  font-variant-numeric:tabular-nums;
+}
+#comparison #record-official.visually-hidden {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+body #comparison #record-official {color:#fff;line-height:1.45;text-wrap:balance;padding-inline:4px}
+body #comparison #record-detail {color:#b8deee;line-height:1.4;font-weight:550}
+
+body #comparison .result-actions :is(#result-replay,#result-ranking,#share-result,#redesign) {
+  background:#05374dbc;box-shadow:none;border:0;color:white;text-shadow:none;padding-inline:10px;font-size:13px
+}
+body #comparison .result-actions #return-to-setup {font-size:15px;padding-inline:14px}
+@media(max-width:600px) {
+  body #comparison .result-actions :is(#result-replay,#result-ranking,#share-result,#redesign) {
+    border-radius:var(--button-radius);padding:0;font-size:clamp(11px,3.5vw,14px)
+  }
+  body #comparison .result-actions :is(#retry,#return-to-setup) {font-size:16px;min-height:48px;padding-inline:0}
+}
+@media(max-height:480px) {
+  body #comparison #record-target {margin:0;font-size:14px}
+  body #comparison #record-detail {font-size:11px}
+}
+body #comparison .result-actions button {padding:3px 12px;min-height:44px;font-size:14px;font-weight:750}
+body #comparison .result-actions button.primary {padding-inline:22px;font-size:16px}
+body #comparison:has(#standings:not([hidden]),#new-stamp:not([hidden])) {padding:2px 2px 8px;overflow:auto}
+body #comparison #standings {margin-top:10px;padding:8px 14px;border-radius:16px}
+body #standings>strong {color:var(--deep);letter-spacing:.1em}
+body #standings[data-final=true]>strong {font-size:23px}
+#standings[data-final=true] div[data-place="1"] {padding-block:7px;background:linear-gradient(90deg,#fff4bb,#ffe276)}
+#standings[data-final=true] div[data-place="1"] .portrait {width:54px}
+#standings[data-final=true] div[data-place="1"] b {color:#825300}
+body #turn-name {box-shadow:var(--rim);border:2px solid #fff;background:var(--foam)}
+#turn-name small {display:block;color:#16456a;font-weight:700;font-size:12px}
+#turn-name[data-final=true] {background:var(--press)}
+body #new-stamp {border:0;border-radius:28px;color:var(--deep);background:#ffffffed;box-shadow:var(--rim);margin-top:10px}
+body #new-stamp .seal {width:44px}
+body dialog.lake-sheet:not(#leave-match),body #ranking,body #share-dialog {
+  --pad:clamp(12px,4vw,22px);padding:0 var(--pad) 18px;
+}
+body :is(dialog.lake-sheet,#ranking,#share-dialog) .dialog-top {
+  position:sticky;top:0;z-index:2;margin:0 calc(-1 * var(--pad)) 14px;
+  padding:10px 10px 10px 20px;color:white;border:0;
+  background:var(--race-band);
+  text-shadow:0 1px 2px #00476a;
+}
+body #share-dialog .dialog-top button {width:44px}
+body #ranking #ranking-class,body #stamp-count {color:white}
+body :is(dialog.lake-sheet,#share-dialog) .dialog-top h2 {color:white;margin:0;font-weight:600}
+body #stamp-collection b {font-weight:600}
+body #pilot-roster input {border-color:#bbdfed}
+body #pilot-roster label {gap:14px}
+body #relay-conditions {font-size:15px;text-align:center}
+body #relay-entry fieldset {gap:8px}
+body #relay-entry fieldset label {line-height:40px}
+body #relay-entry p {margin:17px auto 14px;font-weight:500;text-wrap:balance}
+body #relay-start {margin-bottom:4px}
+body #replay-panel {background:linear-gradient(115deg,#004e71f5,#006b78ee);border-radius:22px;padding:4px 16px 8px;box-shadow:0 0 0 2px #ffffffdb,var(--rim)}
+body #replay-panel .transport-button {width:44px;height:44px;min-height:44px;font-size:15px}
+body #replay-panel .replay-transport {gap:10px;margin-top:6px}
+body #replay-panel .chart-key {font-size:14px}
+body #replay-panel #replay-analysis {font-size:13px;padding:0;white-space:nowrap}
+body #replay-panel #replay-analysis[aria-expanded=true] {background:var(--press);color:var(--deep)}
+body #glide-chart[hidden] + #replay-seek {accent-color:var(--sea-mint)}
+body #replay-panel:has(#glide-chart[hidden]) .replay-transport {margin-top:-4px}
+@media(max-width:520px) {
+  body #replay-panel .replay-transport {gap:2px;padding-inline:0}
+  body #replay-panel .replay-position > div {flex-direction:column;align-items:center}
+  body #replay-panel #replay-title {position:absolute;clip-path:inset(50%)}
+  body #replay-panel #replay-time {font:600 11px/1.4 var(--title-face);font-variant-numeric:tabular-nums}
+}
+body #replay-panel #chart-difference {color:white;font-size:13px}
+body dialog.workshop-sheet {--action-pad:14px;--cta:44px}
+body #designer header button {padding-inline:12px}
+body #designer header :is(#design-undo,#design-close) {padding:0;width:var(--tap)}
+body #designer header #design-undo:disabled {opacity:.67}
+body.flight-lab #commentary {padding:0;left:0;right:0;margin-inline:auto;max-width:92vw;text-align:center;top:max(calc(var(--edge-top) + 80px),18dvh);font-size:clamp(19px,3vw,34px);font-weight:650;color:white;
+  font-family:var(--title-face);background:none;transform:none;
+  -webkit-text-stroke:2px #07588b;paint-order:stroke fill;text-shadow:0 2px 3px #00344692}
+body #commentary:has(#commentary-text[data-warning]) {font-size:16px;transform:none;-webkit-text-stroke:3px #763719}
+/* Pointer input gets a short press response, never a persistent selection ring.
+   Keep tab focus separate from selected values and 3D drag handles. */
+body.flight-lab :is(button,select,a,input,label) {-webkit-tap-highlight-color:transparent}
+body.flight-lab :is(button,select,a):focus:not(:focus-visible) {outline:none}
+body.flight-lab :is(button,select,a):focus-visible {
+  outline:3px solid #ffb329;outline-offset:2px;
+}
+body #flight-settings #setup-summary button:is(:hover,:focus-visible) {
+  background:none;box-shadow:none;color:white;
+}
+body #flight-settings .identity button.aircraft-arrow:is(:hover,:focus-visible) {
+  background:var(--foam);color:var(--pool);box-shadow:var(--rim)
+}
+body #flight-settings #setup-summary button:focus-visible {outline-offset:-2px}
+body #flight-settings #setup-summary button {max-width:100%;overflow-wrap:normal}
+body #comparison .result-actions :is(#result-replay,#result-ranking,#share-result,#redesign) {border-radius:var(--button-radius)}
+body #comparison .result-actions {flex-wrap:wrap}
+@media (max-width:600px) {
+  body #comparison .result-actions button {min-width:0}
+  body #comparison .result-actions:has(#redesign:not([hidden])) #redesign {grid-column:span 2}
+}
+body #flight-settings:has(#previous-result:not([hidden])) #launch {padding-inline:15px;letter-spacing:0;font-size:15px}
+body #flight-settings:has(#previous-result:not([hidden])) #launch::after {display:none}
+@media (max-width:1050px) {
+  body #flight-settings {--inset:max(18px,var(--edge-left),var(--edge-right))}
+  body #flight-settings #setup-summary {gap:12px}
+  body #flight-settings #setup-summary button {gap:4px}
+}
+@media (max-width:1090px) and (min-width:741px) {
+  body #flight-settings #setup-summary button {flex-direction:column;gap:1px}
+  body #flight-settings {row-gap:30px}
+}
+@media (max-width:740px) {
+  body.flight-lab[data-stage=setup] .topbar {padding-top:calc(12px + var(--edge-top))}
+  body[data-stage=setup] .brand {gap:6px;padding:8px 16px 8px var(--edge-left)}
+  body[data-stage=setup] .brand .flight-mark {width:34px}
+  body.flight-lab[data-stage=setup] .brand h1 {font-size:clamp(17px,5vw,21px)}
+  body.flight-lab[data-stage=setup] .camera-hud #camera-hud-toggle {margin:1px}
+  body #flight-settings {
+    grid-template-columns:minmax(0,1fr);grid-template-areas:"craft" "weather" "fly" "tools";
+    gap:16px;--inset:max(16px,var(--edge-left),var(--edge-right));padding:7px var(--inset) max(13px,var(--edge-bottom));
+  }
+  body #flight-settings::before {background:linear-gradient(transparent,#003047a1 26%,#07324bbc 69%)}
+  body #flight-settings::after {grid-row:3/5;top:-9px;transform:rotate(-1deg);border-radius:56% 46% 0 0 / 13px 14px 0 0}
+  body #flight-settings .identity {justify-self:center;width:min(100%,340px);gap:9px;grid-template-columns:44px minmax(0,1fr) 44px}
+  body #flight-settings .aircraft-arrow {height:44px}
+  body #flight-settings .aircraft-card {justify-self:center;column-gap:10px}
+  body #flight-settings .aircraft-card::before {padding-right:10px;font-size:30px}
+  body #flight-settings .model-title h3 {font-size:clamp(23px,7vw,29px)}
+  body #flight-settings .model-title {gap:5px;row-gap:0}
+  body #flight-settings .model-year {font-size:clamp(11px,3.15vw,12px)}
+  body #flight-settings #conditions {justify-self:center;gap:13px;margin:0 0 5px}
+  body #flight-settings .setup-launch {width:min(100%,390px);justify-self:center;min-width:0}
+  body #flight-settings #setup-summary {justify-self:center;width:min(100%,410px);justify-content:space-evenly;gap:0}
+  body #flight-settings #setup-summary button {flex-direction:column;gap:3px;min-width:0;font-size:clamp(11px,3.33vw,13px);padding:3px 0}
+  body #flight-settings #setup-summary button::before {width:37px;height:37px}
+
+  body #turn-name {top:calc(51px + var(--edge-top))}
+}
+@media (max-width:540px),(max-height:540px) {
+  body #comparison .result-actions button:not(.primary),body #comparison .result-actions button.primary {padding:3px;font-size:13px;line-height:1.2;min-height:44px}
+  body #comparison .result-actions {gap:7px}
+  body #replay-panel {padding:0 10px 8px}
+  body #replay-panel .chart-key,body #replay-panel #chart-difference {font-size:11px}
+}
+@media (max-width:355px),(max-height:630px) and (max-width:740px) {
+  body #flight-settings {gap:11px}
+  body #flight-settings::after {top:-6px}
+  body #flight-settings .aircraft-card::before {display:none}
+  body #flight-settings .aircraft-card {display:block;text-align:center}
+  body #flight-settings .model-title {align-items:center}
+  body #flight-settings .model-year,body #flight-settings .model-title {justify-content:center}
+  body #flight-settings #setup-summary button {font-size:clamp(10px,3.4vw,12px)}
+  body #flight-settings #setup-summary button::before {width:33px;height:33px;border-width:4px}
+  body #flight-settings #conditions {margin-bottom:3px}
+  body #flight-settings:has(#previous-result:not([hidden])) #launch {font-size:13px;padding-inline:7px}
+  body #comparison #standings {padding:4px 7px}
+  body #standings[data-final=true] div[data-place="1"] .portrait {width:33px}
+  body #replay-panel .chart-key {font-size:10px}
+}
+@media (orientation:landscape) and (max-width:740px) {
+  body #flight-settings {grid-template-areas:"craft weather" "tools fly";grid-template-columns:1fr auto}
+  body #flight-settings .identity,body #flight-settings .setup-launch {width:min(43vw,290px)}
+  body #flight-settings #difficulty {font-size:13px}
+  body #flight-settings::after {grid-row:2/3;top:-8px}
+}
+@media (max-height:410px) {
+  body #flight-settings {overflow:auto;overflow-x:hidden}
+  body #flight-settings::after {transform:none}
+}
+@media(prefers-reduced-motion:no-preference) {
+  body.flight-lab:has(#startup[inert]) #flight-settings {animation:bank-in .38s ease-out}
+  body :is(#flight-settings,#comparison,.lake-sheet,#ranking) button:enabled {transition:scale .15s ease-out,background-color .15s,box-shadow .16s}
+  body #flight-settings #setup-summary button::before {transition:transform .16s ease-out}
+  body #flight-settings #launch:enabled::after {animation:ready-chevron 1.65s ease-in-out infinite}
+  @keyframes ready-chevron {0%,45%,100% {translate:0} 19% {translate:4px}}
+  body #comparison:not([hidden]) .record-board {animation:score-reveal .35s cubic-bezier(.22,.72,.25,1) both}
+  body #comparison:not([hidden]) .result-actions {animation:bank-in .24s .08s ease-out both}
+  @media (hover:hover) and (pointer:fine) {
+    body :is(#flight-settings,#comparison,.lake-sheet,#ranking,#designer header,.workshop-sheet,#replay-panel) button:enabled:hover {translate:0 -1px}
+  }
+  body :is(#flight-settings,#comparison,.lake-sheet,#ranking,#designer header,.design-panel,.workshop-sheet,#replay-panel,#camera-hud-panel,#align-panel) button:enabled:active {scale:.97;translate:0 1px}
+  #turn-name:not([hidden]),#new-stamp:not([hidden]),#standings[data-lead=true] [data-place="1"] {animation:meet-bounce .33s ease-out both}
+  body dialog.lake-sheet[open] {animation:meet-bounce .25s ease-out}
+}
+@keyframes bank-in {from{opacity:0;translate:0 12px}}
+@keyframes meet-bounce {from{scale:.95;opacity:.1}65%{scale:1.018}to{scale:1;opacity:1}}
+
+/* The distance call is a burst of type in open sky, above the flight path. */
+#commentary-text[data-distance] {
+  --size:clamp(44px,min(16vw,10dvh),96px);
+  position:relative;display:block;white-space:nowrap;
+  font:800 calc(.52 * var(--size))/1 var(--title-face);
+  letter-spacing:-.04em;
+  -webkit-text-stroke:calc(.092 * var(--size)) #008897;
+  text-shadow:none;
+  filter:drop-shadow(0 2px 0 #005471) drop-shadow(0 4px 5px #003d5f33);
+}
+#commentary-text[data-distance] b {font-size:var(--size);font-weight:900;letter-spacing:-.065em}
+#commentary-text[data-distance] span {font-size:1.2em}
+@media(prefers-reduced-motion:no-preference) {
+  #commentary-text[data-distance] {animation:over-water 1.75s both}
+  @keyframes over-water {
+    0% {opacity:0;transform:translateY(13px) scale(.72)}
+    12% {opacity:1;transform:scale(1.08)}
+    21%,85% {opacity:1;transform:none}
+    to {opacity:0;transform:translateY(-8px)}
+  }
+}
+
+body.flight-lab .camera-hud #camera-hud-toggle {color:#006783;background:#fffffff2;box-shadow:var(--rim)}
+body.flight-lab .camera-hud #camera-hud-toggle[aria-expanded=true] {background:var(--pool);color:white}
+body #skip-transport,body #startup-retry {border-radius:30px;color:var(--deep);background:white;box-shadow:var(--rim)}
+body #align-panel .heading-tape {background:#006280df;border-radius:32px;padding:6px 2px 3px;text-shadow:none;box-shadow:var(--rim)}
+body #align-panel .heading-tape .azimuth button {text-shadow:none}
+body[data-stage=result] .brand {display:none}
+
+/* Secondary actions share one quiet silhouette and one close target. */
+body #sound-options h2 {display:flex;align-items:center;gap:8px;padding-block:5px;min-height:54px}
+body #sound-options h2 button {margin-left:auto;background:white;color:var(--deep);width:44px;height:44px;border-radius:50%;font-size:23px;padding:0;box-shadow:var(--rim)}
+body #stamp-goal {margin:12px 0 2px;font-weight:700;color:var(--pool);text-align:center;font-size:14px}
+body #stamp-book #stamp-collection li.next-seal {border-bottom:3px solid var(--pool)}
+body #stamp-book #stamp-collection li.new-seal {background:#fff0b5;border-radius:18px}
+body #comparison .result-actions:has(#redesign:not([hidden])) #redesign {
+  order:-1;background:var(--foam);color:var(--deep);box-shadow:var(--rim);font-size:15px;min-height:48px;
+}
+body #comparison .result-actions:has(#redesign:not([hidden])) #retry {order:-2}
+body #comparison .result-actions:has(#redesign:not([hidden])) #return-to-setup {
+  background:#05374dd9;color:white;box-shadow:none;min-height:44px;padding-inline:6px;font-size:13px;
+}
+@media(max-width:740px) {
+  body #comparison .result-actions:has(#result-ranking[hidden]):not(:has(#redesign:not([hidden]))) :is(#result-replay,#share-result) {grid-column:span 3}
+  body #comparison .result-actions:has(#redesign:not([hidden])) #redesign {grid-column:span 3}
+  body #comparison .result-actions:has(#redesign:not([hidden])) #return-to-setup {grid-column:span 2}
+  body #comparison #record-detail {font-size:clamp(11px,3.25vw,14px);text-wrap:balance}
+  body #comparison #record-official {font-size:clamp(12px,3.6vw,15px)}
+}
+@media(prefers-reduced-motion:no-preference) {
+  #stamp-collection li.new-seal .seal {animation:meet-bounce .38s ease-out}
+}

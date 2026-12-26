@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>チーム紹介 ｜ びわ湖グライド</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:#ebf6f8;color:#102e49;font:650 15px system-ui,"Hiragino Sans",sans-serif;letter-spacing:.02em;overflow:hidden}
+main{height:100dvh;display:grid;grid-template-rows:auto 1fr auto}
+header,footer,nav,button,a{display:flex;align-items:center}
+header,footer{background:white;justify-content:space-between;padding:14px clamp(12px,4vw,65px);gap:10px}
+header{padding-top:max(env(safe-area-inset-top),14px)}
+h1{margin:0;font-size:clamp(15px,1.5vw,22px);font-weight:900}
+strong{font-weight:950;font-style:italic;background:linear-gradient(120deg,#2b51a3,#00978f);background-clip:text;color:transparent}
+h1 span{margin-left:16px;padding-left:16px;border-left:1px solid #b3d0d7;font-weight:650;font-size:.75em}
+a,button{font:inherit;color:inherit;cursor:pointer;border:none;text-decoration:none;background:transparent;min-height:44px;justify-content:center;border-radius:40px;padding:0 21px;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button[aria-pressed=true],a{color:white;background:#006f7a}
+a{font-size:14px;background:#132e48}
+section{position:relative;min-height:0;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+section:after{content:'';position:absolute;top:0;left:50%;height:100%;border-left:2px solid white;pointer-events:none}
+label{position:absolute;top:18px;left:2%;font-size:14px;line-height:32px;padding:0 18px;border-radius:22px;background:#fff;color:#133450;pointer-events:none}
+label+label{left:52%;color:#fff;background:#006672}
+footer{padding-bottom:max(env(safe-area-inset-bottom),16px)}
+nav{background:#eef5f6;border-radius:24px}
+p{margin:0;font-size:13px;color:#4e6c7a}
+span#loading{position:absolute;inset:48% 0 auto;text-align:center}
+@media(max-width:780px){p{display:none}button{padding:0 12px}footer{justify-content:center}h1 span{display:none}a{font-size:12px;padding:0 14px}}
+@media(max-width:740px) and (orientation:portrait){section:after{width:100%;height:0;left:0;top:50%;border-top:2px solid white}label,label+label{font-size:11px;left:9px;top:9px;transform:none;padding:0 10px;line-height:26px}label+label{top:calc(50% + 9px)}body{font-size:13px}header,footer{padding-inline:8px;gap:4px}button{padding:0 9px}}
+@media(max-width:355px){button{padding-inline:6px}body{font-size:12px}}
+@media(max-height:490px){header{display:none}main{grid-template-rows:1fr auto}footer{padding-block:3px}label{top:4px;line-height:24px;font-size:11px}}
+#picker{background:#eef6f6}
+#picker button{font-size:26px;min-width:44px;padding:0 9px;color:#00707c}
+#picker #role{font-size:14px;font-weight:750;min-width:110px;color:#122e47}
+#squad:not([hidden]){display:grid;position:absolute;inset:0;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr)}
+#squad button{border-radius:0;border:1px solid #fff9;align-items:end;font-size:13px;padding:0 0 6px;color:#173857}
+#squad button:hover,#squad button:focus-visible{background:#fff2;box-shadow:inset 0 -4px #008998}
+#squad button span{padding:2px 11px;background:#fffd;border-radius:20px}
+main.gallery{grid-template-rows:auto 1fr}
+.gallery section:after,.gallery label,.gallery footer,.gallery #picker button:not(#role){display:none}
+.gallery #picker #role{pointer-events:none;background:white}
+@media(max-width:740px) and (orientation:portrait){
+  #squad:not([hidden]){grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr)}
+}
+@media(max-width:600px){
+  h1{display:none}.gallery h1{display:block}.gallery #picker{display:none}
+  #picker #role{min-width:93px;padding:0 2px;font-size:12px}
+  #squad button{font-size:11px;padding:0 0 5px}
+}
+@media(max-height:490px){header{display:flex;padding-block:1px}main{grid-template-rows:auto 1fr auto}#squad button{font-size:10px;padding:0}#squad button span{padding:0 4px}}
+</style>
+<main>
+<header><h1><strong>びわ湖グライド</strong><span>チーム紹介</span></h1>
+<nav id="picker"><button id="prev" aria-label="前のメンバー">‹</button><button id="role">全員</button><button id="next" aria-label="次のメンバー">›</button></nav><a href="/">ゲームで試す　→</a></header>
+<section><canvas aria-label="左右にドラッグして2人を同じ角度で見る"></canvas><div id="squad" hidden></div><label>旧版</label><label>新版</label><span id="loading">準備中…</span></section>
+<footer><nav><button aria-pressed="true">表情</button><button aria-pressed="false">全身</button><button aria-pressed="false">翼を支える</button></nav><p>ドラッグで回転</p><nav><button id="pause">一時停止</button><button id="reset">正面</button></nav></footer>
+</main>
+<script type="module" src="./study/carrier/compare.js"></script>
+</html>

@@ -1,0 +1,26 @@
+#record-moment{--moment:#ffe256;display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;margin:6px 0 3px;padding:6px 6px 6px 10px;border:0;border-left:4px solid var(--moment);border-radius:12px;background:#ffffff17;color:#fff;text-align:left;text-shadow:none;cursor:pointer;font:600 clamp(12px,3.5vw,14px)/1.4 var(--title-face,system-ui)}
+#record-moment[hidden]{display:none}
+#record-moment[data-tone=good]{--moment:var(--sea-mint,#7fe7d2)}
+#record-moment[data-tone=warn]{--moment:#ffb46b}
+#record-moment:hover{background:#ffffff26}
+#record-moment:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#record-moment:disabled{cursor:default}
+#record-moment .moment-text{flex:1;min-width:0;display:grid;gap:1px}
+#record-moment .moment-line{word-break:keep-all;text-wrap:balance;overflow-wrap:anywhere;line-break:strict}
+#record-moment .moment-line>span{display:inline-block;max-width:100%;margin-inline-end:.45em}
+#record-moment .moment-where{color:var(--moment);font-weight:800;font-variant-numeric:tabular-nums}
+#record-moment .moment-compare{color:#b8deee;font-size:.9em}
+#record-moment .moment-tag{color:var(--moment);font-weight:800}
+#record-moment .moment-play{flex:none;display:inline-flex;align-items:center;min-height:36px;padding:0 10px;border-radius:999px;background:var(--moment);color:#062943;font-weight:800;font-size:.86em;white-space:nowrap}
+@media (max-height:640px){#record-moment .moment-compare{display:none}#record-moment{margin-top:4px;padding-block:3px}}
+#replay-moment{display:flex;align-items:center;width:fit-content;max-width:100%;box-sizing:border-box;min-height:30px;margin:2px auto 0;padding:2px 12px;border:1px solid #ffe25699;border-radius:999px;background:#06294399;color:#fff;font:700 12px/1.2 var(--title-face,system-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:none;cursor:pointer}
+#replay-moment[hidden]{display:none}
+#replay-moment[data-active]{background:#ffe256;color:#062943;border-color:#ffe256}
+@media (any-pointer:coarse){#replay-moment{min-height:34px}}
+#replay-seek[data-moment]{background:linear-gradient(90deg,transparent calc(8px + (100% - 16px) * var(--moment,0) - 1.5px),#ffe256 0 calc(8px + (100% - 16px) * var(--moment,0) + 1.5px),transparent 0) 0 88%/100% 11px no-repeat}
+#chart-moment{position:absolute;inset-block:0;width:0;border-left:2px solid #ffe256;pointer-events:none}
+#chart-moment[hidden]{display:none}
+@media(max-width:359px){
+  #record-moment{gap:4px;padding-inline:6px}
+  #record-moment .moment-play{padding-inline:7px}
+}

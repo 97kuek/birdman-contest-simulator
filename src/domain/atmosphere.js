@@ -6,6 +6,9 @@ export const REFERENCE_CELSIUS = 15;
 export function scenarioClimate(weather, seed = 0) {
   const variation = Math.sin(seed * 1.73);
   if (weather.startsWith('day-')) return { celsius: 30 + 2 * variation, humidity: .67 + .06 * variation };
+  if (weather.startsWith('rain-')) return { celsius: 25 + 1.5 * variation, humidity: .92 + .035 * variation };
+  if (weather.startsWith('sunset-')) return { celsius: 27 + 1.7 * variation, humidity: .73 + .04 * variation };
+  if (weather.startsWith('dawn-')) return { celsius: 22 + 1.4 * variation, humidity: .87 + .04 * variation };
   if (weather.startsWith('night-')) return { celsius: 23 + 2 * variation, humidity: .78 + .06 * variation };
   return { celsius: 20, humidity: .5 };
 }
@@ -27,7 +30,7 @@ export function moistAirDensity({ celsius, humidity, pressurePa = 101325 }) {
 
 // Keep design-point and log-reconstruction trials at their documented densities.
 export function flightDensity(weather, seed, referenceDensity) {
-  return weather.startsWith('day-') || weather.startsWith('night-')
+  return /^(day|night|rain|sunset|dawn)-/.test(weather)
     ? moistAirDensity(scenarioClimate(weather, seed)) : referenceDensity;
 }
 

@@ -1,5 +1,6 @@
 import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
 import { addTerrainHaze } from './assets.js';
+import { paintFacades, park, parkTone } from './park-style.js';
 
 // The survey exporter uses one UV band per storey. Read the upper horizontal
 // edge of each quad in winding order, so even non-rectangular facades keep
@@ -24,10 +25,19 @@ function streetFronts(mesh, range) {
   return floors;
 }
 
+// The photographed facades share one material, also used by streamed town tiles.
+export function paintLakefrontFacades(group) {
+  const done = new Set();
+  group.traverse(({ material }) => {
+    if (material?.userData.sourceImage !== 'terrain/facades.jpg' || done.has(material)) return;
+    done.add(material);
+    paintFacades(material);
+  });
+}
+
 export function addLakefrontBuildings(group, phone) {
   const parts = [], windows = [];
-  const slate = 0x394650, lead = 0x536370, fascia = 0xb6acad;
-  const sash = 0x544438, stone = 0xe3decb;
+  const { slate, lead, fascia, sash, stone } = park.trim;
   const geometry = new BoxGeometry(1,1,1);
   const normals = geometry.attributes.normal;
   const colors = normals.clone();
@@ -36,8 +46,7 @@ export function addLakefrontBuildings(group, phone) {
     colors.setXYZ(i,light,light,light);
   }
   geometry.setAttribute('color',colors);
-  const panes = [0x3e5961,0x274653,0x48636c,0x3a5058,0x294453];
-  const awnings = [0x43675e,0x995641,0x355c70,0x957043];
+  const { panes, awnings } = park;
   let seed = 156;
   const random = () => (seed = Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
   for (const mesh of group.getObjectsByProperty('isMesh',true)) {
@@ -63,7 +72,7 @@ export function addLakefrontBuildings(group, phone) {
         const floor=rows[0].base;
         const door=Math.min(length*.47,2.46);
         box(door,floor+.92,.076,1.74,2.28,.17,slate);
-        box(door,floor+1.12,.18,1.43,1.61,.1,0x607b80);
+        box(door,floor+1.12,.18,1.43,1.61,.1,0x5f8592);
         box(door,floor+1.04,.24,.082,1.91,.116,sash);
         const block=Math.floor(Math.abs(x*.89+z*1.3));
         if (!modern && block%3===0) {
@@ -73,13 +82,13 @@ export function addLakefrontBuildings(group, phone) {
           box(door,floor+2.16,1.795,4.57,.24,.07,tint);
           box(door,floor+2.07,1.84,4.58,.042,.03,stone);
         } else {
-          box(door,floor+2.19,.66,3.55,.17,1.44,modern?lead:0x564b3e);
+          box(door,floor+2.19,.66,3.55,.17,1.44,modern?lead:0x6e5a48);
           if (modern) {
             for (const dx of [-1.58,1.58]) box(door+dx,floor+.91,1.21,.16,2.4,.16,stone);
           }
         }
         if(length>11) {
-          box(length-2,floor+.35,.55,1.21,1.06,.75,0xb9bcb3);
+          box(length-2,floor+.35,.55,1.21,1.06,.75,0xd3d5cc);
           box(length-2,floor+.45,.97,.91,.6,.11,lead);
         }
       }
@@ -87,13 +96,33 @@ export function addLakefrontBuildings(group, phone) {
       box(length/2,cap-.09,.24,length+.45,.21,.61,slate);
       box(length/2,cap+.055,.24,length+.46,.095,.65,modern?stone:lead);
       if (modern) {
-        box(length/2,cap+.22,-.08,length,.43,.24,fascia);
+        // Parapets pick up a pale accent from the shared wall palette.
+        box(length/2,cap+.22,-.08,length,.43,.24,parkTone(x,z,[fascia,...park.walls]));
         if (length>11 && random()>.27) {
           const at = length*.38;
-          box(at,cap+.85,-2.2,3.3,1.7,2.6,0xc6c6b9);
+          box(at,cap+.85,-2.2,3.3,1.7,2.6,0xd9d6c8);
           box(at,cap+1.76,-2.2,3.62,.15,2.84,lead);
           box(at,cap+.99,-.85,2.5,.74,.12,0x637075);
           box(at+2.6,cap+1.42,-1.6,.079,2.84,.079,lead);
+        }
+      }
+      // Give the promenade a readable silhouette even from the chase boat.
+      // Alternate striped valances and a pair of club pennants. Reuse the
+      // window batch's opaque counterpart, including on small screens.
+      if(near && length>8 && rows[0].base>0){
+        const tint=parkTone(x,z,awnings);
+        if(modern && length>15){
+          for(const at of [1.2,length-3]){
+            box(at,cap+1.66,-.24,.09,3.36,.09,lead);
+            box(at+.79,cap+2.73,-.24,1.58,.93,.07,tint);
+            box(at+.79,cap+2.62,-.19,1.59,.13,.06,stone);
+          }
+        }else if(!modern){
+          const y=rows[0].base+2.22;
+          const w=Math.min(5,length*.46);
+          box(length*.73,y,.64,w,.14,1.43,tint,parts,.18);
+          box(length*.73,y-.19,1.31,w,.24,.09,tint);
+          for(let i=-2;i<=2;i++)box(length*.73+i*w/5,y-.19,1.365,w*.088,.24,.045,stone);
         }
       }
       if (!near && !modern) continue;
@@ -105,7 +134,7 @@ export function addLakefrontBuildings(group, phone) {
         if (near) box(.15,(base+top)/2,.11,.099,h,.112,lead);
         if (balcony) {
           box(length/2,base+.15,.5,length,.18,1.22,stone);
-          box(length/2,base+.64,1.06,length,.83,.09,0x7c959b);
+          box(length/2,base+.64,1.06,length,.83,.09,0x86a9b4);
           box(length/2,base+1.12,1.06,length,.1,.14,slate);
           for(let j=0;j<=bays*2;j++) box(j*unit*.5,base+.7,1.09,.09,.97,.14,slate);
         }
@@ -122,7 +151,7 @@ export function addLakefrontBuildings(group, phone) {
             box(at,y+paneHeight*.5+.08,.155,w+.25,.14,.39,modern?stone:slate);
             box(at,y-paneHeight*.5,.088,w+.12,.1,.21,fascia);
             box(at,y,.127,.078,paneHeight,.063,modern?fascia:sash);
-            if (!industrial && random()<.24) box(at+w*.28,y,.13,w*.4,paneHeight,.07,0xad9e8e);
+            if (!industrial && random()<.24) box(at+w*.28,y,.13,w*.4,paneHeight,.07,0xd8c7a8);
           }
         }
       }

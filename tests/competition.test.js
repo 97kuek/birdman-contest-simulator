@@ -2,8 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { leaderboard, RANKED_WIND } from '../src/application/competition.js';
 import { FlightSession } from '../src/application/flight-session.js';
+import { FlightRecords } from '../src/application/flight-records.js';
 
 const event = { aircraftId: 'ryukai', weather: 'day-easy' };
+test('半センチ付近でも結果とランキングの距離が一致する', () => {
+  const board = leaderboard(() => null);
+  const distance = 2.675;
+  const score = new FlightRecords(() => null).record({...event, distance});
+  board.add(event, distance, 0);
+  assert.equal(score.metres, '2.67');
+  assert.equal(board.read(event)[0].cm, score.best);
+});
+
 test('ランキングは上位5試技をcm単位で残し、同点、別機、別の風を区別する', () => {
   const memory = new Map();
   const store = () => ({ getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value) });

@@ -108,6 +108,19 @@ function person(model, profile, team) {
   return { root, torso, head, arms, legs, clips: model.getObjectByName('GroundCrewRig').userData.crewMotion, ...profile };
 }
 
+// Share the baked meshes, but keep the joints, grip targets and stride
+// history independent when staging a cutaway to the team.
+export function copyMember(base) {
+  const root = base.root.clone();
+  const copy = bone => root.children[base.root.children.indexOf(bone)];
+  const limb = ({ upper, lower, end, sign, length, lowerLength }) =>
+    ({ upper: copy(upper), lower: copy(lower), end: copy(end), sign, length, lowerLength });
+  const torso = copy(base.torso);
+  const { name, style, side, scale, phase, clips } = base;
+  return { name, style, side, scale, phase, clips, root, torso, head: torso.children[0],
+    arms: base.arms.map(limb), legs: base.legs.map(limb) };
+}
+
 export function createCrewMembers(model, team = 'ryukai', count = profiles.length) {
   // Reveal the optional hair meshes on a private copy for profile assembly.
   const rest = model.clone();
@@ -119,11 +132,7 @@ export function createCrewMembers(model, team = 'ryukai', count = profiles.lengt
   const members = models.slice(0, count);
   while (members.length < count) {
     const base = models[members.length % models.length];
-    const root = base.root.clone();
-    const copy = bone => root.children[base.root.children.indexOf(bone)];
-    const limb = ({ upper, lower, end, ...rest }) => ({ ...rest, upper: copy(upper), lower: copy(lower), end: copy(end) });
-    const torso = copy(base.torso);
-    members.push({ ...base, root, torso, head: torso.children[0], arms: base.arms.map(limb), legs: base.legs.map(limb) });
+    members.push(copyMember(base));
   }
   return members;
 }

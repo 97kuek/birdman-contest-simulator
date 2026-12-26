@@ -1,0 +1,22 @@
+/* Keep the close and restore controls in reach while comparing long plans. */
+dialog#plan-sheet[open] {
+  display:flex;flex-direction:column;overflow:hidden;
+  max-height:calc(100dvh - max(10px,env(safe-area-inset-top)) - max(10px,env(safe-area-inset-bottom)));
+  padding-bottom:12px;
+}
+dialog#plan-sheet .dialog-top {flex:none;margin-bottom:0}
+dialog#plan-sheet .dialog-top h2 {text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#plan-sheet .plan-scroll {overflow-y:auto;min-height:0;overscroll-behavior:contain}
+#plan-sheet summary {cursor:pointer;font-weight:700;color:var(--pool);font-size:14px;padding-block:13px}
+#plan-sheet details:not([open]) {border-bottom:1px solid var(--line)}
+#plan-sheet details form {margin:0}
+#plan-sheet details input {font-size:16px}
+#plan-sheet .plan-actions {flex:none;margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+#plan-sheet .plan-actions [data-load]:disabled {background:#deeced;color:#416273;box-shadow:none}
+#plan-sheet .plan-compare {margin:7px 0 0;gap:4px}
+#plan-sheet .plan-compare select {min-width:0;padding-inline:6px}
+@media(max-height:650px) {
+  dialog#plan-sheet :is(td,th) {padding-block:4px}
+  #plan-sheet caption {padding-top:4px}
+  #plan-sheet .plan-compare {font-size:12px}
+}

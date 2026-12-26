@@ -1,3 +1,5 @@
+import { fitStands } from './workshop/supports.js';
+import { courtyard, floorLight, birch, lobby } from './workshop/campus.js';
 import * as T from 'three';
 import { steelFrame } from './workshop/steel-frame.js';
 import concrete from './workshop/concrete-diff.jpg';
@@ -8,7 +10,7 @@ import wear from './workshop/concrete-rough.jpg';
 // Batch structural members, joinery and shelf contents by wall.
 export function createHangar(invalidate) {
   const bay = new T.Group();
-  const timber = 0xc8945f, frame = 0x34454d, steel = 0x717f81, siding = 0x949f9e;
+  const timber = 0xeab974, frame = 0x34454d, steel = 0x819a9e, siding = 0xe2eae6;
   const sizes = new Map(), block = new T.BoxGeometry();
   const metal = new T.MeshStandardMaterial({ roughness:.68,metalness:.13 });
   const dummy = new T.Object3D();
@@ -18,7 +20,7 @@ export function createHangar(invalidate) {
     dummy.rotation.z = roll;
     dummy.updateMatrix();
     if (!sizes.has(parent)) sizes.set(parent,[]);
-    sizes.get(parent).push([dummy.matrix.clone(),new T.Color(paint)]);
+    sizes.get(parent).push([dummy.matrix.clone(),new T.Color(paint),paint===timber]);
   }
   function canvasMap(width,height,draw) {
     const canvas = document.createElement('canvas');
@@ -33,15 +35,27 @@ export function createHangar(invalidate) {
     c.scale(2048/38,1536/28);
     let seed=8;
     const random=()=> (seed=(seed*16807)%2147483647)/2147483647;
-    c.fillStyle='#c0c1b9'; c.fillRect(0,0,38,28);
-    for(let i=0;i<85000;i++) {
+    c.fillStyle='#abcdd1'; c.fillRect(0,0,38,28);
+    for(let i=0;i<9000;i++) {
       c.fillStyle=i%2?'#22353313':'#fffcf21a';
       c.fillRect(random()*38,random()*28,random()**4*.12+.012,.02+random()**5*.11);
     }
     c.fillStyle='#273330a6';
     for(let i=0;i<39;i+=4) c.fillRect(i+1,0,.021,28);
     for(let i=0;i<29;i+=4) c.fillRect(0,i,38,.021);
-    c.strokeStyle='#fbb53c'; c.lineWidth=.105;
+    // Painted safety lanes, broken at the roll-up doors.
+    c.fillStyle='#159f9f';
+    c.fillRect(0,8.25,38,1.5);
+    c.fillRect(0,20.25,38,1.5);
+    c.fillStyle='#d6f9ed';
+    for(const y of [8.38,9.56,20.38,21.56]) c.fillRect(0,y,38,.052);
+    for(const x of [3,4,5,32,33,34]) for(const y of [8.55,20.55]){
+      c.beginPath();
+      c.moveTo(x,y); c.lineTo(x+.48,y); c.lineTo(x+.9,y+.45);
+      c.lineTo(x+.48,y+.9); c.lineTo(x,y+.9); c.lineTo(x+.42,y+.45);
+      c.fill();
+    }
+    c.strokeStyle='#ffca50'; c.lineWidth=.105;
     c.strokeRect(3,10,32,10);
     c.fillStyle='#ecdcb9';
     for (let i=-30;i<=30;i++) {
@@ -59,7 +73,12 @@ export function createHangar(invalidate) {
       g.addColorStop(0,'rgba(13,25,32,'+opacity+')'); g.addColorStop(1,'#10203400');
       c.fillStyle=g; c.fillRect(-1,-1,2,2); c.restore();
     };
-    shade(19,14,15,1.55,.63); shade(19,14.7,1.3,3.8,.62);
+    shade(19,14,15,1.55,.85); shade(19,14.7,1.3,3.8,.62);
+    for(const s of [-1,1]){
+      shade(19+s*11.5,26,2,1,.72);
+      shade(19+s*16.2,9.8,2,1,.72);
+      shade(19+s*16,19.6,2,1,.72);
+    }
     shade(19,14.4,.76,1.12,.79);
     for(const x of [13.2,24.8]) {
       shade(x,18.8,2.25,1.04,.68);
@@ -67,23 +86,17 @@ export function createHangar(invalidate) {
     }
     for(const x of [9,29]) shade(x,22.8,6,1.25,.7);
     for(const x of [2,36]) for (let y=1;y<28;y+=4) shade(x,y,2.7,3,.52);
-    for(const x of [13.6,24.4,19]) for(const dx of [-.29,.29]) for (const dz of [-.34,.34]) {
-      const y=14+dz+(x===19?.32:0);
-      shade(x+dx,y,.34,.32,.56);
-      shade(x+dx,y,.18,.16,1);
-    }
-    for (const x of [13.6,24.4]) shade(x,14,1,1.4,.58);
     for(let i=0;i<38;i+=2) {
       shade(i,1,4,5,.29); shade(i,27,4,5,.26);
     }
     for (const x of [1,37]) for(let i=0;i<28;i+=2) shade(x,i,5,4,.24);
     // Wheel scuffs, drag marks and worn paint vary independently of the tile.
-    for(let i=0;i<2200;i++){
+    for(let i=0;i<240;i++){
       c.save(); c.translate(random()*38,random()*28); c.rotate(random()*6.28);
       c.fillStyle='#2637352a'; c.fillRect(0,0,.015+random()**3*.66,.012);
       c.restore();
     }
-    for (let i=0;i<40;i++) {
+    for (let i=0;i<8;i++) {
       c.strokeStyle='#151f2517';c.lineWidth=.02+random()*.094;
       c.beginPath();c.arc(random()*38,random()*28,random()*4+.6,i,i+.46);c.stroke();
     }
@@ -99,7 +112,7 @@ export function createHangar(invalidate) {
   const map=tile(concrete);
   map.colorSpace=T.SRGBColorSpace;
   const finish = new T.MeshStandardMaterial({
-    map,normalMap:tile(surface),normalScale:new T.Vector2(.34,.34),
+    map,normalMap:tile(surface),normalScale:new T.Vector2(.055,.055),
     roughnessMap:tile(wear),roughness:1,metalness:0,
   });
   finish.onBeforeCompile = shader => {
@@ -107,13 +120,14 @@ export function createHangar(invalidate) {
     shader.fragmentShader='uniform sampler2D markings;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 ink=texture2D(markings,vMapUv / vec2(7.6,5.6)).rgb;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21),.21);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.41),.84);
       float grey=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),.57)*ink*1.46;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),.82)*ink*1.05;
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=.48+.47*roughnessFactor;
+      roughnessFactor=.36+.18*roughnessFactor;
     `);
+    floorLight(shader,glass);
   };
   const floor=new T.Mesh(new T.PlaneGeometry(38,28),finish);
   floor.rotation.x=-Math.PI/2;
@@ -150,6 +164,7 @@ export function createHangar(invalidate) {
   });
   panes.wrapS=T.RepeatWrapping; panes.repeat.x=5;
   const glass=new T.MeshBasicMaterial({map:panes,color:new T.Color(1.76,1.98,2.1)});
+  const {windows,park,garden,outdoors,setWeather}=courtyard(bay,box,glass);
   const light=new T.MeshBasicMaterial({color:new T.Color(3.2,3,2.7)});
   const {steel:structure,deck}=steelFrame(bay,box,panel,glass,light);
   const capacity=canvasMap(512,96,c=>{
@@ -160,64 +175,63 @@ export function createHangar(invalidate) {
   panel(structure,1.85,.35,4,6.39,8.88,new T.MeshStandardMaterial({map:capacity}));
   const walls = new Set();
   const board=canvasMap(512,512,c=>{
-    c.fillStyle='#243a41';c.fillRect(0,0,512,512);
+    c.fillStyle='#067574';c.fillRect(0,0,512,512);
     c.fillStyle='#ede8d3';c.font='bold 310px Arial';c.textAlign='center';
     c.fillText('01',256,315);c.font='bold 57px sans-serif';
     c.fillText('組　立　棟',256,419);
-    c.fillStyle='#d8993d';c.fillRect(0,480,512,32);
+    c.fillStyle='#fb6749';c.fillRect(0,480,512,32);
   });
   const sign = new T.MeshStandardMaterial({map:board});
+  const emblem=loader.load('/lake-mark.png',invalidate);
+  emblem.colorSpace=T.SRGBColorSpace;
+  const badge=new T.MeshStandardMaterial({map:emblem,alphaTest:.38});
   for(let side=0;side<4;side++) {
     const g=new T.Group(), back=side===0;
     g.rotation.y=side*Math.PI/2;
     bay.add(g);
     walls.add(g);
     const half=side%2?14:19, z=side%2?19:14;
+    if(!back) {
+      panel(g,1.9,1.9,-6,4.32,z-.35,sign);
+      for(const x of [-10,10])box(g,0x098786,x,4.3,z-.21,.31,3.27,.26);
+    }
     if (back) {
-      for (const x of [-15.5,15.5]) panel(g,7,1.76,x,3.5,z+.04,glass);
-    } else panel(g,half*2,1.76,0,3.5,z+.04,glass);
-    for(let x=-half;x<half;x+=.25) {
+      for (const x of [-15.5,15.5]) panel(g,7,3.34,x,4.32,z+.04,windows);
+    } else panel(g,half*2,3.34,0,4.32,z+.04,windows);
+    for(let x=-half;x<half;x+=.5) {
       if(back && Math.abs(x)<12) continue;
-      box(g,siding,x,1.34,z,.251,2.68,.1);
-      box(g,siding,x,6.52,z,.251,4.36,.1);
+      box(g,siding,x,1.34,z,.501,2.68,.1);
+      box(g,siding,x,7.34,z,.501,2.68,.1);
       box(g,steel,x,1.34,z-.07,.03,2.68,.05);
-      box(g,steel,x,6.52,z-.07,.03,4.36,.05);
-      box(g,0x315666,x,.52,z-.1,.26,1.04,.04);
+      box(g,steel,x,7.34,z-.07,.03,2.68,.05);
+      box(g,0x147978,x,.52,z-.1,.51,1.04,.04);
     }
     for(let x=-half;x<=half;x+=1) {
       if(back && Math.abs(x)<12) continue;
-      box(g,frame,x,3.5,z,.055,1.76,.15);
+      box(g,frame,x,4.32,z,.055,3.34,.15);
       if(x%5===0) {
         box(g,frame,x,4.3,z-.19,.18,8.6,.29);
         box(g,0xe9a233,x,.63,z-.19,.19,1.26,.31);
       }
     }
-    for(const y of [2.65,3.49,4.36,6.1,8.4]) {
-      if(!back||y>5) box(g,frame,0,y,z-.12,half*2,.09,.22);
+    for(const y of [2.65,5.21,6.0,8.4]) {
+      if(!back||y>5.8) box(g,frame,0,y,z-.12,half*2,.09,.22);
     }
     if(back) {
-      for(let i=0;i<48;i++) {
+      for(let i=39;i<48;i++) {
         const y=.068+i*.127;
         box(g,i%6===0?0x657477:0x8d9999,0,y,z+.08,24,.13,.13);
         box(g,0x53656c,0,y-.063,z,24,.012,.05);
       }
-      for(const x of [-8,-4,0,4,8]) {
-        box(g,frame,x,3,z-.08,.10,6,.13);
-        box(g,0x27393e,x,1,z-.19,.12,.45,.09);
+      box(g,frame,0,4.94,z-.02,24,.15,.26);
+      box(g,0xffb739,0,4.99,z-.16,24,.076,.04);
+      for(const x of [-12,12]) {
+        box(g,0x108880,x,2.43,z-.25,.46,4.86,.21);
+        box(g,0xeff8f3,x,1.2,z-.37,.46,.093,.03);
       }
-      panel(g,1.66,1.66,-9.85,4.48,z-.23,sign);
-      for (let i=0;i<6;i++) {
-        const x=-10+i*4;
-        panel(g,3.84,1.02,x,3.25,z-.045,glass);
-        for (const dx of [-1,0,1]) box(g,frame,x+dx,3.25,z-.14,.045,1.04,.061);
-        for (const y of [2.71,3.24,3.79]) box(g,frame,x,y,z-.13,4,.052,.061);
-      }
-      for (const x of [-10,10]) {
-        box(g,frame,x,1.2,z-.19,1.43,2.4,.15);
-        box(g,0x396578,x,1.14,z-.29,1.25,2.28,.1);
-        panel(g,.88,.5,x,1.73,z-.35,glass);
-        box(g,0xbfc4c3,x+.4,1.01,z-.38,.18,.04,.1);
-      }
+      panel(g,1.66,1.66,-13.35,4.48,z-.23,sign);
+      box(g,0xf8ffff,15.7,4.48,z-.25,1.66,1.66,.065);
+      panel(g,1.42,1.42,15.7,4.48,z-.30,badge);
       for(const x of [-12,12]) box(g,frame,x,3,z,.31,6,.34);
       box(g,frame,0,6.23,z,24,.48,.33);
       panel(g,24,2.18,0,7.53,z+.01,glass);
@@ -268,31 +282,58 @@ export function createHangar(invalidate) {
     box(rack,0xd99323,-5,2.13,0,.27,.092,.65);
   }
   // Padded wooden trestles.
+  // The four contact shadows travel with each support, even when the
+  // cockpit cradle moves forward by almost a metre on the QX-25.
+  const footprint=canvasMap(160,192,c=>{
+    function shade(x,z,s,alpha){
+      const ramp=c.createRadialGradient(x,z,0,x,z,s);
+      ramp.addColorStop(0,'rgba(17,50,65,'+alpha+')');
+      ramp.addColorStop(1,'rgba(17,50,65,0)');
+      c.fillStyle=ramp;
+      c.fillRect(x-s,z-s,2*s,2*s);
+    }
+    shade(80,96,80,.31);
+    for(const sx of [-1,1])for(const sz of [-1,1]){
+      shade(80+29*sx,96+34*sz,25,.55);
+      shade(80+29*sx,96+34*sz,10,.92);
+    }
+  });
+  const contact=new T.MeshBasicMaterial({map:footprint,transparent:true,depthWrite:false});
   const stands=[];
   for (const x of [-5.4,5.4,0]) {
     const g=new T.Group();
     bay.add(g); stands.push(g); g.position.set(x,0,x===0?.32:0);
+    const patch=new T.Mesh(new T.PlaneGeometry(1.6,1.92),contact);
+    patch.rotation.x=-Math.PI/2;
+    patch.position.y=.006;
+    g.add(patch);
     for(const s of [-1,1]) for(const z of [-.34,.34]) {
       box(g,timber,.18*s,.48,z,.074,1,.075,s*.24);
       box(g,frame,.29*s,.042,z,.094,.084,.095);
     }
     box(g,timber,0,.92,0,.25,.105,1);
-    box(g,0x343437,0,.99,0,.26,.05,.94);
+    box(g,0x103e54,0,.99,0,.26,.05,.94);
     for(const s of [-1,1]) {
       box(g,timber,.24*s,.25,0,.062,.09,.83);
       box(g,timber,0,.7,.39*s,.45,.085,.032);
       for(const dx of [-.125,.125]) box(g,steel,dx,.705,.41*s,.031,.031,.014);
     }
   }
+  lobby(bay,box);
+  const wood=birch();
+  const exterior=metal.clone();
+  exterior.color=outdoors;
   for (const [parent,parts] of sizes) {
-    const material=parent===structure?new T.MeshStandardMaterial({roughness:.45,metalness:.51}):metal;
-    const mesh=new T.InstancedMesh(block,material,parts.length);
-    parts.forEach(([matrix,tint],i)=>{ mesh.setMatrixAt(i,matrix); mesh.setColorAt(i,tint); });
-    mesh.receiveShadow=true;
-    mesh.castShadow=stands.includes(parent) || parent===structure || parent===deck || walls.has(parent);
-    parent.add(mesh);
+    const material=parent===structure?new T.MeshStandardMaterial({roughness:.45,metalness:.51}):
+      parent===park || parent===garden ? exterior : metal;
+    for (const [surface,items] of [[material,parts.filter(p=>!p[2])],[wood,parts.filter(p=>p[2])]]) {
+      if(!items.length)continue;
+      const mesh=new T.InstancedMesh(block,surface,items.length);
+      items.forEach(([matrix,tint],i)=>{ mesh.setMatrixAt(i,matrix); mesh.setColorAt(i,tint); });
+      mesh.receiveShadow=true;
+      mesh.castShadow=stands.includes(parent) || parent===structure || parent===deck || walls.has(parent);
+      parent.add(mesh);
+    }
   }
-  return { bay, update(wingHeight) {
-    for(const [i,stand] of stands.entries()) stand.scale.y=i===2?.85:wingHeight;
-  } };
+  return { bay, glass, setWeather, update:fitStands(bay,stands) };
 }

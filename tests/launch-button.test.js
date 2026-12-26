@@ -21,7 +21,7 @@ test('湖岸が先に届いても、機体の準備と切り替え中には発�
   select();
   assert.equal(button.disabled, false);
   select('聯');
-  assert.equal(button.textContent, '聯を読み込み中…');
+  assert.equal(button.textContent, '聯を準備中');
   assert.equal(button.disabled, true);
   select();
   assert.equal(button.disabled, false);
@@ -32,11 +32,12 @@ test('湖岸読み込み中はクリックしても発進せず、機体の準�
   const { button, requests, select } = game;
   select();
   assert.equal(button.disabled, true);
+  assert.equal(button.textContent, '飛行準備中');
   button.onclick();
   assert.equal(game.launches, 0);
   assert.equal(button.disabled, true);
   select('聯');
-  assert.equal(button.textContent, '聯を読み込み中…');
+  assert.equal(button.textContent, '聯を準備中');
   requests[0].resolve();
   await requests[0].promise;
   assert.equal(button.disabled, true);

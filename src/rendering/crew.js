@@ -1,3 +1,5 @@
+import { grasp, turnPalm } from './crew-study/hands.js';
+import { drape } from './crew-study/fabric.js';
 import * as THREE from 'three';
 import { LAUNCH, RAMP_LENGTH, rampAt } from '../domain/launch.js';
 import { aircraftProfile } from '../domain/aircraft-profiles.js';
@@ -8,10 +10,12 @@ import { braking, runnerHandoff } from '../domain/launch-crew.js';
 import { deckHeight, deckRun, deckSlope } from './launch-deck.js';
 import { poseRunner, reachHand, resetRunner } from './crew-motion.js';
 import { createWingHandlingLine } from './wing-handling-line.js';
+import { expression } from './crew-study/movement.js';
 
-export function createLaunchCrew(model, team = 'ryukai') {
+export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
   const group = new THREE.Group();
   const members = createCrewMembers(model, team);
+  prepareCrew?.(members,team);
   group.name = 'プラットフォームのプッシャー';
   group.add(...members.map(member => member.root));
   let previousTime = -1, previousLaunch = null;
@@ -85,19 +89,62 @@ export function createLaunchCrew(model, team = 'ryukai') {
           arm.grip.y += sign * .075;
         }
       }
-      const footfall = poseRunner(member, speed, dt, action, age ? relax : null, weight, cos * slope, sin * slope, 1 - relax);
+      // Ryukai's aft skin rises roughly 20 mm over the last 60 mm.
+      // Centre the pads above it. The design rig supports the underside.
+      const wingHold=member.side && !fuselageCrew && !member.line;
+      if(wingHold && member.animateKit){
+        for(const arm of member.arms)arm.grip.y+=runner?-.029:.007;
+      }
+      // On QX both hands press the same side of the tapered cowling.
+      // Separate them vertically; a lateral split buries the inner wrist.
+      const pod=member.side && fuselageCrew && member.animateKit;
+      if(pod)for(const arm of member.arms){
+        const high=-arm.sign*member.side;
+        arm.grip.x=(member.side*(.238-.005*high)-lateral)/member.scale;
+        arm.grip.y+=high*.064/member.scale;
+      }
+      // Both palms press the same side. Turn the rib cage towards the
+      // grip and counter-turn the head to keep sight of the runway.
+      const brace = pod ? member.side*(1-relax) : 0;
+      const brake = relax*(1-THREE.MathUtils.smoothstep(age,.53,1.08));
+      const load=1-THREE.MathUtils.smoothstep(time,.025,.31);
+      const drive = Math.sin(Math.PI*THREE.MathUtils.smoothstep(time,0,.53));
+      const unweight=Math.sin(Math.PI*THREE.MathUtils.smoothstep(age,0,.41));
+      const footfall = poseRunner(member, speed, dt, action, age ? relax : null, weight, cos * slope, sin * slope, 1 - relax, false, {
+        shift:.029*member.side*brake, dip:.054*load+.035*drive+.061*brake-.018*unweight,
+        lean:-.056*load-.113*drive+.154*brake-.07*unweight, twist:.13*member.side*brake+.66*brace,roll:-.06*member.side*brake,
+      });
       if (footfall && speed > .1 && Number.isFinite(elapsed)) onFootfall?.(member.side, member.previousFootfall);
 
       for (const arm of member.arms) {
-        target.copy(arm.grip).lerp(arm.freeHand, relax);
-        reachHand(arm, member.torso, target);
+        const lag=arm.sign===(member.side||1)?.045:0;
+        const follow=THREE.MathUtils.smoothstep(age,lag,.48+lag);
+        target.copy(arm.grip).lerp(arm.freeHand, follow);
+        target.y+=.066*unweight*(1+.28*arm.sign);
+        target.z-=.095*unweight;
+        target.x += arm.sign*(.12+.065*arm.sign*member.side)*brake;
+        target.z -= .14*brake;
+        reachHand(arm, member.torso, target, relax===1, 1-relax);
+        // Finger pressure falls away before the wrists leave the airframe.
+        const release=THREE.MathUtils.smoothstep(age,lag,lag+.112);
+        const recover=THREE.MathUtils.smoothstep(age,.28,.84);
+        const grip=member.line ? .94 : wingHold || pod ? .082 : .64;
+        grasp(arm,grip*(1-release)+.32*recover, .22+.64*release-.65*recover,
+          0, Math.sin(Math.PI*release)+.28*recover);
+        if(pod)turnPalm(arm,1-relax,0,-member.side*.21,-member.side*Math.PI/2);
+        else if(wingHold && runner)turnPalm(arm,1-relax,rolling.pitch,arm.sign*.11,arm.sign*Math.PI);
+        else if(!member.line)turnPalm(arm,1-relax, .32,arm.sign*.11);
       }
+      drape(member,time,speed/8);
       // Stabilise the gaze against the forward lean. Wing runners glance
       // inboard at release, then follow the aircraft out over the lake.
       const glance = member.side * (.12 + .27 * Math.sin(Math.PI*relax));
-      member.head.rotation.y += glance * (1-relax);
+      member.head.rotation.y += glance * (1-relax) - .51*brace;
       member.head.rotation.x += .33 * (-member.torso.rotation.x - member.head.rotation.x) + .12 * relax;
       member.gaze = member.head.rotation.x;
+      const watch=THREE.MathUtils.smoothstep(age,.31,.96);
+      member.head.rotation.x+=.116*watch;
+      expression(member.head, -glance*(1-watch), -.25*load+.42*watch,undefined,.28*unweight);
       if (member.line) {
         // A removable handling line stays with the runner after release.
         const tip = (member.side < 0 ? rolling.leftTip : rolling.rightTip) ?? parkedTip;
@@ -110,11 +157,10 @@ export function createLaunchCrew(model, team = 'ryukai') {
 
   function answer(wing, seconds) {
     const side = wing === 'left' ? -1 : wing === 'right' ? 1 : 0;
-    const nod = Math.sin(Math.PI * Math.min(1, seconds / 0.48)) ** 2;
+    const nod = Math.sin(Math.PI * THREE.MathUtils.smoothstep(seconds, 0, .44)) ** 2;
     for (const member of members) {
-      member.head.rotation.x = member.gaze
-        + (side && member.side === side ? 0.19 * nod : 0);
+      member.head.rotation.x = member.gaze - (side && member.side === side ? .34 * nod : 0);
     }
   }
-  return { group, update, answer };
+  return { group, members, update, answer };
 }

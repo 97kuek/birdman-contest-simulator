@@ -3,6 +3,7 @@ import { poseAt, WATER_RUNOUT_SECONDS } from '../domain/flight.js';
 import { glideChart } from './glide-chart.js';
 import { aircraftCards } from './aircraft-picker.js';
 import { byId } from './dom.js';
+import { momentPlace } from './record-board.js';
 
 export function setupReplay({ showPose, onClose, playSplash, readTime }) {
   const panel = byId('replay-panel'),
@@ -10,6 +11,52 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     seek = byId('replay-seek'),
     speed = byId('replay-speed');
   const chart = glideChart();
+  const analysis = byId('replay-analysis'), graph = byId('glide-chart');
+  const chip = byId('replay-moment'), mark = byId('chart-moment');
+  let moment = null;
+  function placeMoment() {
+    const at = run && moment ? Math.min(1, moment.t / endTime) : null;
+    if (at == null) {
+      delete seek.dataset.moment;
+      seek.style?.removeProperty('--moment');
+    } else {
+      seek.dataset.moment = '';
+      seek.style?.setProperty('--moment', String(at));
+    }
+    if (mark) {
+      mark.hidden = at == null || !(run.duration > 0);
+      if (!mark.hidden) mark.style.left = 100 * Math.min(1, moment.t / run.duration) + '%';
+    }
+    if (!chip) return;
+    chip.hidden = at == null;
+    if (chip.hidden) return;
+    const label = momentPlace(moment) + ' ' + moment.label;
+    chip.textContent = '▶ ' + label;
+    chip.title = label + 'の少し前から再生';
+    chip.setAttribute('aria-label', chip.title);
+  }
+  if (chip) chip.onclick = () => {
+    if (!run || !moment) return;
+    time = Math.min(moment.from, endTime);
+    last = readTime();
+    playing = true;
+    display();
+  };
+  function expand(open) {
+    graph.hidden = !open;
+    analysis.setAttribute('aria-expanded',String(open));
+    if (!run) return;
+    endTime=run.duration+(open ? 0 : WATER_RUNOUT_SECONDS);
+    seek.max=String(endTime);
+    if (time>=endTime) {
+      time=endTime;
+      playing=false;
+    }
+    placeMoment();
+    display();
+  }
+  if (analysis) analysis.onclick = () => expand(graph.hidden);
+  const progress = document.querySelector('.shot-tag i');
   const rates = [1, 2, 0.5];
   let endTime = 0,
     rateIndex = 0,
@@ -28,14 +75,19 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     setRate((rateIndex + 1) % rates.length);
   };
   function display() {
-    chart.update(time);
+    if (!graph?.hidden) chart.update(time);
+    if (progress) progress.style.transform = 'scaleX(' + (endTime ? time/endTime : 0) + ')';
     seek.value = String(time);
     seek.setAttribute('aria-valuetext', time.toFixed(2) + '秒 / ' + endTime.toFixed(2) + '秒');
-    byId('replay-time').textContent = time.toFixed(2) + ' / ' + endTime.toFixed(2) + ' s';
+    byId('replay-time').textContent = time.toFixed(1) + ' / ' + endTime.toFixed(1) + ' s';
     showPose(poseAt(run, Math.min(run.duration, time)), Math.max(0, time - run.duration));
     play.dataset.state = playing ? 'pause' : time >= endTime ? 'restart' : 'play';
     play.title = playing ? '一時停止' : time >= endTime ? '最初から再生' : '再生';
     play.setAttribute('aria-label', play.title);
+    if (chip && moment) {
+      if (time >= moment.from && time <= moment.t + 2) chip.dataset.active = '';
+      else delete chip.dataset.active;
+    }
   }
   function tick(now) {
     if (!playing || now <= last) return;
@@ -80,6 +132,8 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
   byId('replay-close').onclick = () => {
     playing = false;
     run = null;
+    moment = null;
+    placeMoment();
     panel.hidden = true;
     onClose();
   };
@@ -90,11 +144,20 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     get time() {
       return run ? time : null;
     },
-    open(record, review) {
-      chart.open(review);
+    // options.moment marks the decisive scene. fromMoment starts a little
+    // before it; otherwise the replay starts at release as before.
+    open(record, review, { moment: scene = null, fromMoment = false } = {}) {
       run = record.run;
       endTime = run.duration + WATER_RUNOUT_SECONDS;
-      time = 0;
+      chart.open(review,run.duration);
+      if (analysis) {
+        analysis.hidden = graph.hidden;
+        graph.hidden=true;
+        analysis.setAttribute("aria-expanded","false");
+      }
+      moment = scene && Number.isFinite(scene.t) && Number.isFinite(scene.from) && scene.t <= run.duration ? scene : null;
+      placeMoment();
+      time = fromMoment && moment ? Math.min(moment.from, endTime) : 0;
       last = readTime();
       playing = true;
       setRate(0);

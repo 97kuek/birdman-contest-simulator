@@ -4,7 +4,7 @@ export const sprintLimit = 12;
 export const startSprint = 8;
 export const missSeconds = 5;
 export const centerSeconds = 1;
-export const cruiseWatts = 203;
+const cruiseWatts = 203;
 
 export function raceSeconds(elapsed, missed = 0, centers = 0) {
   return elapsed + missed * missSeconds - centers * centerSeconds;

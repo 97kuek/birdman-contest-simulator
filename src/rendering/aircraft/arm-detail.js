@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Float32BufferAttribute, SphereGeometry, TubeGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { poseTarget } from '../crew-study/deformation.js';
 import { jointSurface } from '../joint-surface.js';
 
 // Each section follows the local axis of the existing IK joint. The jersey
@@ -51,6 +52,19 @@ function shapeArm(part, upper, skin) {
   geometry.scale(.001/scale.x,.001/scale.y,.001/scale.z);
   geometry.setAttribute('color', new Float32BufferAttribute(colors,3));
   part.geometry = geometry;
+  if(upper && !alongY){
+    // Local +Z points towards the elbow. Compression gathers into the
+    // cuff, tapering to zero on the bare skin and at the shoulder.
+    poseTarget(geometry,'Elbow',(p,i,x,y,z)=>{
+      const v=rows[Math.floor(i/slices)][0]/h;
+      if(v>=.79||v<=-.9)return;
+      const phase=2*Math.PI*(i%slices)/slices;
+      const pull=Math.sin(Math.PI*(v+.9)/1.69);
+      const fold=pull*(.047*Math.sin(13*v+1.7*Math.cos(phase))+.036);
+      p.setXYZ(i,x*(1+fold),y*(1+fold),z-.066*pull);
+    });
+    part.updateMorphTargets();
+  }
   part.material = part.material.clone();
   part.material.color.set(0xffffff);
   part.material.vertexColors = true;
@@ -83,5 +97,20 @@ export function finishPilotArms(pilot) {
     if (/^(ren-)?(upper-arm|forearm)$/.test(part.name)) shapeArm(part,part.name.endsWith('upper-arm'),skin);
     if (part.name === 'hand') grasp(part);
     if (part.name === 'finger') part.visible = false;
+    if (part.name === 'pilot-grip-skin' || part.name === 'hand'){
+      // Both hands share the baked Ryukai mesh. Do not displace the bar
+      // contact: tighten the outer knuckles, leaving the wrist anchored.
+      const pair=part.name==='pilot-grip-skin';
+      if(pair)part.geometry=part.geometry.clone();
+      const {x:sx,y:sy,z:sz}=part.scale;
+      poseTarget(part.geometry,'Pressure',(p,i,x,y,z)=>{
+        const dy=y*sy-(pair?.21:0),dz=z*sz+(pair?.788:0);
+        const reach=Math.max(0,Math.min(1,-dz/.034));
+        const radial=Math.max(0,Math.min(1,(Math.abs(dy)-.009)/.012));
+        const squeeze=.105*reach*radial;
+        p.setXYZ(i,x,y-squeeze*dy/sy,z+.0012*reach*radial/sz);
+      });
+      part.updateMorphTargets();
+    }
   }
 }

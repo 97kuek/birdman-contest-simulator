@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { terrainAssets, terrainMaterials } from './assets.js';
+import { gradePhoto, parkGroundChunk } from './park-style.js';
 
 let grainPromise;
 
@@ -63,11 +64,18 @@ function addCloseGrain(material, grain, scale) {
 
 // The Blender material stores a north-up land-use mask and its footprint in metres.
 // The three mask channels identify cultivated/playing fields, roads, and shingle.
+// Lake relief grades its own photograph in shadeLakeRelief.
 export function addFlatlandDetail(landscape, { grain, mask }) {
   for (const material of terrainMaterials(landscape)) {
     const spec = material.userData;
     if (spec.grainScale) addCloseGrain(material, grain, spec.grainScale);
-    if (!spec.flatlandMask) continue;
+    const matsubara = spec.sourceImage === 'terrain/matsubara.webp';
+    const graded = (spec.flatlandMask || matsubara) && !(spec.relief && spec.lakeHaze);
+    if (!spec.flatlandMask) {
+      // Photographed roofs beside the beach.
+      if (graded) gradePhoto(material, .6);
+      continue;
+    }
     const previous = material.onBeforeCompile;
     const previousKey = material.customProgramCacheKey();
     material.customProgramCacheKey = () => previousKey + '|flatland';
@@ -84,6 +92,7 @@ export function addFlatlandDetail(landscape, { grain, mask }) {
         .replace('#include <project_vertex>', '#include <project_vertex>\nlandViewDepth = -mvPosition.z;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
+          ${parkGroundChunk}
           uniform sampler2D flatlandMask, surfaceGrain;
           uniform vec2 fieldMetres, fieldAxis;
           uniform float rowSpacing, rowContrast;
@@ -91,13 +100,8 @@ export function addFlatlandDetail(landscape, { grain, mask }) {
         .replace('#include <color_fragment>', `#include <color_fragment>
           // Derivatives must be taken outside the divergent mask branches.
           vec2 uvDx = dFdx(vMapUv), uvDy = dFdy(vMapUv);
-          // Compress bleached paving and bare ground on the Matsubara ortho.
-          // Keep the original markings and green channels in the tree belt.
-          ${spec.sourceImage === 'terrain/matsubara.webp' ? `
-            float luma = dot(diffuseColor.rgb, vec3(.3,.55,.15));
-            float paving = smoothstep(.24,.72,luma);
-            diffuseColor.rgb *= mix(vec3(.92,.95,.86),vec3(.53,.5,.445),paving);
-          ` : ''}
+          // Paint bleached paving, bare soil and grass as flat summer fields.
+          ${graded ? `diffuseColor.rgb = parkGround(diffuseColor.rgb, ${matsubara ? '.78' : '.66'}, 0.);` : ''}
           if (landViewDepth < 360.0) {
             vec3 landUse = textureGrad(flatlandMask, vMapUv, uvDx, uvDy).rgb;
             if (any(greaterThan(landUse, vec3(0.)))) {

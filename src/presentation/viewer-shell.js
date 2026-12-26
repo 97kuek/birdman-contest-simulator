@@ -2,11 +2,10 @@ import './mobile-view.css';
 import { byId } from './dom.js';
 
 const paths = {
-  pilot:'M3 18a9 9 0 0 1 18 0M2 19h20M12 9v5m-3 0h6M5 12l3 5m11-5-3 5',
-  glider:'M12 3l1.5 5 9.5 3v1.5l-9.5-1-1 6 3 1.5v1H8.5v-1l3-1.5-1-6-9.5 1V11l9.5-3z',
-  boat:'M3 13h12l7-2-4 6H6zM6 13l2-5h6l2 5M10 8V4m-8 16q2-2 5 0t5 0 5 0 5 0',
   trophy:'M6 3h12v5a6 6 0 0 1-12 0zM6 5H2v2a5 5 0 0 0 5 5m11-7h4v2a5 5 0 0 1-5 5m-5 2v6m-5 1h10',
   sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
+  rain:'M6 15a4 4 0 0 1-.6-8A6 6 0 0 1 17 8a3.5 3.5 0 0 1 1 7M9 14l-2 5m6-5-3 7m7-7-2 5',
+  horizon:'M2 17h20M5 21h14M6 17a6 6 0 0 1 12 0M12 4v3M3 9l2 2m16-2-2 2',
   moon:'M21 14A9.6 9.6 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z',
   play:'M7 4.5 19 12 7 19.5z', pause:'M7 5h3v14H7z M14 5h3v14h-3z',
   settings:'m9 3 .6-1h4.8l.6 2 1.9 1.1 2-.4 2.3 4-1.5 1.5v2.3l1.5 1.5-2.3 4-2-.4-2 1.1-.5 2h-4.8l-.6-2-2-1.1-2 .4-2.3-4 1.5-1.5v-2.3L2.7 9l2.3-4 2 .4L9 4z M15.4 11.4a3.4 3.4 0 1 1-6.8 0 3.4 3.4 0 0 1 6.8 0z',
@@ -36,12 +35,6 @@ export function setupViewerShell() {
     };
   }
 
-  const conditions = byId('conditions');
-  conditions.ontoggle = () => {
-    // Reveal the last row above the sticky start button on short screens.
-    if (conditions.open) conditions.scrollIntoView({ block: 'nearest' });
-    else conditions.parentElement.scrollTop = 0;
-  };
   const hudToggle = byId('camera-hud-toggle');
   const hud = hudToggle.parentElement;
   const arrows = byId('show-arrows');
@@ -56,9 +49,17 @@ export function setupViewerShell() {
   const hudOpen = () => hudToggle.getAttribute('aria-expanded') === 'true';
   function closeHud(restoreFocus) {
     hudToggle.setAttribute('aria-expanded', 'false');
-    if (restoreFocus) hudToggle.focus({ preventScroll: true });
+    // During alignment the next Space belongs to the launch button. Keep
+    // native Space activation available when tabbing back to the menu.
+    if (restoreFocus) {
+      const target = document.body.dataset.stage === 'align' ? byId('confirm-heading') : hudToggle;
+      target.focus({ preventScroll: true });
+    }
   }
-  hudToggle.onclick = () => hudToggle.setAttribute('aria-expanded', String(!hudOpen()));
+  hudToggle.onclick = () => {
+    if (hudOpen()) closeHud(true);
+    else hudToggle.setAttribute('aria-expanded', 'true');
+  };
   new MutationObserver(() => closeHud(false)).observe(document.body, {attributes:true, attributeFilter:['data-stage']});
   hud.addEventListener('click', event => {
     if (!hudOpen()) return;
@@ -72,7 +73,8 @@ export function setupViewerShell() {
     }
   });
   const dismissOutside = event => {
-    if (hudOpen() && !hud.contains(event.target)) closeHud(false);
+    if (hudOpen() && !byId('portrait-notice').open && !hud.contains(event.target))
+      closeHud(event.type === 'pointerdown' && document.body.dataset.stage === 'align');
   };
   document.addEventListener('pointerdown', dismissOutside);
   document.addEventListener('focusin', dismissOutside);

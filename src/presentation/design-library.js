@@ -1,3 +1,4 @@
+import './design-library.css';
 import { changedSettings, gliderFragment } from '../application/glider-plans.js';
 import { trainerDesign } from '../domain/trainer.js';
 import { aircraftProfile } from '../domain/aircraft-profiles.js';
@@ -10,6 +11,7 @@ function metrics(design,best) {
   return [
     ['自己ベスト',best==null?'未飛行':(best/100).toFixed(2)+' m'],
     ['全備重量',profile.mass.toFixed(1)+' kg'],
+    ['機体重量',profile.emptyMass.toFixed(1)+' kg'],
     ['翼端たわみ',Math.round(loads.wing.leftTip*100)+' cm'],
     ['搭乗時重心',loads.cgPercent.toFixed(1)+'%'],
     ['失速速度目安',loads.stallSpeed.toFixed(1)+' m/s'],
@@ -24,20 +26,22 @@ export function designLibrary(plans,load) {
   sheet.innerHTML=`
     <div class="dialog-top"><h2 id="plan-title">設計図</h2>
       <button aria-label="設計図を閉じる" data-close autofocus>×</button></div>
+    <div class="plan-scroll">
+    <details><summary>名前を付けて保存・共有</summary>
     <form>
       <input aria-label="機体名" placeholder="機体名" maxlength="24" required autocomplete="off">
       <button class="plan-save">保存</button>
       <button type="button" data-share>共有</button>
     </form>
     <input data-link type="url" aria-label="設計図のリンク" hidden readonly>
-    <p role="status"></p>
+    </details>
     <div class="plan-compare"><label for="plan-list">比較する機体</label>
       <select id="plan-list"></select></div>
     <table><caption></caption>
       <thead><tr><th scope="col">項目</th><th scope="col">編集中</th><th scope="col"></th></tr></thead>
       <tbody></tbody>
-    </table>
-    <div class="plan-actions"><button data-remove>削除</button><button data-load>選んだ設計を開く</button></div>`;
+    </table></div>
+    <p role="status"></p><div class="plan-actions"><button data-remove>削除</button><button data-load>選んだ設計を開く</button></div>`;
   document.body.append(sheet);
   const find=selector=>sheet.querySelector(selector);
   const name=find('form input'), list=find('select'), link=find('[data-link]');
@@ -51,8 +55,8 @@ export function designLibrary(plans,load) {
     const values=design=>metrics(design,plans.best(design,weather));
     const right=values(saved);
     const rows=values(draft).map(([label,value],i)=>[label,value,right[i][1]]);
-    rows.push(...changedSettings(draft,saved));
-    find('thead th:last-child').textContent=selected.name;
+    rows.splice(1,0,...changedSettings(draft,saved));
+    find('thead th:last-child').textContent=selected.trial?selected.name.split('　')[0]:selected.name;
     find('caption').textContent=WEATHER[weather].label;
     const body=find('tbody');
     body.replaceChildren();
@@ -79,7 +83,7 @@ export function designLibrary(plans,load) {
         cell.append(chip);
       }
     }
-    remove.hidden=selected===standard;
+    remove.hidden=selected===standard || !!selected.trial;
     confirmRemove=false;
     remove.textContent='削除';
     find('[data-load]').disabled=gliderFragment(saved)===gliderFragment(draft);
@@ -88,8 +92,9 @@ export function designLibrary(plans,load) {
     const code=gliderFragment(draft);
     const saved=plans.entries;
     const named=saved.find(entry=>gliderFragment(entry.design)===code);
-    find('#plan-title').textContent=named?'設計図　'+named.name:'設計図';
-    items=[...saved,standard];
+    find('#plan-title').textContent=comparing?'設計を比較':named?'設計図　'+named.name:'設計図';
+    items=[...prior,...saved];
+    if(!items.some(item=>gliderFragment(item.design)===gliderFragment(standard.design)))items.push(standard);
     list.replaceChildren(...items.map((entry,i)=>new Option(entry.name,String(i))));
     // Compare a new revision with the most recent other design by default.
     const other=items.findIndex(entry=>gliderFragment(entry.design)!==code);
@@ -141,15 +146,19 @@ export function designLibrary(plans,load) {
       message.textContent='リンクをコピーしてください';
     }
   };
-  return (values,conditions)=>{
+  let prior, comparing;
+  return (values,conditions,previous=[],redesign=false)=>{
+    prior=previous;
+    comparing=redesign;
+    find('details').open=!redesign;
     draft=values;
     weather=conditions;
-    message.textContent='編集中の設計を保存・共有。機体名と記録は共有しません';
+    message.textContent='';
     name.value='';
     link.hidden=true;
     refresh();
     sheet.showModal();
-    sheet.scrollTop=0;
+    find('.plan-scroll').scrollTop=0;
   };
 }
 
@@ -172,7 +181,7 @@ export function preflightSheet(adjust,launch) {
     sheet.querySelector('h2').textContent=title;
     sheet.querySelector('p').textContent=detail;
     const button=sheet.querySelector('[data-adjust]');
-    button.textContent=key==='designSpeed'?'設計速度を調整':'尾翼を調整';
+    button.textContent=key==='seat'?'搭乗位置を調整':key==='mount'?'主翼位置を調整':key==='designSpeed'?'設計速度を調整':'尾翼を調整';
     button.onclick=()=>{sheet.close();adjust(key,true);};
     sheet.showModal();
   };

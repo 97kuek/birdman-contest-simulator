@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 48" fill="white">
+  <!-- Club pictograms. Shared wing cut, mint trailing edge and lake wake. -->
+  <defs>
+    <path id="wing" d="M3 21q1-3 5-3l13-2 1-7q2-6 4 0l1 7 13 2q4 0 5 3v3H26l-1 11 6 2v3H17v-3l6-2-1-11H3Z"/>
+    <path id="wake" d="M5 39q6-4 12-1t13 0q7-3 13 0v3q-6-2-12 1t-15 0q-6-3-11 1Z" fill="#78ffe2"/>
+  </defs>
+  <g transform="rotate(-19 24 24)">
+    <use href="#wing"/>
+    <path d="M3 29h16v4H3zm0 7h10v4H3z" fill="#78ffe2"/>
+  </g>
+  <g transform="translate(48)">
+    <path d="M14 22H5v13h9zm20-4h9v17h-9z" fill="#78ffe2"/>
+    <path d="M17 15h14v20H17zM24 2l2.3 4.1 4.7.8-3.4 3.2.9 4.4-4.5-2.2-4.5 2.2.9-4.4L17 6.9l4.7-.8Z"/>
+    <path fill="#00728d" d="m20 22 4-3h2v13h-3v-9l-2 1Z"/>
+    <use href="#wake"/>
+  </g>
+  <g transform="translate(96)">
+    <use href="#wing" fill="#78ffe2" transform="translate(15 -5) rotate(24 16 19) scale(.71)"/>
+    <use href="#wing" transform="translate(-2 4) rotate(24 16 19) scale(.82)" stroke="#00738a" stroke-width="4" paint-order="stroke"/>
+    <path d="M27 33h16v3H27zm-4 6h14v3H23z" fill="#78ffe2"/>
+  </g>
+  <g transform="translate(144)">
+    <path fill="#78ffe2" d="m11 41 5-14h16l5 14-6-2-4 5-3-10-3 10-4-5Z"/>
+    <circle cx="24" cy="20" r="16"/>
+    <circle cx="24" cy="20" r="12.5" fill="#00738a"/>
+    <use href="#wing" transform="translate(12 8) scale(.5) rotate(-22 24 24)"/>
+  </g>
+</svg>

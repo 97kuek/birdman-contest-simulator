@@ -78,3 +78,17 @@ test('自作機は離台直後の姿勢と前回比を同じ行で比べられ�
   assert.equal(fly(56,{ aircraftId,stallAt:4.18,pitchAtTwoSeconds:.24 }).official,
     '離台4.2秒後 失速域に進入 ／ 前回比 +44.00 m');
 });
+
+test('別機体の前回記録を下回っても同じ設計での上達が見える',t=>{
+  resultScreen(t);
+  const run={aircraftId:'custom',weather:'rain-easy',distance:218.09};
+  const score={personal:'below',metres:'218.09',best:23868,change:-2059,
+    skills:{manual:true,pull:1.3,cruise:4.1,low:18},
+    trial:{improvement:5810,delta:{text:'尾翼角 −0.25° → 0°'},change:-2059},
+    note:'序盤の降下から姿勢を立て直しました'};
+  showRecordBoard({kind:'scored',run,score});
+  const read=id=>document.getElementById(id).textContent;
+  assert.match(read('result-heading'),/この設計のベスト更新/);
+  assert.equal(read('record-target'),'同じ設計で +58.10 m');
+  assert.match(read('record-detail'),/機首上げ 1.3秒後/);
+});

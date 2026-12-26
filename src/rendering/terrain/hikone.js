@@ -1,5 +1,6 @@
 import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
 import { addTerrainHaze } from './assets.js';
+import { glsl, park, parkTone } from './park-style.js';
 
 // Beyond the detailed town, a roof and four walls are only a few pixels high.
 // Share the geometry and draw just the districts entering either camera.
@@ -17,10 +18,23 @@ export function addHikone(group, footprints, compact) {
   surface.name = 'Hikone distant roofs';
   addTerrainHaze('lake', surface);
   const haze = surface.onBeforeCompile;
+  // Keep this program apart from other instanced lake-haze materials.
+  surface.customProgramCacheKey = () => 'haze-lake|hikone';
   surface.onBeforeCompile = shader => {
     haze(shader);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 frontage;')
+      .replace('#include <common>', `#include <common>
+        varying vec3 frontage;
+        vec3 roofTone(vec2 p, float height) {
+          // Mostly grey tile, with a few blue, teal, terracotta and brown
+          // roofs. Taller blocks keep flat concrete roofs.
+          vec3 q = fract(floor(p).xyx * vec3(.1031,.11369,.13787));
+          q += dot(q, q.yzx + 19.19);
+          float h = fract((q.x + q.y) * q.z);
+          vec3 tiles[${park.roofs.length}] = vec3[](${park.roofs.map(glsl).join(',')});
+          vec3 tone = tiles[int(h * ${park.roofs.length}.)] * (.9 + .22 * fract(h * 7.13));
+          return height < 11. ? tone : ${glsl(park.flatRoof)};
+        }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 dim = vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
         float across = dim.x > dim.z ? position.z : position.x;
@@ -32,8 +46,11 @@ export function addHikone(group, footprints, compact) {
       .replace('#include <color_vertex>', `#include <color_vertex>
       vec3 facing = normalize(mat3(instanceMatrix) * normal);
       float light = max(0., dot(facing, vec3(-.87,.395,-.214)));
-      vColor.rgb *= normal.y > .5 ? vec3(.29,.34,.43)
-        : vec3(.58 + .60 * light) * (.76 + .48 * position.y);`);
+      // Instance colour is the wall. Roofs pick their own tone, so the
+      // town reads as varied blocks rather than one grey mass.
+      // color_vertex runs before begin_vertex, so read the height directly.
+      vColor.rgb = normal.y > .5 ? roofTone(instanceMatrix[3].xz, length(instanceMatrix[1].xyz))
+        : vColor.rgb * mix(vec3(.6,.66,.8), vec3(1.2,1.14,1.02), light) * (.76 + .48 * position.y);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 frontage;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -44,7 +61,6 @@ export function addHikone(group, footprints, compact) {
         diffuseColor.rgb*=mix(vec3(1.),vec3(.26,.37,.44),frontage.z*windowArea);`);
   };
   const matrix = new Matrix4(), shade = new Color();
-  const palette = [0xe2dccc, 0xbdbbb4, 0xc0b19f, 0x929ba4, 0xd5c3b0, 0xc2c7c4];
   for (const rows of districts.values()) {
     const mesh = new InstancedMesh(shape, surface, rows.length);
     mesh.name = surface.name;
@@ -54,7 +70,7 @@ export function addHikone(group, footprints, compact) {
       matrix.scale({ x: width, y: height+3, z: length });
       matrix.setPosition(x, ground/10 + (height-3)*.5, z);
       mesh.setMatrixAt(i, matrix);
-      mesh.setColorAt(i, shade.setHex(palette[Math.abs(x + z) % palette.length]));
+      mesh.setColorAt(i, shade.setHex(parkTone(x, z, park.walls)));
     });
     group.add(mesh);
   }

@@ -18,8 +18,18 @@ const directions = Array.from({ length: 48 }, (_, i) => {
 
 export function lakeSpray(compact) {
   const limit = compact ? 72 : 144;
-  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1,6,4),
-    new THREE.MeshBasicMaterial({ color: 0xd7f0ee }), limit);
+  // Fade droplets before they intersect the cockpit lens. At a distance
+  // the velocity-stretched silhouette still reads as a thrown water drop.
+  const mist=new THREE.MeshBasicMaterial({color:0xd7f0ee,transparent:true,depthWrite:false});
+  mist.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float dropDepth;\n'+shader.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\n dropDepth = -(modelViewMatrix * instanceMatrix[3]).z;');
+    shader.fragmentShader='varying float dropDepth;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      'diffuseColor.a *= 0.78 * smoothstep(0.20, 1.38, dropDepth);\n #include <opaque_fragment>');
+  };
+  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1,8,6),mist,limit);
   mesh.visible = mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const drop = new THREE.Object3D();

@@ -263,11 +263,11 @@ test('Ramp push, hand-off and chosen heading share the same fixed deck and refer
 
 
 test('Countdown captions release the push on GO',()=>{
-  assert.deepEqual([0,2.1,4.2,5.3,6.3,7.3,8.3].map(t=>launchCue(t).label),['左翼、いいですか？','右翼、いいですか？','行きます','3','2','1','GO']);
-  assert.deepEqual([1.3, 3.4].map(t => [launchCue(t).wing, launchCue(t).label]), [['left','はい！'], ['right','はい！']]);
-  assert.equal(launchCue(8.299).go,false);
-  assert.equal(launchCue(8.3).go,true);
-  assert.ok(Math.abs(launchCue(8.34).elapsed-.04)<1e-8);
+  assert.deepEqual([0,1.45,2.90,3.60,4.60,5.60,6.60].map(t=>launchCue(t).label),['左翼、いいですか？','右翼、いいですか？','行きます','3','2','1','GO']);
+  assert.deepEqual([1.1, 2.5].map(t => [launchCue(t).wing, launchCue(t).label]), [['left','はい！'], ['right','はい！']]);
+  assert.equal(launchCue(6.599).go,false);
+  assert.equal(launchCue(6.60).go,true);
+  assert.ok(Math.abs(launchCue(6.64).elapsed-.04)<1e-8);
 });
 
 test('Opposite steering mirrors the bank, course and wingtip contact during simultaneous pitch input',()=>{

@@ -1,0 +1,149 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { nextStamp, earnedStamps, lakeMatch, stampBook, landingBeat } from '../src/application/lake-games.js';
+import { FlightRecords } from '../src/application/flight-records.js';
+import { launchCue, wingShot, retryStart } from '../src/application/launch-sequence.js';
+import { readFlightPath } from '../src/application/best-flight.js';
+import { ghostAt } from '../src/domain/ghost-pose.js';
+import { createBestFlight } from '../src/rendering/best-flight.js';
+import { Group } from 'three';
+import { pilotHint } from '../src/presentation/record-board.js';
+
+test('着水後のヒントは操縦方法に合わせて短く表示する',()=>{
+  assert.equal(pilotHint('↑を早めに離そう','keys'),'↑を早めに離そう');
+  assert.equal(pilotHint('→を早めに離そう','touch'),'指を早めに離そう');
+  assert.equal(pilotHint('↓を早めに離そう','tilt'),'傾きを早めに戻そう');
+  assert.equal(pilotHint('↓を短く入れて機首を少し上げよう','tilt'),'少し手前に傾けよう');
+});
+
+const run = {aircraftId:'qx25',weather:'rain-easy',distance:300};
+const memory = () => {
+  const saved = new Map();
+  return () => ({getItem:key=>saved.get(key) ?? null,setItem:(k,v)=>saved.set(k,v)});
+};
+
+test('2〜4人で3周、最高記録をcm単位で比較し同順位と無効試技を扱う',()=>{
+  for (const n of [2,3,4]) {
+    const game = lakeMatch(['', '青空', '湖','風'].slice(0,n));
+    for (let i=0;i<n*3;i++) {
+      assert.equal(game.current.id,i%n);
+      assert.equal(game.round,Math.floor(i/n)+1);
+      game.submit(i%n > 1 ? undefined : i<n ? 230+.001*i : 200);
+    }
+    assert.equal(game.done,true);
+    assert.equal(game.leader,230);
+    const rows=game.standings();
+    assert.deepEqual(rows.map(r=>r.place),[1,1,null,null].slice(0,n));
+    assert.equal(rows[0].name,'1P');
+    assert.throws(()=>game.submit(500));
+  }
+  assert.throws(()=>lakeMatch(['1人']));
+});
+
+test('対戦は0mを無効と区別し、最終飛行で逆転できる',()=>{
+  const game=lakeMatch(['あ','い']);
+  for(const d of [0,null,70.92,60.33,55,70.93]) game.submit(d);
+  assert.deepEqual(game.standings().map(p=>p.name),['い','あ']);
+  assert.deepEqual(game.pilots[0].marks,[0,7092,5500]);
+});
+
+test('飛行スタンプは旧ベストを引き継ぎ重複しない。自作機は大会記録と分ける',()=>{
+  const storage=memory(),records=new FlightRecords(storage);
+  records.record(run);
+  const book=stampBook(storage,records);
+  assert.equal(book.owned.size,5);
+  assert.deepEqual(book.record(run),[]);
+  assert.deepEqual(book.record({...run,distance:645.16,aircraftId:'custom'}),['four','custom']);
+  const reopened=stampBook(storage,records);
+  assert.ok(reopened.owned.has('custom'));
+  assert.deepEqual(reopened.record({...run,distance:645.15}),['winner']);
+  assert.deepEqual(reopened.record({...run,distance:645.16}),['allTime']);
+  assert.deepEqual(earnedStamps({...run,aircraftId:'ren'}),[]);
+});
+
+test('水面すれすれは連続区間だけを測る。保存が禁止されても遊べる',()=>{
+  const storage=()=>{throw Error('private');};
+  const book=stampBook(storage,new FlightRecords(storage));
+  const samples=[0,20,25,35,50,70].map(pathLength=>({pathLength,bottomHeight:pathLength===25?1.3:.5}));
+  assert.ok(!book.record({...run,samples}).includes('skim'));
+  samples.push({pathLength:85,bottomHeight:.2});
+  assert.deepEqual(book.record({...run,samples}),['skim']);
+});
+
+test('ゴーストは同条件の最長飛行だけを再現し、着水後に延長しない',()=>{
+  const storage=memory(),records=new FlightRecords(storage);
+  const samples=[0,.25,.5].map(t=>({t,height:5-t,right:2*t,forward:10*t,speed:10,heading:0,pitch:0}));
+  const flight = {...run,tailRight:1,tailForward:300,samples};
+  records.record(run,flight);
+  records.record({...run,distance:299},{...flight,tailRight:8,distance:299});
+  const reopened=new FlightRecords(storage),path=reopened.ghost(run);
+  assert.equal(path.right,1);
+  assert.equal(ghostAt(path.points,.125)[3],1.25);
+  assert.equal(ghostAt(path.points,.5),null);
+  assert.equal(reopened.ghost({...run,weather:'night-easy'}),null);
+  assert.equal(readFlightPath('bad',30000),null);
+  assert.equal(readFlightPath(JSON.stringify({...path,right:null}),30000),null);
+});
+
+test('過去の着水位置に関わらず進路上に距離を示し、ゴーストと目印を一緒に片付ける', t=>{
+  const old=Object.getOwnPropertyDescriptor(globalThis,'document');
+  t.after(()=>{if(old) Object.defineProperty(globalThis,'document',old); else delete globalThis.document;});
+  const ctx={clearRect(){},beginPath(){},roundRect(){},fill(){},fillText(){},stroke(){},moveTo(){},lineTo(){},closePath(){}};
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  const facility=new Group(), path={right:7,forward:102,points:[[0,7,5,1,0,0,0],[1,7,4,11,0,0,0]]};
+  let next;
+  const lake={setCourse(origin,radius){next=radius;}};
+  const mark=createBestFlight(facility,path,{edgeRight:0,edgeForward:0,heading:0},100,false,lake);
+  mark.update({t:.4,right:0,forward:2,height:4,distance:1},'pilot');
+  const label=facility.children.find(c=>c.isSprite);
+  const ghost=facility.getObjectByName('best-flight');
+  assert.equal(label.position.z,-100);
+  assert.equal(label.position.x,0);
+  assert.equal(ghost.position.x,7);
+  assert.equal(ghost.position.z,-5);
+  assert.equal(next,100);
+  mark.dispose();
+  assert.equal(next,undefined);
+  assert.equal(facility.children.length,0);
+});
+
+test('確認カット、再挑戦のカウント、省モーションと好記録の着水時間',()=>{
+  assert.equal(wingShot(1).wing,'left');
+  assert.equal(wingShot(2.4).wing,'right');
+  assert.equal(wingShot(3),null);
+  assert.equal(launchCue(retryStart).label,'3');
+  assert.equal(launchCue(retryStart+3).go,true);
+  assert.equal(landingBeat({metres:'24.39'},true,true).duration,1.5);
+  assert.equal(landingBeat({metres:204},true,true).duration,3);
+  assert.ok(landingBeat({metres:320,personal:'improved'},true,true).duration > 4);
+  assert.equal(landingBeat({metres:320,personal:'improved'},false,true).hold,0);
+});
+
+test('スタンプ帳は今回の機体と天候で達成できる目標を優先する',()=>{
+  const owned=new Set(['first','hundred','two','three','four','skim']);
+  const custom={aircraftId:'custom',weather:'day-easy'};
+  assert.equal(nextStamp(owned,custom)[0],'custom');
+  assert.equal(nextStamp(owned,{...custom,weather:'rain-easy'})[0],'storm');
+  assert.equal(nextStamp(owned,{...custom,weather:'night-normal'})[0],'night');
+  assert.equal(nextStamp(owned,{...custom,weather:'day-hard'})[0],'hard');
+  owned.add('custom');
+  for(const id of ['compact','light','improve']) {
+    assert.equal(nextStamp(owned,custom)[0],id);
+    owned.add(id);
+  }
+  assert.equal(nextStamp(owned,custom),undefined);
+  assert.equal(nextStamp(owned,{...custom,aircraftId:'ryukai'})[0],'winner');
+});
+
+test('自作機の制約と同設計での上達を別々に表彰する',()=>{
+  const run={distance:300,weather:'day-easy',aircraftId:'custom'};
+  const trial={span:24,emptyMass:46,improvement:5000};
+  const skill={manual:true};
+  assert.ok(earnedStamps(run,{...trial,emptyMass:46.04},skill).includes('light'));
+  assert.ok(!earnedStamps(run,{...trial,emptyMass:46.06},skill).includes('light'));
+  assert.deepEqual(earnedStamps(run,trial,skill).slice(-3),['compact','light','improve']);
+  assert.deepEqual(earnedStamps(run,{...trial,span:24.1,emptyMass:46.1,improvement:4999},skill),earnedStamps(run));
+  assert.ok(!earnedStamps(run,trial,{manual:false}).includes('improve'));
+  assert.ok(!earnedStamps({...run,aircraftId:'ryukai'},trial,skill).includes('compact'));
+  assert.ok(landingBeat({trial,metres:300,personal:'below',best:35000},true,true).highlight);
+});

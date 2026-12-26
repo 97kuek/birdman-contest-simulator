@@ -1,4 +1,7 @@
-import { glideNote, glideTrace, readTrace } from './glide-review.js';
+import { toCm } from './marks.js';
+import { flightPath, readFlightPath } from './best-flight.js';
+import { openingGain } from './glide-skills.js';
+import { flyingSkills, glideNote, glideTrace, readTrace } from './glide-review.js';
 
 // 滑空機部門の公式記録（2026年大会まで）。採点と表示はセンチメートル単位。
 export const GLIDER_RECORDS = Object.freeze({
@@ -23,6 +26,15 @@ export class FlightRecords {
 
   #last = new Map();
   #traces = new Map();
+  #ghosts = new Map();
+
+  ghost(run) {
+    const key = recordKey(run);
+    const best = this.#read(key,this.#best);
+    const local = this.#ghosts.get(key);
+    if (local?.cm === best) return local;
+    try { return readFlightPath(this.#storage().getItem(key+'.ghost'),best); } catch { return null; }
+  }
 
   bestMetres(run) {
     const key = recordKey(run);
@@ -48,10 +60,10 @@ export class FlightRecords {
     try { return readTrace(this.#storage().getItem(key), cm); } catch { return null; }
   }
 
-  record(run, flight) {
+  record(run, flight, cruise) {
     if (this.#scores.has(run)) return this.#scores.get(run);
-    const metres = run.distance.toFixed(2);
-    const cm = Number(metres.replace('.', ''));
+    const cm = toCm(run.distance);
+    const metres = (cm / 100).toFixed(2);
     const key = recordKey(run);
     const prior = this.#read(key, this.#best);
     const best = Math.max(prior ?? 0, cm);
@@ -63,6 +75,7 @@ export class FlightRecords {
     }
     const score = { metres, personal, best, official };
     if (run.aircraftId !== 'ren') {
+      if (personal === 'improved') score.gain = cm-prior;
       const lastKey = key + '.last';
       const previous = this.#read(lastKey, this.#last);
       if (previous != null) score.change = cm - previous;
@@ -70,14 +83,30 @@ export class FlightRecords {
         const current = glideTrace(flight);
         const last = this.#trace(lastKey + '.path', previous);
         const record = this.#trace(key + '.path', prior);
-        score.review = { current, last, record };
-        score.note = glideNote(run, current, last);
+        score.skills=flyingSkills(flight,cruise);
+        score.review = { current, last, record, skills:score.skills };
+        const advice = glideNote(flight);
+        const recovery=advice.includes('立て直し');
+        const gain=openingGain(current,last);
+        const passed=Math.floor(cm/10000)*100;
+        // Measured improvements get priority over generic first-flight tips.
+        // Keep explicit over-control advice in the analysis even on a record.
+        score.praise=gain ?? (recovery ? advice : passed>0 && (prior??0)<passed*100 ? passed+' m 突破！' : null);
+        score.controlTip=advice.includes('早めに離そう') || advice.includes('失速');
+        score.note = score.controlTip ? advice : gain ?? advice;
         const save = id => {
           this.#traces.set(id, current);
           this.#write(id, JSON.stringify(current));
         };
         save(lastKey + '.path');
-        if (cm === best) save(key + '.path');
+        if (cm === best) {
+          save(key + '.path');
+          const path = flightPath(flight, cm);
+          if (path) {
+            this.#ghosts.set(key,path);
+            this.#write(key+'.ghost',JSON.stringify(path));
+          }
+        }
       }
       this.#last.set(lastKey, cm);
       this.#write(lastKey, cm);

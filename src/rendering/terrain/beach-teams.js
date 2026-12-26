@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
+import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
 import { groundHeight } from './ground-height.js';
 
 // Temporary team shelters, parallel to the sand spit. Positions are illustrative.
@@ -7,7 +7,7 @@ const sites=[
   [225,-20],[216,-3],[206,15],[199,26],[191,40],
   [153,100],[146,111],[134,131],[124,147],[114,162],[104,177],
 ];
-const shirts=[0x30808d,0xda8830,0x3562a4,0xd2cbc2,0xb83932];
+const shirts=[0x009e99,0xffb833,0x327edd,0xf1f7ee,0xff6248];
 
 // At the platform each spectator is only a few pixels high. Build a small
 // faceted silhouette once, with the lightest value on the team shirt.
@@ -31,6 +31,13 @@ function crowdShape() {
   }
   for (const side of [-1,1]) {
     rings([[side*.125,-.06,side*.08,.064,.08],[side*.083,.89,0,.108,.115]],0x303746);
+  }
+  // One arm up, the other bent at the elbow, with separate sleeves.
+  for(const side of [-1,1]) {
+    const lift=side>0;
+    rings([[side*.185,1.34,.04,.09,.092],[side*.28,lift?1.49:1.15,.09,.074,.073]],0xffffff);
+    rings([[side*.28,lift?1.49:1.15,.09,.061,.061],[side*.37,lift?1.69:1.08,.17,.052,.049],
+      [side*.39,lift?1.94:1.34,.22,.062,.056],[side*.39,lift?1.99:1.39,.22,0,0]],0xf1b388);
   }
   rings([[0,.78,0,.18,.149],[0,1.32,.04,.23,.143],[0,1.43,.045,.083,.071]],0xffffff);
   rings([[0,1.4,.06,.08,.06],[0,1.55,.066,.104,.11]],0xd7a283);
@@ -61,6 +68,11 @@ export function addBeachTeams(group,frame,shade,phone) {
       put(0,y+2.44,side*2.09,6.35,.30,.08,trim);
       for (const u of [-3,0,3]) put(u,y+1.06,side*2,.07,3.1,.07,alloy);
     }
+    // Matching regatta pennants on the public side of the tent line.
+    put(3.38,y+2.46,2.07,.105,4.92,.105,0x245969);
+    put(3.94,y+3.55,2.07,1.05,2.49,.07,trim);
+    put(3.94,y+2.69,2.07,1.07,.15,.1,canvas);
+    put(3.94,y+2.50,2.07,1.07,.09,.1,0xffdb55);
     put(0,y+.86,-.6,5.1,.12,.79,canvas);
     for (const u of [-2,2]) put(u,y+.39,-.6,.11,.92,.6,alloy);
     put(-1.75,y+.39,1,1.21,.87,.69,trim);
@@ -78,7 +90,7 @@ export function addBeachTeams(group,frame,shade,phone) {
     }
   }
   if (!people.length) return;
-  const surface=new MeshBasicMaterial({vertexColors:true});
+  const surface=new MeshBasicMaterial({vertexColors:true,side:DoubleSide});
   surface.userData.lakeHaze=true;
   const crowd=new InstancedMesh(crowdShape(),surface,people.length);
   crowd.name='Matsubara teams on the beach';

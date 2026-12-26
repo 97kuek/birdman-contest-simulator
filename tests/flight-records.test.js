@@ -129,3 +129,13 @@ test('人力プロペラ機の練習距離は機体別の自己ベストにの�
   assert.equal(score.best, 120000);
   assert.equal(records.record(run(350)).personal, 'first');
 });
+
+test('自己ベスト更新幅は直前の試技ではなく、以前の最高記録から測る',()=>{
+  const records = new FlightRecords(savedRecords);
+  records.record(run(299.93));
+  records.record(run(170));
+  const result=records.record(run(300.07));
+  assert.equal(result.gain,14);
+  assert.equal(result.change,13007);
+  assert.equal(records.record(run(300.07)).gain,undefined);
+});

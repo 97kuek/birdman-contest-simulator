@@ -1,0 +1,25 @@
+// Event seals are printed in one colour, with the same arc under every
+// achievement. Only internal stamp identifiers ever reach the SVG markup.
+const symbols = {
+  first:'M9 27 29 20 31 12 34 12 35 20 55 27 55 30 34 26 33 38 39 41 39 43H25V41L31 38 30 26 9 30Z',
+  winner:'M20 15H44V18H51Q51 31 41 31L37 35H34V39H41V43H23V39H30V35L23 31Q13 31 13 18H20ZM20 21H16Q17 26 21 27ZM44 21 43 27Q47 26 48 21Z',
+  allTime:'M12 20 24 28 32 13 40 28 52 20 46 36H18ZM19 39H45V43H19Z',
+  custom:'M12 41 14 32 33 13 40 20 21 39ZM36 11 39 8 46 15 43 18ZM29 42 48 23V42ZM38 38H44V32Z',
+  storm:'M18 31C7 30 10 18 19 18 24 8 39 9 43 20 53 18 57 31 47 31ZM20 34H25L20 42H15ZM31 34H36L31 42H26ZM42 34H47L42 42H37Z',
+  skim:'M10 30 28 27 34 16H38L36 27 54 31 54 34 34 32 31 39H27L28 32 10 33ZM12 38H22V41H12ZM36 38H52V41H36Z',
+  hard:'M12 24H37C45 24 45 12 37 12Q30 12 30 19H34Q35 14 39 17 41 20 37 20H12ZM9 31H48Q56 31 54 23 51 16 45 21L47 24Q51 22 51 26L48 27H9ZM15 34H37Q46 34 44 42L40 42Q41 38 37 38H15Z',
+  compact:'M10 17H13V39H10ZM51 17H54V39H51ZM16 29 28 24 30 16H34L36 24 48 29V33L34 30V40H30V30L16 33Z',
+  light:'M12 42 35 21 17 33Q20 13 51 11L46 23 37 27H44Q36 39 22 37L15 44Z',
+  improve:'M10 39 24 25 31 32 44 19H35V14H53V32H48V23L31 40 24 33 14 43Z',
+  night:'M35 11A16 16 0 1 0 49 33A15 15 0 0 1 35 11ZM44 13 46 19 52 21 46 23 44 29 42 23 36 21 42 19Z',
+};
+const distance={hundred:100,two:200,three:300,four:400};
+export function seal(id) {
+  const tint=({winner:'#ac5618',allTime:'#ac5618',night:'#4253a4',storm:'#006995',hard:'#006995',three:'#c74726',four:'#c74726'})[id] || '#007b7c';
+  const mark=distance[id]
+    ? '<text x="32" y="37" font-weight="900" font-size="23" text-anchor="middle" letter-spacing="-1">'+distance[id]+'</text>'
+    : '<path fill-rule="evenodd" d="'+symbols[id]+'"/>';
+  return '<i class="seal" aria-hidden="true"><svg viewBox="0 0 64 64" fill="'+tint+'">'+
+    '<circle cx="32" cy="32" r="29.5" stroke="'+tint+'" stroke-width="3" fill="white"/>'+mark+
+    '<path d="M10 44Q22 50 35 46T54 44Q39 61 10 44Z"/></svg></i>';
+}

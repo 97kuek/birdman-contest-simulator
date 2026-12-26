@@ -6,7 +6,9 @@ export function bindLaunchButton(button, loadShore, launch, report = console.err
     const ready = shore === 'ready';
     const loading = selecting || (!ready && shore === 'loading' ? '湖岸' : '');
     button.disabled = Boolean(loading);
-    button.textContent = loading ? loading + 'を読み込み中…' : ready ? label : '湖岸を再読み込み';
+    if (button.dataset) button.dataset.ready = String(!loading && ready);
+    button.textContent = loading ? (selecting ? selecting + 'を準備中' : '飛行準備中') :
+      ready ? label : '湖岸を再読み込み';
   }
   async function prepare() {
     shore = 'loading';

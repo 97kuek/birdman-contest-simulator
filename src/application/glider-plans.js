@@ -1,3 +1,4 @@
+import { toCm } from './marks.js';
 import { trainerDesign, trainerSettings } from '../domain/trainer.js';
 
 // Stable wire order. Keep the fragment independent of property enumeration,
@@ -99,7 +100,7 @@ export function gliderPlans(storage) {
     remove(name) { return commit(entries().filter(p=>p.name!==name)); },
     record(design,{aircraftId,weather,distance}) {
       if (aircraftId!=='custom' || !Number.isFinite(distance) || distance<0) return;
-      const cm=Number(distance.toFixed(2).replace('.',''));
+      const cm=toCm(distance);
       if (cm<=(best(design,weather)??-1)) return;
       const key=scoreKey(design,weather);
       scores.set(key,cm);

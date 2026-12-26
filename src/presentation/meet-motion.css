@@ -1,0 +1,119 @@
+/* Short, non-interactive cues live above the flight path. No cue owns the clock. */
+body[data-stage=transfer] .brand,body[data-stage=replay] .brand,.shot-tag {display:none}
+body[data-stage=replay] .shot-tag {
+  display:flex;align-items:center;gap:9px;position:relative;margin-top:var(--edge-top);
+  padding:3px 14px 5px 11px;overflow:hidden;
+  border-radius:6px 20px 20px 6px;
+  font:800 15px/1.5 var(--title-face);letter-spacing:.045em;
+  color:var(--deep);background:#fffffff2;box-shadow:var(--rim);
+}
+.shot-tag::before {
+  content:"";width:16px;height:14px;background:var(--pool);
+  clip-path:polygon(0 0,48% 45%,48% 0,100% 50%,48% 100%,48% 55%,0 100%);
+}
+.shot-tag i {position:absolute;inset:auto 0 0;height:4px;background:#04ceb7;transform-origin:left}
+#launch-call.checking {
+  font-family:var(--title-face);font-weight:850;
+  top:max(calc(var(--edge-top) + 18px),11dvh);
+}
+@media (orientation:portrait) {
+  #launch-call.checking {top:max(calc(var(--edge-top) + 22px),23dvh)}
+}
+#launch-call.checking #call-text {
+  font-size:clamp(21px,min(6.2vw,5.5dvh),42px);
+  text-shadow:none;letter-spacing:.01em;
+  padding:.18em .62em .25em;
+  border-radius:1em 1em 1em .28em;
+  background:#fffffff7;color:var(--deep);box-shadow:0 .105em #00b6af,0 .21em .4em #073c5929;
+  -webkit-text-stroke:0;
+}
+#launch-call.checking:not([data-wing=""]) #call-text {
+  background:var(--selected);color:white;box-shadow:0 .105em #6becdb,0 .21em .4em #073c5929;
+  font-size:clamp(25px,min(8vw,6.5dvh),52px);
+  border-radius:1em 1em .28em 1em;
+}
+#launch-call.checking #call-speaker {
+  color:white;font:850 clamp(17px,3.8vmin,26px)/1.25 var(--title-face);
+  border-bottom:4px solid var(--press);
+  -webkit-text-stroke:3px #085577;paint-order:stroke fill;text-shadow:0 2px 3px #00354677;
+}
+#launch-call.counting {background:var(--race-band);box-shadow:0 0 0 3px white,0 4px 10px #0c4e7a55}
+#launch-call.counting::after {
+  content:"";position:absolute;inset:-11%;border-radius:50%;pointer-events:none;
+  background:conic-gradient(from 210deg,white 67deg,transparent 67deg 179deg,var(--press) 180deg 247deg,transparent 247deg);
+  mask:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3px));
+  transform:rotate(calc(1turn - var(--remaining,1turn)));
+}
+#launch-call.go {top:25%;isolation:isolate}
+#launch-call.go #call-text {
+  font:italic 950 clamp(62px,14vmin,111px)/1 var(--title-face);letter-spacing:-.06em;
+  -webkit-text-stroke:.095em #064d7e;color:#ffe558;paint-order:stroke fill;
+  text-shadow:none;filter:drop-shadow(0 3px 0 #006f99) drop-shadow(0 2px 4px #16446744);
+}
+#launch-call.go::before,#launch-call.go::after {
+  content:"";position:absolute;z-index:-1;top:52%;left:50%;width:190%;height:19%;
+  background:#fff;transform:translate(-50%,-50%) skewX(-34deg) rotate(-6deg);
+}
+#launch-call.go::after {top:73%;width:138%;height:7%;background:var(--sea-mint)}
+#commentary-text:is([data-skill],[data-distance]) {position:relative;isolation:isolate}
+#commentary-text[data-skill] {
+  display:inline-block;font-weight:900;font-size:clamp(24px,5.7vmin,51px);line-height:1.2;
+  transform:skewX(-8deg) rotate(-3deg);-webkit-text-stroke:.16em #006887;
+  text-shadow:none;filter:drop-shadow(0 3px #005580);
+}
+#commentary-text[data-skill]::before,#commentary-text[data-distance]::before {
+  content:"";z-index:-1;position:absolute;inset:61% -5% -5%;border-radius:24px;
+  background:linear-gradient(110deg,#40f0ce,#39ddda);
+  transform:skewX(-18deg);
+}
+#commentary-text[data-skill]::before {background:var(--press)}
+#commentary-text[data-skill=steady]::before {background:var(--sea-mint)}
+#commentary-text[data-skill=skim]::before {background:#57d3ff}
+#commentary-text[data-skill=near],#commentary-text[data-skill=best] {
+  font-size:clamp(19px,4.9vmin,38px);white-space:nowrap;
+}
+#commentary-text[data-skill=near]::before {background:#ff9962}
+#commentary-text[data-skill=guide] {
+  font:700 clamp(15px,3.8vmin,23px)/1.5 var(--title-face);padding:5px 16px;transform:none;
+  background:#074364db;border-radius:30px;-webkit-text-stroke:0;filter:none;
+}
+#commentary-text[data-skill=guide]::before {display:none}
+#commentary-text[data-skill]:not([data-skill=guide])::after {
+  position:absolute;content:'';left:-8%;right:-6%;top:113%;height:.075em;
+  background:linear-gradient(90deg,transparent,#fff 21% 79%,transparent);transform:skewX(-50deg)
+}
+@media (prefers-reduced-motion:no-preference) {
+  body[data-stage=replay] .shot-tag {animation:tag-entry .26s ease-out both}
+  #launch-call.checking[data-wing=""] #call-text {animation:ask-wing .23s ease-out both}
+  #launch-call.checking:not([data-wing=""]) #call-text {animation:answer-wing .24s ease-out both}
+  #launch-call.counting:is([data-cue="1"],[data-cue="3"]) #call-text {animation:count-odd .24s ease-out both}
+  #launch-call.counting[data-cue="2"] #call-text {animation:count-even .24s ease-out both}
+  #launch-call.go {animation:launch-rush .65s both}
+  #commentary-text[data-skill]:not([data-skill=guide]) {animation:skill-call 1.2s both}
+  #commentary-text[data-skill]::after {animation:spread .38s .09s ease-out both}
+  #commentary-text:is([data-distance],[data-skill])::before {animation:spread .22s ease-out both}
+  #new-stamp:not([hidden]) .seal {animation:ink-print .33s .19s backwards}
+  .record-board[data-highlight]:not([data-highlight=""])::before {
+    content:"";position:absolute;pointer-events:none;inset:0;
+    background:linear-gradient(114deg,transparent 40%,#fff4 45%,#fff2 54%,transparent 55%);
+    animation:glint .69s .27s both;
+  }
+  body[data-flight-paused] :is(#launch-call,#call-text,#new-stamp .seal),
+  body[data-flight-paused] .record-board::before {animation-play-state:paused}
+  @keyframes tag-entry {from{translate:-28px 0;opacity:0}}
+  @keyframes ask-wing {from{opacity:0;translate:-13px 5px;scale:.93}}
+  @keyframes answer-wing {from{opacity:0;scale:.65;rotate:6deg}63%{scale:1.12;rotate:-3deg}}
+  @keyframes count-odd {from{scale:1.36;opacity:.3}68%{scale:.92}}
+  @keyframes count-even {from{scale:1.36;opacity:.3}68%{scale:.92}}
+  @keyframes launch-rush {
+    0% {scale:.56;opacity:.1}22% {scale:1.12;opacity:1}
+    39%,76% {scale:1;opacity:1}100% {scale:1.31;opacity:0}
+  }
+  @keyframes spread {from{scale:0 1}}
+  @keyframes skill-call {
+    0% {opacity:0;scale:.67;translate:0 12px}14% {scale:1.07}
+    24%,80% {opacity:1;scale:1;translate:0}100% {opacity:0;translate:0 -9px}
+  }
+  @keyframes glint {from{translate:-70% 0}to{translate:70% 0}}
+}
+@media (prefers-reduced-motion:reduce) {#launch-call.counting::after {display:none}}

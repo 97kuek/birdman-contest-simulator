@@ -14,85 +14,109 @@
   letter-spacing: -.035em;
 }
 .flight-lab .broadcast-class { color: white; text-shadow: 0 1px 4px #061f39; -webkit-text-stroke: 0; }
-.flight-lab #flight-settings {
-  background: var(--glass);
-  color: white;
-  border: var(--bevel);
-  border-radius: 12px;
-  box-shadow: var(--depth);
-  -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  backdrop-filter: blur(16px) saturate(1.2);
+/* Keep the picker compact. Its measured bounds also frame the 3D camera. */
+#flight-settings, #ranking {
+  --navy: #123953;
+  --teal: #007c83;
+  --ice: #e3f5fa;
+  --gold: #ffda66;
+  color: var(--navy);
+  background: #f7fbff;
+  border: none;
+  border-radius: 6px;
+  box-shadow: 0 5px 18px #051c3838;
 }
-#flight-settings { --gutter: clamp(12px, 1.35vw, 20px); }
+#flight-settings {
+  --gutter: clamp(12px, 1.15vw, 18px);
+  container-type: inline-size;
+}
 #flight-settings .identity {
-  background: transparent;
-  border-bottom: 1px solid #d4ecff38;
   align-items: center;
-  padding-inline: 6px;
+  padding-inline: var(--gutter);
+  background: linear-gradient(115deg, #103c68 10%, var(--rally-navy) 55%, #10254c 100%);
 }
 #flight-settings .aircraft-arrow {
-  margin: 0 2px;
-  min-height: 46px;
-  border-radius: 10px;
-  background-color: #c4e8ff14;
+  color: white;
+  border-radius: 4px;
+  background: transparent;
 }
-#flight-settings .aircraft-arrow:hover { background-color: #c4e8ff35; }
-#flight-settings .aircraft-arrow::before { width: 10px; height: 10px; border-width: 2px 2px 0 0; }
-#flight-settings .aircraft-index i { border-radius: 2px; transform: none; }
-#flight-settings .aircraft-index .selected { background: #a1e0ff; }
-#flight-settings .model-title { color: #b7e5ff; }
-#flight-settings .model-year { color: #e3f1fc; }
-#flight-settings .weather-choices { padding-left: 4.3em; }
-#flight-settings .weather-choices label span {
-  background-color: #aecff321;
-  color: #f6fcff;
-  font-size: 13px;
-}
-#flight-settings .weather-choices input:checked + span { background-color: #e7f6ff; color: #0c3050; }
-#flight-settings .weather-choices label:first-of-type span { border-radius: 7px 0 0 7px; }
-#flight-settings .weather-choices label:last-of-type span { border-radius: 0 7px 7px 0; }
-#flight-settings .weather-choices label:hover input:not(:checked) + span { background-color: #ffffff33; }
-#conditions summary, #show-ranking {
-  min-height: 46px;
-  cursor: pointer;
-  font-weight: 700;
-  font-size: 13px;
+#flight-settings .aircraft-arrow:enabled:hover { background: #ffffff24; }
+#flight-settings .identity .aircraft-arrow:focus-visible { outline-color: var(--gold); }
+#aircraft-prev::before { margin-left: 5px; }
+#aircraft-next::before { margin-right: 5px; }
+#flight-settings .model-year { color: #d6f3ff; margin-top: 3px; font-size: 12px; }
+#conditions, #setup-summary {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
-#conditions summary { list-style: none; width: fit-content; }
-#conditions summary::-webkit-details-marker { display: none; }
-#conditions summary::after {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-right: 1.5px solid;
-  border-bottom: 1.5px solid;
-  transform: translateY(-2px) rotate(45deg);
+#conditions { padding: 7px 0; flex-wrap: wrap; }
+#difficulty {
+  cursor: pointer;
+  background: var(--ice);
+  color: var(--navy);
+  border: 1px solid #badce5;
+  border-radius: 5px;
+  padding: 0 6px;
+  min-height: 44px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 750;
 }
-#conditions[open] summary::after { transform: translateY(2px) rotate(225deg); }
-#conditions .weather-choices { margin-top: 6px; }
-#conditions[open] { padding-bottom: 12px; }
-#wind-summary { color: #bce6ff; font-weight: 550; font-size: 12px; }
-#show-ranking { float: right; padding: 0; }
-#show-ranking:hover, #conditions summary:hover { background: transparent; color: #abebff; }
-#flight-settings .setup-launch { padding-top: 0; }
+#difficulty:hover { border-color: var(--teal); }
+#wind-summary { margin-left: auto; padding-right: 5px; font-weight: 750; font-size: 15px; }
+#wind-summary span { display: flex; align-items: center; gap: 4px; }
+#wind-summary .icon { width: 20px; height: 20px; }
+#wind-summary [data-sky=day] .icon { color: #b26803; fill: var(--gold); }
+#wind-summary [data-sky=rain] .icon { color: #12779d; }
+#wind-summary [data-sky=night] .icon { fill: var(--gold); }
+#flight-settings #pick-course { flex-basis: 100%; color: var(--teal); background: var(--ice); border-radius: 12px; }
+#setup-summary { border-top: 1px solid #cde5eb; padding-top: 6px; }
+#setup-summary button {
+  flex: 1 0 auto;
+  min-height: 44px;
+  padding: 0 2px;
+  gap: 4px;
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 5px;
+}
+#setup-summary button svg { flex-shrink: 0; width: 18px; height: 18px; color: var(--teal); }
+#setup-summary button:is(#create-glider, #edit-design) { background: var(--ice); color: #00666c; }
+
+#flight-settings .setup-launch { padding-top: 8px; }
+#flight-settings .setup-launch:has(#previous-result:not([hidden])) { grid-template-columns: 1.65fr 1fr; }
 #flight-settings #launch {
-  border-radius: 9px;
-  font-size: 17px;
+  border-radius: 5px;
+  font-size: 18px;
   letter-spacing: .035em;
-  box-shadow: inset 0 1px #fff9, 0 2px 5px #09234033;
 }
-#flight-settings #launch:enabled, #comparison .result-actions .primary {
-  background: linear-gradient(180deg, #ffdf57, #ffc32f);
-  color: #102a49;
-  border: 1px solid #ffe682;
-}
-#flight-settings #launch:enabled:hover { filter: brightness(1.06); }
+#flight-settings #launch:enabled:hover { filter: brightness(1.05); }
 #flight-settings #launch:disabled { font-size: 13px; }
-#previous-result { color: white; }
-#previous-result:hover { background-color: #ffffff1c; }
+#previous-result { color: #00666c; border-radius: 5px; }
+
+@container (width < 334px) {
+  #setup-summary { gap: 2px; }
+  #setup-summary button { gap: 3px; }
+  #flight-settings .setup-launch:has(#previous-result:not([hidden])) #launch { font-size: 15px; }
+}
+@container (width < 300px) {
+  #flight-settings .identity { padding-inline: 6px; }
+  #flight-settings .model-year { font-size: 11px; }
+  #difficulty { padding-inline: 2px; font-size: 14px; }
+  #conditions { gap: 4px; }
+  #wind-summary { font-size: 13px; }
+  #setup-summary button { font-size: 12px; gap: 2px; }
+  #flight-settings .setup-launch:has(#previous-result:not([hidden])) #launch { font-size: 13px; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #flight-settings { --gutter: 8px; }
+  #flight-settings .identity { padding-block: 4px; }
+  #conditions { padding-block: 3px; }
+  #setup-summary, #flight-settings .setup-launch { padding-top: 4px; }
+}
+
 #ring-hud {
   position: absolute;
   top: calc(var(--edge-top) + 60px);
@@ -107,86 +131,28 @@
 }
 #ring-hud span { margin-left: 12px; font-size: 13px; }
 #ring-hud i { position: absolute; bottom: 0; left: 0; height: 3px; width: 100%; background: #c1a6ff; transition: transform .25s; transform: scaleX(var(--progress)); transform-origin: left; }
-#comparison .result-actions :is(button,a) { background: var(--glass); border: var(--bevel); border-radius: 9px; padding-inline: 12px; }
-@media (max-width: 740px), (max-height: 540px) {
-  #flight-settings { --gutter: 12px; }
-  #flight-settings .model-title { gap: 6px; }
-  #flight-settings .weather-choices { padding-left: 52px; }
-  #flight-settings .weather-choices label span { font-size: 12px; }
-  #flight-settings .setup-launch:has(#previous-result:not([hidden])) { grid-template-columns: 1.5fr 1fr; }
-  #conditions summary, #show-ranking { font-size: 12px; gap: 4px; }
-  #wind-summary { font-size: 11px; }
-  #comparison .result-actions :is(button,a) { padding-inline: 9px; font-size: 12px; }
-}
 @media (orientation: landscape) and (max-height: 540px) {
-  #flight-settings { --gutter: 8px; }
   #ring-hud { top: calc(var(--edge-top) + 10px); }
 }
-@media (max-width: 400px), (orientation: landscape) and (max-height: 540px) {
-  #flight-settings #aircraft-class { font-size: 11px; white-space: nowrap; }
-  #flight-settings .model-title h3 { font-size: 23px; white-space: nowrap; }
-}
-@media (orientation: landscape) and (max-height: 430px) {
-  #flight-settings:has(#conditions[open]) :is(.identity, #setup-summary) { display: none; }
-  #flight-settings:has(#conditions[open]) .setup-scroll { padding-inline: 12px; }
-  #flight-settings #conditions[open] { padding-bottom: 8px; }
-  #flight-settings #conditions[open] summary { min-height: 38px; }
-}
-
-/* Use the same material as the cockpit controls with a denser backing for text. */
-.flight-lab #sound-options {
-  color: #fff;
-  background: linear-gradient(135deg, #183b55ee, #071d34ec);
-  border: var(--bevel);
-  border-radius: 16px;
-  box-shadow: var(--depth);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
-}
-#sound-options #pause-note { color: #a6e0ff; }
-#sound-options small { color: #d2e6f4; }
-#sound-options #open-sources { color: #bdecff; }
-#sound-options :is(#open-sources,.key-guide,#mobile-input-settings) { border-color: #ffffff26; }
-#sound-options #open-sources:hover { background: #ffffff16; }
-#sound-options kbd { background: #ffffff20; }
-#sound-options input { accent-color: #a7e2ff; }
-#sound-options select { border-radius: 6px; padding: 6px 10px; font: inherit; color: var(--rally-navy); }
 
 #ring-hud strong::before { content:''; display:inline-block; vertical-align:-1px; margin-right:7px; width:10px; height:10px; border-radius:50%; border:3px solid #cebaff; }
 
-#share-dialog {
-  color:white;
-  width:min(92vw,400px);
-  padding:18px;
-  border:var(--bevel);
-  border-radius:15px;
-  background:#0b2a40f5;
+#share-dialog {width:min(92vw,400px)}
+#share-dialog::backdrop, #ranking::backdrop {background:#062c426e;backdrop-filter:blur(4px)}
+.share-options {display:flex;gap:8px}
+.share-options a,#copy-result {
+  display:grid;place-items:center;
+  padding:10px 16px;min-height:44px;
+  color:var(--deep);font-weight:700;
+  background:#e3f5fa;border-radius:28px;text-decoration:none;
 }
-#share-dialog::backdrop { background:#071d35a6; }
-#share-dialog button, .share-options a {
-  color:white;
-  padding:10px 15px;
-  min-height:44px;
-  background:#ffffff14;
-  border-radius:8px;
-  text-decoration:none;
-}
-.share-options { display:flex; gap:8px; }
-#copy-result { flex:1; }
+.share-options a:is(:hover,:focus-visible) {background:var(--selected);color:white}
+#copy-result {flex:1;background:var(--press);box-shadow:var(--key-shadow)}
 #share-copy {
-  display:block;
-  font:inherit;
-  width:100%;
-  color:white;
-  background:#031c32aa;
-  border:1px solid #bdddea66;
-  border-radius:8px;
-  margin:8px 0 12px;
-  padding:10px;
-  resize:none;
+  display:block;font:inherit;width:100%;
+  color:var(--deep);background:#edf7fa;border:none;
+  border-radius:12px;margin:8px 0 12px;padding:12px;resize:none;
 }
-#comparison .result-actions { gap:6px; }
-#comparison .result-actions button { padding-inline:11px; }
 @media (max-width:550px), (max-height:540px) {
   #comparison .result-actions { display:grid; grid-template-columns:repeat(6,1fr); }
   #comparison .result-actions button { grid-column:span 2; padding:4px; min-width:0; }
@@ -206,25 +172,25 @@
   max-width:94vw;
   max-height:90dvh;
   padding:0 clamp(16px,5vw,24px);
-  border:1px solid #cbefff38;
-  border-radius:12px;
-  background:linear-gradient(160deg,#103751ee,#061e32f2);
-  color:#f7fcff;
-  box-shadow:0 15px 56px #02152540;
-  -webkit-backdrop-filter:blur(18px);
-  backdrop-filter:blur(18px);
+  overscroll-behavior:contain;
   scrollbar-width:thin;
 }
-#ranking::backdrop { background:#021f353f; }
+
 #ranking .dialog-top {
-  padding:20px 0 15px;
-  border-bottom:1px solid #e0f4ff3b;
+  position:sticky;
+  top:0;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  background:#f9fdfd;
+  padding:16px 0 12px;
+  border-bottom:2px solid #cde5eb;
   gap:8px;
 }
-#ranking-title { font-size:18px; line-height:1.4; letter-spacing:.04em; }
-#ranking #ranking-class { color:#c5dfeb; font-size:13px; line-height:1.5; margin:4px 0 0; }
-#ranking #close-ranking { min-width:44px; height:44px; margin-right:-10px; }
-#ranking #close-ranking:hover { background:#ffffff14; }
+#ranking-title { font-size:20px; line-height:1.4; letter-spacing:.04em; }
+#ranking #ranking-class { color:#406478; font-size:13px; line-height:1.5; margin:4px 0 0; }
+#ranking #close-ranking { min-width:44px; height:44px; background:var(--ice); border-radius:50%; color:var(--teal); }
+#ranking #close-ranking:hover { background:#cceef5; }
 #ranking-list { margin:0; padding:0 0 9px; list-style:none; font-variant-numeric:tabular-nums; }
 #ranking-list:empty { display:none; }
 #ranking-list li {
@@ -236,16 +202,18 @@
   font-size:14px;
   padding:7px 0;
 }
-#ranking-list li+li { border-top:1px solid #e6f3ff1a; }
-#ranking-list b { font-size:13px; color:#b7cedd; }
-#ranking-list span { overflow-wrap:anywhere; font-weight:550; line-height:1.45; }
-#ranking-list span small { display:inline-block; color:#b4e4e5; font-size:11px; margin-left:6px; }
-#ranking-list strong { font:650 20px/1.2 'Helvetica Neue',Arial,sans-serif; font-variant-numeric:tabular-nums; }
+#ranking-list li+li { border-top:1px solid #d4e6ed; }
+#ranking-list b { font-size:13px; color:#476478; text-align:center; padding:5px 0; border-radius:10px; }
+#ranking-list span { overflow-wrap:anywhere; font-weight:600; line-height:1.45; }
+#ranking-list span small { display:inline-block; background:var(--teal); color:white; font-size:11px; margin-left:5px; padding:1px 5px; border-radius:8px; }
+#ranking-list strong { font:700 20px/1.2 'Helvetica Neue',Arial,sans-serif; font-variant-numeric:tabular-nums; }
 #ranking-list strong small { font-size:13px; font-weight:500; margin-left:4px; }
-#ranking-list li[data-rank="1"] :is(b,strong) { color:#ffdc82; }
-#ranking-empty { padding:26px 0; text-align:center; color:#e1f0f7; font-size:14px; }
-#ranking-empty svg { display:block; width:min(175px,70%); margin:0 auto 13px; color:#b5deec; }
-#ranking-status { margin:0; text-align:center; color:#d5e9f2; padding:14px 0; font-size:13px; }
+#ranking-list li[data-rank="1"] b { color:var(--navy); background:var(--gold); }
+#ranking-list li[data-rank="2"] b { color:var(--navy); background:#dce9ef; }
+#ranking-list li[data-rank="3"] b { color:var(--navy); background:#ffdab9; }
+#ranking-empty { padding:26px 0; text-align:center; font-size:14px; }
+#ranking-empty svg { display:block; width:min(175px,70%); margin:0 auto 13px; color:var(--teal); }
+#ranking-status { margin:0; text-align:center; color:#406478; padding:14px 0; font-size:13px; }
 #publish-score { display:flex; align-items:center; gap:10px; margin:0 0 18px; flex-wrap:wrap; }
 #pilot-name-label { flex:1 1 185px; }
 #ranking #pilot-name {
@@ -260,16 +228,16 @@
   height:44px;
   padding:0;
   font-size:16px;
-  caret-color:#ffda70;
+  caret-color:var(--teal);
 }
-#pilot-name::placeholder { font-size:14px; color:#bbd1dd; }
-#ranking #pilot-name:focus { border-color:#ffe0a0; }
+#pilot-name::placeholder { font-size:14px; color:#526e80; }
+#ranking #pilot-name:focus { border-color:var(--teal); box-shadow:0 1px var(--teal); }
 #submit-ranking {
   flex:auto;
-  background:#ffda76;
-  color:#102a40;
+  background:var(--gold);
+  color:var(--navy);
   border:0;
-  border-radius:7px;
+  border-radius:24px;
   min-height:44px;
   padding:8px 14px;
   font-size:14px;
@@ -278,24 +246,12 @@
 }
 #publish-score:not([hidden]) + #ranking-status { padding-top:0; }
 
-/* Keep the design shortcut on the same row as conditions and rankings. */
-#setup-summary { float:right; display:flex; align-items:center; flex-direction:row-reverse; }
-#show-ranking { width:42px; justify-content:center; margin-right:-8px; }
-#create-glider { min-height:46px; color:#ffe187; font-size:13px; padding:0 4px; font-weight:750; }
-#create-glider:hover { background:none; color:white; }
-@media(max-width:359px), (max-height:540px) {
-  #conditions summary { font-size:0; gap:2px; }
-  #conditions summary::after { margin-left:6px; }
-  #flight-settings #aircraft-class { font-size:10px; }
-  #flight-settings .model-title { flex-wrap:wrap; gap:2px 6px; }
-}
 #pilot-guide {
   position:absolute; top:29%; left:50%; transform:translate(-50%,-50%);
   color:white; font-size:clamp(12px,1.6vw,14px); font-weight:650;
   width:max-content; max-width:92vw; text-align:center; padding:7px 16px;
-  background:#03223c99; border-radius:7px; text-shadow:0 1px 2px #102944;
+  background:radial-gradient(ellipse,#03223c94,transparent 73%); text-shadow:0 1px 3px #001629,0 1px 7px #001629;
 }
-#pilot-guide strong { display:block; color:#ffdf86; margin-bottom:3px; }
 #pilot-guide span:not(:first-of-type) { display:none; }
 @media(any-pointer:coarse) {
   #pilot-guide span:first-of-type { display:none; }
@@ -306,27 +262,38 @@
 @media(max-height:540px) and (orientation:landscape) {
   #pilot-guide { top:auto; bottom:var(--edge-bottom); left:var(--edge-left); transform:none; max-width:45vw; }
 }
-#glide-chart { padding:0 14px; color:#dcf5ff; }
-#glide-chart svg { display:block; width:100%; height:clamp(38px,7vh,60px); }
-#glide-chart path { fill:none; vector-effect:non-scaling-stroke; }
-#chart-grid { stroke:#d9f0ff30; }
-#chart-reference { stroke:#a9e6ff; stroke-width:1.7; stroke-dasharray:5 3; }
-#chart-flight { stroke:#ffdb6d; stroke-width:2.3; }
-#chart-cursor { stroke:white; stroke-width:1.5; }
-.chart-key { display:flex; align-items:center; justify-content:space-between; min-height:40px;
-  font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; gap:6px; }
-#chart-current { color:#ffdb6d; font-weight:bold; }
-#chart-switch { font-size:inherit; color:#b4eaff; min-height:42px; padding:0 3px; gap:6px; }
-#chart-switch::after { content:'↻'; font-size:16px; }
-#chart-switch:hover { background:#d5f0ff12; }
-#chart-switch[data-reference=true]::before { content:''; width:16px; border-top:2px dashed; }
-@media(max-width:500px), (max-height:540px) {
-  #glide-chart { padding-inline:9px; }
-  .chart-key { font-size:11px; gap:3px; }
-  #chart-switch { gap:3px; padding:0; }
-  #chart-switch[data-reference=true]::before { width:10px; }
-  #replay-panel { overflow:auto; }
+
+#chart-pull {position:absolute;inset-block:0;border-left:2px dotted #ffe492}
+#chart-pilot {color:#ffe492;margin-bottom:4px;font-size:clamp(11px,3vw,13px)}
+#chart-difference {
+  min-height:1.6em; margin:-2px 0 6px; color:#e2f5fc;
+  font-size:clamp(11px,3vw,13px); font-variant-numeric:tabular-nums;
 }
-@media(max-width:359px) {
-  #chart-current { display:none; }
+.chart-track {position:relative;height:var(--graph);pointer-events:none}
+.chart-track svg {display:block;width:100%;height:100%;overflow:hidden}
+.chart-track path {fill:none;vector-effect:non-scaling-stroke}
+#chart-grid {stroke:#ffffff3d}
+#chart-reference {stroke:#e2f5fc;stroke-width:1.5;stroke-dasharray:4 4}
+#chart-flight {stroke:#ffda70;stroke-width:2.2}
+#chart-cursor {position:absolute;top:0;bottom:0;width:1px;background:#fffe}
+#chart-cursor::after {
+  content:'';position:absolute;top:var(--altitude);transform:translate(-50%,-50%);
+  width:8px;height:8px;border-radius:50%;background:#ffda70;box-shadow:0 0 0 2px #18364a,0 0 0 3px white;
+}
+.chart-key {display:flex;align-items:center;gap:18px;height:44px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#chart-current {order:-1;color:#ffda70;font-weight:750}
+#chart-current::before,#chart-switch[data-reference=true]::before {content:'';display:inline-block;width:14px;border-top:2px solid;vertical-align:middle;margin-right:5px}
+#chart-switch[data-reference=true]::before {border-top-style:dashed}
+#chart-switch {margin-left:auto;min-height:44px;font-size:inherit;padding:0;gap:0;color:#e2f5fc;text-shadow:inherit}
+#chart-switch::after {content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-4px 2px 0 8px}
+#chart-switch:hover {color:white}
+@media(max-width:540px),(max-height:540px) {
+  .chart-key {gap:8px;font-size:11px;justify-content:space-between}
+  #replay-title {position:absolute;clip-path:inset(50%)}
+  #chart-switch {margin:0}
+  #chart-current::before,#chart-switch[data-reference=true]::before {width:9px;margin-right:3px}
+}
+@media(max-width:360px) {
+  #chart-current::before,#chart-switch[data-reference=true]::before {display:none}
+  .chart-key {font-size:10px;gap:3px}
 }

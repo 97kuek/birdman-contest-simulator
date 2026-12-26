@@ -90,3 +90,27 @@ test('公開環境では聯の取得・投稿を止め、滑空機の記録を�
   assert.equal((await send('qx25',9000)).status,200);
   assert.equal((await send('ryukai')).status,200);
 });
+
+test('小雨の記録は昼や夜の順位に混入しない',async t=>{
+  const send=fixture(t,false);
+  const saved=await send('ryukai',27310,'','rain-normal');
+  assert.equal(saved.status,200);
+  for(const weather of ['day-normal','night-normal','rain-hard']){
+    const board=await send('ryukai',undefined,'',weather);
+    assert.deepEqual((await board.json()).rows,[]);
+  }
+  const rain=await send('ryukai',undefined,'','rain-normal');
+  assert.equal((await rain.json()).rows[0].cm,27310);
+});
+
+test('朝と夕方の記録は同じ機体・同じ難易度でも別に集計する',async t=>{
+  const send=fixture(t,false);
+  for(const level of ['easy','normal','hard']){
+    const first=await send('ryukai',21000,'','dawn-'+level);
+    assert.equal(first.status,200);
+    assert.deepEqual((await (await send('ryukai',undefined,'','sunset-'+level)).json()).rows,[]);
+    assert.equal((await send('ryukai',22000,'','sunset-'+level)).status,200);
+    const result=await send('ryukai',undefined,'','dawn-'+level);
+    assert.deepEqual((await result.json()).rows.map(r=>r.cm),[21000]);
+  }
+});

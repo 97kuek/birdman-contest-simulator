@@ -19,7 +19,7 @@ export async function onRequest({ request, env }) {
   const aircraft = searchParams.get('aircraft'), weather = searchParams.get('weather');
   const headers = new Headers({ 'Cache-Control': 'private, no-store' });
   const error = status => new Response(null, { status, headers });
-  if (!['ryukai','qx25','ren'].includes(aircraft) || !/^(day|night)-(easy|normal|hard)$/.test(weather)) return error(400);
+  if (!['ryukai','qx25','ren'].includes(aircraft) || !/^(day|rain|night|dawn|sunset)-(easy|normal|hard)$/.test(weather)) return error(400);
   const rings = aircraft === 'ren';
   if (rings && env.POWERED_PREVIEW !== '1') return error(404);
   const id = searchParams.get('course') ?? '1';

@@ -82,7 +82,7 @@ CSVは `node analysis/pilot-shift-comparison.js /path/to/8d2e318 > docs/pilot-sh
 
 大会との比較は平水面。別に昼夜各3難易度で gustOffset = 7.25 とし、各試技内で同じ姿勢、速度、気温のまま反射面だけを切り替えた。重心高度2 m未満、接触前の有効な対で最大差は初級から順に昼3 / 4 / 7 cm、夜2 / 3 / 5 cm。夜上級のみ1点で有効・無効が変わった。これは模擬波面への感度であり、当日の波高は不明。
 
-電子音は鳥科の引継ぎ資料に沿って440、880、1320 Hzを使い、低空になると発音間隔が短くなる。切り替えの速度はログから近似した9.5、10.8 m/s。[鳥科の電装引継ぎ資料](https://github.com/torica-org/26th_Electronics/tree/1c47e73979fb83a245cf1c0f7e0d85b7a62a73d7/25th電装の解説)
+センサーの計算では鳥科の引継ぎ資料に沿って440、880、1320 Hzを使い、低空になると発音間隔が短くなる。切り替えの速度はログから近似した9.5、10.8 m/s。ゲームの再生側では巡航中は鳴らさず、速度逸脱、低高度、失速を別の音で伝える。[鳥科の電装引継ぎ資料](https://github.com/torica-org/26th_Electronics/tree/1c47e73979fb83a245cf1c0f7e0d85b7a62a73d7/25th電装の解説)
 
 [公開の機上ログ](https://github.com/torica-org/25th_Analysis/blob/115723c24ce9e64c07c79215770acc7559518d42/getWindVector/src/2025FlightLog.csv)を保存して `node analysis/instrument-comparison.js /path/to/2025FlightLog.csv` を実行すると再計算できる。
 
