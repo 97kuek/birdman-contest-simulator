@@ -1,9 +1,10 @@
+import {gliderWarnings} from '../src/domain/flight-warnings.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { stableGlide } from '../src/domain/glide-state.js';
-import { glideSkills, pilotMarks } from '../src/application/glide-skills.js';
+import { glideSkills, pilotMarks, skillQuiet } from '../src/application/glide-skills.js';
 import { flyingSkills } from '../src/application/glide-review.js';
-import { showRecordBoard } from '../src/presentation/record-board.js';
+import { replayNote } from '../src/presentation/replay-note.js';
 
 const cruise = { speed:10, bank:0, bottomHeight:5, verticalSpeed:-.3 };
 
@@ -79,32 +80,19 @@ test('着水前の機首上げで沈下が減ると伸ばしと判定し、水�
   assert.deepEqual(calls(true), []);
 });
 
-test('結果の助言は無操作か操作かを示し、上手だった点か次の一手を1つだけ出す', t => {
-  const elements = {};
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
-  Object.defineProperty(globalThis, 'document', { configurable:true, value:{
-    getElementById: id => elements[id] ??= { dataset:{} },
-  } });
-  t.after(() => {
-    if (previous) Object.defineProperty(globalThis, 'document', previous);
-    else delete globalThis.document;
-  });
-  const run = { weather:'day-easy', distance:210 };
+test('リプレイの分析に操作の振り返りを集約する', () => {
   const score = { personal:'improved', metres:'210.00', best:21000, praise:'200 m 突破！',
     note:'水面が近づいたら　↓を短く入れて機首を少し上げよう' };
-  const show = (skills, extra) => {
-    showRecordBoard({ kind:'scored', run:extra?.run ?? run, score:{ ...score, skills, ...extra?.score } });
-    return elements['record-official'].textContent;
-  };
+  const show = (skills, extra) => replayNote({ ...score, skills, ...extra?.score }, 'keys');
   assert.equal(show({ manual:false, debrief:'無操作　' + score.note }), '無操作　' + score.note);
   assert.equal(show({ manual:true, debrief:'操作が効いた　着水前の伸ばしで沈下 0.9 → 0.5 m/s' }),
     '操作が効いた　着水前の伸ばしで沈下 0.9 → 0.5 m/s');
   assert.equal(show({ manual:true, debrief:'操作あり　機首を上げ続けて失速　↓を早めに離そう' }, { score:{ controlTip:true } }),
     '操作あり　機首を上げ続けて失速　↓を早めに離そう');
-  assert.equal(show(undefined), '200 m 突破！');
+  assert.equal(show(undefined), score.note);
   // Hands-off flights of a custom design keep the design comparison.
   assert.equal(show({ manual:false, debrief:'無操作　' + score.note },
-    { run:{ ...run, aircraftId:'custom' }, score:{ trial:{ fix:'尾翼角を少し上げよう' } } }), '尾翼角を少し上げよう');
+    { score:{ trial:{ fix:'尾翼角を少し上げよう' } } }), '尾翼角を少し上げよう');
 });
 
 test('操作の問題がある時は良い判定より次に変える1点を優先する', () => {
@@ -112,4 +100,18 @@ test('操作の問題がある時は良い判定より次に変える1点を優�
   const skills = flyingSkills({ samples, inputs:[{ start:9.2, end:10.6, direction:1 }] }, 10);
   assert.deepEqual(skills.marks, []);
   assert.match(skills.debrief, /失速/);
+});
+
+test('0.2 mで沈下が緩んでも警告中は黙り、回復したら一度だけ伸ばしを伝える',()=>{
+  const observe=glideSkills(10);
+  const advance=(t,bottomHeight,verticalSpeed)=>{
+    const s={...cruise,t,bottomHeight,verticalSpeed};
+    const reading=gliderWarnings(s,bottomHeight);
+    return observe(s,1,skillQuiet(s,reading,false));
+  };
+  assert.equal(advance(9,.48,-.9),undefined);
+  assert.equal(advance(9.4,.2,-.35),undefined);
+  assert.equal(advance(9.5,.19,.1),undefined);
+  assert.equal(advance(10,.55,.6).id,'stretch');
+  assert.equal(advance(11,1.1,.2),undefined);
 });

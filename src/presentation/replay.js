@@ -3,7 +3,7 @@ import { poseAt, WATER_RUNOUT_SECONDS } from '../domain/flight.js';
 import { glideChart } from './glide-chart.js';
 import { aircraftCards } from './aircraft-picker.js';
 import { byId } from './dom.js';
-import { momentPlace } from './record-board.js';
+import { momentLines } from './replay-note.js';
 
 export function setupReplay({ showPose, onClose, playSplash, readTime }) {
   const panel = byId('replay-panel'),
@@ -13,7 +13,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
   const chart = glideChart();
   const analysis = byId('replay-analysis'), graph = byId('glide-chart');
   const chip = byId('replay-moment'), mark = byId('chart-moment');
-  let moment = null;
+  let moment = null, lines;
   function placeMoment() {
     const at = run && moment ? Math.min(1, moment.t / endTime) : null;
     if (at == null) {
@@ -29,10 +29,15 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     }
     if (!chip) return;
     chip.hidden = at == null;
-    if (chip.hidden) return;
-    const label = momentPlace(moment) + ' ' + moment.label;
-    chip.textContent = '▶ ' + label;
-    chip.title = label + 'の少し前から再生';
+    if (chip.hidden) {
+      chip.textContent = '';
+      delete chip.dataset.active;
+      chip.removeAttribute('aria-label');
+      chip.removeAttribute('title');
+      return;
+    }
+    chip.textContent = lines.chip;
+    chip.title = lines.chip + 'の少し前から再生';
     chip.setAttribute('aria-label', chip.title);
   }
   if (chip) chip.onclick = () => {
@@ -132,7 +137,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
   byId('replay-close').onclick = () => {
     playing = false;
     run = null;
-    moment = null;
+    moment = lines = null;
     placeMoment();
     panel.hidden = true;
     onClose();
@@ -144,9 +149,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     get time() {
       return run ? time : null;
     },
-    // options.moment marks the decisive scene. fromMoment starts a little
-    // before it; otherwise the replay starts at release as before.
-    open(record, review, { moment: scene = null, fromMoment = false } = {}) {
+    open(record, review, { moment: scene = null, mode, note } = {}) {
       run = record.run;
       endTime = run.duration + WATER_RUNOUT_SECONDS;
       chart.open(review,run.duration);
@@ -156,8 +159,14 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
         analysis.setAttribute("aria-expanded","false");
       }
       moment = scene && Number.isFinite(scene.t) && Number.isFinite(scene.from) && scene.t <= run.duration ? scene : null;
+      lines = moment ? momentLines(moment, mode) : null;
+      const feedback = byId('chart-note');
+      feedback.textContent = lines ? [lines.description, lines.advice].filter(Boolean).join('\n') : note ?? '';
+      feedback.hidden = !feedback.textContent;
+      if (lines) feedback.setAttribute('aria-label', lines.aria);
+      else feedback.removeAttribute('aria-label');
       placeMoment();
-      time = fromMoment && moment ? Math.min(moment.from, endTime) : 0;
+      time = 0;
       last = readTime();
       playing = true;
       setRate(0);

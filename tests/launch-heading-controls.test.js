@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHeadingInput } from '../src/presentation/pilot-controls.js';
+import { createHeadingInput, snapHeading } from '../src/presentation/pilot-controls.js';
 import { FlightSession } from '../src/application/flight-session.js';
 
 function fixture() {
@@ -46,4 +46,8 @@ test('短いタップは微調整になり、押し替え・キャンセル・�
   input.advance(5200);
   input.end('ArrowRight', 5400, true);
   assert.equal(read(), frozen);
+});
+
+test('機首のドラッグは中央の左右1度未満だけ正面に吸着する', () => {
+  assert.deepEqual([-3,-1,-.9,0,.9,1,3].map(snapHeading),[-3,-1,0,0,0,1,3]);
 });

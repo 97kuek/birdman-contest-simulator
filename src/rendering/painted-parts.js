@@ -8,7 +8,10 @@ const vec=([x,y,z])=>new T.Vector3(x,y,z);
 // the soft occlusion underneath overhangs. No per-fitting material or draw.
 export function paintedParts() {
   const parts=[];
+  let vertices=0;
   function paint(geo,tint,x=0,y=0,z=0){
+    // Vertex paint is the only colour source, even for unwrapped primitives.
+    geo.deleteAttribute('uv');
     geo.translate(x,y,z);
     const {position:p,normal:n}=geo.attributes, c=new T.Color();
     const rgb=new T.BufferAttribute(new Float32Array(3*p.count),3);
@@ -20,6 +23,7 @@ export function paintedParts() {
     geo.setAttribute('color',rgb);
     if(!geo.index) geo.setIndex(Array.from({length:p.count},(_,i)=>i));
     parts.push(geo);
+    vertices+=p.count;
   }
   const oval=(tint,x,y,z,a,b,c,n=8)=>paint(new T.SphereGeometry(1,n,Math.max(5,n/2)).scale(a,b,c),tint,x,y,z);
   const line=(tint,r,points,n=10,closed=false,around=6)=>paint(new T.TubeGeometry(
@@ -30,5 +34,5 @@ export function paintedParts() {
     for(const p of parts) p.dispose();
     return result;
   }
-  return {paint,line,box,oval,finish};
+  return {paint,line,box,oval,finish,get vertices(){return vertices;}};
 }

@@ -43,10 +43,10 @@ function balanceHint(profile,loads,trim,target) {
   const mm=trim.bodyShift*1000;
   target ??= trainerTailTrim(profile);
   if (target.incidence===profile.trainer.tailIncidence) return target.stable
-    ? at+' で体を中央に置くと釣り合います' : at+' では揺れが収まりません';
+    ? at+'・中央で釣り合う' : at+' では揺れが収まりません';
   const pitch=mm>0?'機首下げ':'機首上げ';
   if (!trim.reachable) return pitch+'が強く、'+at+' では体重移動の範囲外';
-  return pitch+'傾向　'+at+' で腰を'+(mm>0?'後ろ':'前')+'へ約'+Math.max(1,Math.round(Math.abs(mm)))+' mm';
+  return at+' で腰を'+(mm>0?'後ろ':'前')+'へ約'+Math.max(1,Math.round(Math.abs(mm)))+' mm';
 }
 
 // Draws the glide previews from the solved trims; no per-frame simulation.
@@ -62,7 +62,8 @@ function glidePreview(root) {
       splash.style.display=ends.now==null?'none':'';
       if (ends.now!=null) splash.setAttribute('cx',ends.now.toFixed(1));
       root.dataset.level=level;
-      note.textContent=text;
+      note.textContent=level==='even' && current.ratio===reference.ratio
+        ? '1 m降下で約'+Math.round(current.ratio)+' m' : text;
       root.hidden=false;
       bottom.classList.add('forecasting');
     },
@@ -410,7 +411,7 @@ export function createDesigner(createView, read, apply, syncPause, plans, trials
       rule.style.setProperty('--target',(trimTarget-min)/(max-min));
       rule.classList.add('has-trim');
     }
-    caption.textContent=problem || warning?'設計速度を変更':'釣り合う角度 '+degrees(trimTarget);
+    caption.textContent=problem || warning?'設計速度を変更':'目標 '+degrees(trimTarget);
   }
   function render(reset=false) {
     const profile=aircraftProfile('custom',draft);
@@ -450,7 +451,7 @@ export function createDesigner(createView, read, apply, syncPause, plans, trials
       difference('summary-change',current,base,deltaUnit,digits);
     }
     if(part==='body') metric('重心',loads.cgPercent,baseline.cgPercent,'%',1,'pt');
-    else if(isTrim(key)) metric('失速する速さ',loads.stallSpeed,baseline.stallSpeed,'m/s');
+    else if(isTrim(key)) metric('失速の目安',loads.stallSpeed,baseline.stallSpeed,'m/s');
     else if(key==='angle'||key==='joint')
       metric('翼端の高さ',100*wingRise(draft,draft.span/2),100*wingRise(previous,previous.span/2),'cm',0);
     else if(part==='tail'||key==='incidence') metric('安定余裕',loads.margin,baseline.margin,'%',1,'pt');
@@ -458,7 +459,7 @@ export function createDesigner(createView, read, apply, syncPause, plans, trials
     summary.classList.toggle('unstable',part==='body' && loads.aftCgPercent>=loads.npPercent);
     const brief=$('design-brief');
     brief.textContent=key==='span' && draft.span!==previous.span
-      ? (draft.span>previous.span ? '低速で浮きやすく、翼は重くなる' : '翼が軽くなり、必要な速度は上がる') : hint;
+      ? (draft.span>previous.span ? '低速で浮きやすくなる' : '低速で失速しやすくなる') : hint;
     const caption=$('design-caption');
     caption.textContent=draft[key]===previous[key]?'':'変更前 '+format(previous[key])+' '+unit;
     if (key==='wall') caption.textContent='点線は荷重をかける前の翼';
@@ -466,7 +467,7 @@ export function createDesigner(createView, read, apply, syncPause, plans, trials
     if (key==='angle') caption.textContent='左右の翼が同時に動きます';
     if (key==='wall' && draft.wall===previous.wall) brief.textContent='翼端を下げると桁が厚くなり、たわみが減ります';
     if(key==='span' && draft.span===previous.span) {
-      brief.textContent='翼端を引いて長さを調整';
+      brief.textContent='翼端をドラッグ';
     }
     if(key==='span' && exampleNames.has(draft)) {
       caption.textContent=exampleNames.get(draft)+'　'+draft.designSpeed.toFixed(1)+' m/s';
@@ -547,12 +548,13 @@ export function createDesigner(createView, read, apply, syncPause, plans, trials
       }
     },
   });
+  const launch = $('launch');
+  let applying = false;
   function launchState() {
-    const launch = $('launch');
-    fly.disabled = launch.disabled || launch.textContent.includes('再読み込み');
-    fly.textContent = fly.disabled ? launch.textContent : '飛ばす';
+    fly.disabled = applying || launch.disabled;
+    fly.textContent = applying ? '準備中…' : launch.dataset.ready === 'true' ? '飛ばす' : launch.textContent;
   }
-  new MutationObserver(launchState).observe($('launch'),{attributes:true,childList:true});
+  new MutationObserver(launchState).observe(launch,{attributes:true,childList:true});
   function open(shared, trial) {
     currentTrial=trial;
     previous = trainerDesign(read());
@@ -592,7 +594,9 @@ export function createDesigner(createView, read, apply, syncPause, plans, trials
   $('design-close').onclick = $('design-title').onclick = () => dialog.close();
   dialog.onclose = () => { drawHandles.clear(); guide.reset(); sliding=touching=false; syncPause(); };
   async function launchDesign() {
-    fly.disabled = true;
+    if (applying) return;
+    applying = true;
+    launchState();
     try {
       const launched=draft;
       await apply(launched);
@@ -607,10 +611,12 @@ export function createDesigner(createView, read, apply, syncPause, plans, trials
       preview.hide();
       $('design-brief').hidden=false;
       $('design-brief').textContent = '機体を準備できませんでした';
-    } finally { launchState(); }
+    } finally { applying = false; launchState(); }
   }
   const warn=preflightSheet(select,launchDesign);
   fly.onclick=()=>{
+    if (applying || launch.disabled) return;
+    if (launch.dataset.ready !== 'true') return launch.click();
     const advice=preflightAdvice(aircraftProfile('custom',draft));
     if (advice) warn(advice);
     else launchDesign();

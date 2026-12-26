@@ -7,11 +7,13 @@ import { createQx25Aircraft } from '../src/rendering/aircraft/qx25.js';
 import { modelHull } from '../src/rendering/collision-hull.js';
 import { decisiveMoment } from '../src/application/glide-moment.js';
 import { flareWindow } from '../src/application/glide-skills.js';
-import { momentLines } from '../src/presentation/record-board.js';
+import { momentLines } from '../src/presentation/replay-note.js';
 
 test('水面までの時間だけで引き起こしを勧めず、傾きと失速余裕と速度を確認する',()=>{
   const s={t:8,bottomHeight:1,verticalSpeed:-.6,speed:10,stallExcess:-.075};
   assert.ok(flareWindow(s,10));
+  assert.ok(flareWindow(s,10,{approach:'low',low:true}));
+  assert.ok(!flareWindow(s,10,{approach:'imminent',low:true}));
   for(const change of [{pitchRate:.05},{speed:12},{stallExcess:-.01},{bank:-.3},{bottomHeight:2},{verticalSpeed:-2},{verticalSpeed:0},{speed:8.5}])
     assert.ok(!flareWindow({...s,...change},10));
 });

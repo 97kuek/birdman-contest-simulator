@@ -279,3 +279,21 @@ test('夜間の発進台では最初の描画から飛行時と同じ夜間配�
   assert.equal(colours[0],colours[1]);
   assert.notEqual(colours[0],colours[2]);
 });
+
+test('0.4 m付近で下降率が境界をまたいでも警告が点滅せず、回復と巻き戻しに追従する', t=>{
+  globalThis.document={createElement:()=>({getContext:()=>({})})};
+  t.after(()=>{delete globalThis.document;});
+  const panel=createCockpitDisplay(createQx25Aircraft(),{aircraftId:'qx25',describe(){}});
+  const read=(t,v,h=.4)=>{
+    panel.update({t,bottomHeight:h,verticalSpeed:v,speed:9.5,pitch:0,heading:0,bank:0});
+    return panel.instruments.approach;
+  };
+  assert.equal(read(5,-.16),'skim');
+  assert.equal(read(5.05,-.17),'low');
+  assert.equal(read(5.1,-.16),'low');
+  assert.equal(read(5.15,-.47),'imminent');
+  assert.equal(read(5.2,-.41),'imminent');
+  assert.equal(read(5.25,.15),'skim');
+  assert.equal(read(5.3,.15,.19),'imminent');
+  assert.equal(read(5,-.16),'skim');
+});

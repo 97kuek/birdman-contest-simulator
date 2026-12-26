@@ -278,9 +278,8 @@ async function start() {
     marks?.update(trials.ringLeg, sceneTime, reduceMotion.matches, trials.courseId);
     const weatherMode = trials.weather;
     const weather = WEATHER[weatherMode];
-    const launch=trials.courseLaunch;
-    if (launch) spectators??=courseFleet(facility);
-    spectators?.update(launch,sample,visualTime,weather.period==='night');
+    if (trials.showCourse) spectators??=courseFleet(facility);
+    if (spectators) spectators.visible=trials.showCourse;
     festival.visible=!weather.rain && weather.period!=='night';
     festival.position.x=24*Math.sin(visualTime*.031);
     sails.visible=festival.visible;
@@ -321,6 +320,7 @@ async function start() {
     }
     const boatSpeed = boat.update(route.samples, route.time, waveClock, firstLand, route.stopTime,
       reduceMotion.matches ? undefined : weatherMode, offset, route.recovery);
+    if (trials.showCourse) spectators.update(sample,visualTime,weather.period==='night',boat.waves,waveClock);
     lake.setWake(boat.wakeOrigin, THREE.MathUtils.smoothstep(boatSpeed, 0.4, 6));
     const cues = trials.gliding ? glideCues(sample) : null;
     const wash = trials.cockpitWash;

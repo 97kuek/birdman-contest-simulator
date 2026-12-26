@@ -5,19 +5,17 @@ import { WEATHER, windReading } from '../../domain/weather.js';
 import { readFlightInstruments } from '../../domain/flight-instruments.js';
 import { levelStallSpeed } from '../../domain/aircraft-dynamics.js';
 import { aircraftProfile } from '../../domain/aircraft-profiles.js';
-import { stableGlide } from '../../domain/glide-state.js';
+import { stableGlide, cruiseBand, cruiseMargin } from '../../domain/glide-state.js';
 import { gliderWarnings } from '../../domain/flight-warnings.js';
 
 
 const WIDTH = 600, HEIGHT = 300;
-const cruiseMargin = .5; // Display guide in m/s, independent of the wing's stall limit.
-const speedLabel = value => value.toFixed(1).replace(/\.0$/, '');
 
-function gliderReadings(s, profile, altitude, cruise) {
-  const warnings = gliderWarnings(s, altitude);
+function gliderReadings(s, profile, altitude, cruise, prior) {
+  const warnings = gliderWarnings(s, altitude, prior);
   return {
     cruise,
-    range: speedLabel(cruise - cruiseMargin) + '–' + speedLabel(cruise + cruiseMargin),
+    range: cruiseBand(cruise),
     warnings,
     heightAlert: warnings.approach === 'imminent' ? '着水注意' : warnings.low ? '低高度' : '',
     shift: Math.round((s.bodyShift ?? 0) * 1000),
@@ -69,6 +67,9 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
   function update(next) {
     const selected = gps && !runway ? courseSelected?.() : null;
     if (selected && next.courseLeg == null) next = { ...next, courseLeg: 0, courseId: selected };
+    // Never carry a warning across a seek, a restart or a change of run.
+    const dt = next.t - sample?.t;
+    const prior = dt > 0 && dt <= .25 ? instruments?.approach : undefined;
     sample = next;
     instruments = readFlightInstruments(next, aircraftId);
     const onDeck = next.t === undefined;
@@ -79,7 +80,7 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
       stallSpeed=levelStallSpeed(profile);
     }
     const panel = !gps && gliderReadings(next, profile, instruments.altitude,
-      (aircraftId === 'custom' ? designSpeed?.() : null) ?? profile.cruiseSpeed);
+      (aircraftId === 'custom' ? designSpeed?.() : null) ?? profile.cruiseSpeed, prior);
     if (panel) {
       panel.stable=!onDeck && next.bottomHeight>0 && !panel.warnings.low &&
         stableGlide(instruments.airspeed,panel.cruise,next.verticalSpeed,next.bank,next.stallExcess);
@@ -194,5 +195,5 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
       ctx.beginPath();ctx.moveTo(452,256+dy*.18);ctx.lineTo(468,268+dy*.35);ctx.lineTo(449,280+dy*.18);ctx.stroke();
     }
   }
-  return { face, update, invalidate() { previous = null; }, get sample() { return sample; }, get instruments() { return instruments; } };
+  return { face, update, invalidate() { previous = null; sample = undefined; }, get sample() { return sample; }, get instruments() { return instruments; } };
 }

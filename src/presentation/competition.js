@@ -27,7 +27,7 @@ export function setupCompetition() {
   }
   function display(rows, online) {
     $('ranking-empty').hidden = rows.length > 0;
-    $('ranking-caption').textContent = online ? '最初の記録を待っています' : 'オフラインです';
+    $('ranking-caption').textContent = online ? '最初の記録を待っています' : 'ランキングを取得できませんでした';
     $('ranking-list').replaceChildren(...rows.map(row => {
       const li = document.createElement('li');
       const place = document.createElement('b'), value = document.createElement('strong');
@@ -53,10 +53,13 @@ export function setupCompetition() {
     $('ranking-status').textContent = message;
     $('ranking-status').hidden = !message;
   }
-  async function show(event) {
+  async function show(source) {
     if (category.aircraftId === 'custom') return;
     const current = ++revision;
-    const offer = event.currentTarget === $('result-ranking') && submission;
+    const offer = source === $('result-ranking') && submission;
+    const retry = $('ranking-retry');
+    retry.hidden = true;
+    retry.onclick = null;
     const submit = $('submit-ranking');
     const label = $('pilot-name-label'), input = $('pilot-name');
     const form = $('publish-score');
@@ -64,7 +67,7 @@ export function setupCompetition() {
     $('ranking-list').replaceChildren();
     form.onsubmit = null;
     status('読み込み中…');
-    $('ranking').showModal();
+    if (!$('ranking').open) $('ranking').showModal();
     const url = new URL('./api/ranking', document.baseURI);
     url.search = new URLSearchParams({ aircraft: category.aircraftId, weather: category.weather });
     if (powered) url.searchParams.set('course', category.courseId);
@@ -121,11 +124,13 @@ export function setupCompetition() {
       if (current !== revision) return;
       const local = scores.read(category);
       display(local,false);
-      status(local.length ? 'オフライン · 端末の記録' : '');
+      status(local.length ? '端末の記録を表示中' : '');
+      retry.hidden = false;
+      retry.onclick = () => show(source);
     }
   }
   $('ranking').onclose = () => { revision++; };
-  $('show-ranking').onclick = $('result-ranking').onclick = show;
+  $('show-ranking').onclick = $('result-ranking').onclick = event => show(event.currentTarget);
   return {
     configure,
     get course() { return progress.current; },

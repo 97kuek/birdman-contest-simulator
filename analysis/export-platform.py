@@ -37,4 +37,3 @@ export('Launch Platform', 'biwa-platform.glb.gz')
 # The crew's release calculation also runs without rendering the platform.
 crew_layout = {'deck_half_width': bpy.context.scene['deck_half_width']}
 (root / 'src/domain/biwa-platform.json').write_text(json.dumps(crew_layout) + '\n')
-export('Practice Buoy', 'practice-buoy.glb')

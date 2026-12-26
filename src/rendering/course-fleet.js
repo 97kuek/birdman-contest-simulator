@@ -1,161 +1,187 @@
 import * as T from 'three';
 import { paintedParts } from './painted-parts.js';
+import { launchHull } from './marine-gear.js';
 
-const navy=0x103550, white=0xfff9e9, gold=0xffbe16;
-function pennant({paint},x,y,z,w,h,accent) {
-  const flag=new T.PlaneGeometry(w,h,10,5);
-  const p=flag.attributes.position;
-  for (let i=0;i<p.count;i++){
-    const u=p.getX(i)/w+.5;
-    p.setXYZ(i,u*w,p.getY(i)*(1-.24*u)-.13*u,.12*Math.sin(8*u)*u);
+const navy=0x103550, white=0xfff9e9, gold=0xffbe16, steel=0x94bac2;
+const halfLane=18;
+const buoyWaterline={length:1.38,beam:1.38,lag:.16};
+const hullWaterline={length:1.88,beam:5.7,lag:.34};
+
+// Assign the flex only to the cloth and waving forearms. A proximity
+// test also caught the mast caps, faces and hair in the old mesh.
+function rig(parts, arms, mast, w, h, accent) {
+  const start=parts.vertices;
+  // Separate cloth panels share a seam, never interpolate across stripes.
+  for (const [lo,hi,tint] of [[-.5,-.1,accent],[-.1,.1,white],[.1,.5,accent]]) {
+    const flag=new T.PlaneGeometry(w,1,14,2), p=flag.attributes.position;
+    for(let i=0;i<p.count;i++) {
+      const u=p.getX(i)/w+.5;
+      const v=T.MathUtils.lerp(lo,hi,p.getY(i)+.5);
+      p.setXYZ(i,.032+u*w,v*h*(1-.33*u)-.107*u,.098*w*Math.sin(7*u)*u);
+    }
+    flag.computeVertexNormals();
+    parts.paint(flag,tint,0,mast,0);
   }
-  flag.computeVertexNormals();
-  paint(flag,(px,py)=>Math.abs(py-y+.13*(px-x)/w)<h*.14?white:accent,x,y,z);
+  const shape=parts.finish(), pos=shape.attributes.position;
+  const wave=new T.BufferAttribute(new Float32Array(3*pos.count),3), flap=wave.clone();
+  for(const {first,last,elbow,dir} of arms) {
+    for(let i=first;i<last;i++){
+      const f=T.MathUtils.smoothstep(pos.getY(i)-elbow,0,.38)*dir;
+      wave.setXYZ(i,.125*f,.018*f,.054*f);
+    }
+  }
+  for(let i=start;i<pos.count;i++) {
+    const u=(pos.getX(i)-.032)/w;
+    flap.setXYZ(i,-.042*u,.062*u,.125*w*u*Math.cos(7*u));
+  }
+  shape.morphTargetsRelative=true;
+  shape.morphAttributes.position=[wave,flap];
+  return shape;
 }
 
-function stationGeometry(side,accent) {
-  const parts=paintedParts(), {paint,line,box,oval,finish}=parts;
-  const drum=(color,x,y,z,a,b,h)=>paint(new T.CylinderGeometry(a,b,h,12),color,x,y,z);
-  for(const edge of [-1,1]){
-    const x=edge*18;
-    oval(navy,x,.06,0,.84,.48,.84,12);
-    drum(accent,x,.62,0,.51,.75,.78);
-    drum(white,x,1.14,0,.43,.51,.26);
-    oval(accent,x,1.25,0,.435,.335,.435,12);
-    paint(new T.TorusGeometry(.74,.057,5,16).rotateX(Math.PI/2),white,x,.27,0);
-    drum(navy,x,2.06,0,.037,.052,1.35);
-    oval(gold,x,2.77,0,.082,.082,.082);
-    pennant(parts,x,2.46,0,1.14,.53,accent);
+function mast(parts,y,base,accent) {
+  const {paint,oval}=parts;
+  paint(new T.CylinderGeometry(.028,.043,y-base,10),steel,0,(base+y)/2,0);
+  for(const at of [base+.06,y-.12,y-.63])
+    paint(new T.CylinderGeometry(.052,.052,.055,10),navy,0,at,0);
+  oval(accent,0,y,0,.084,.098,.084,10);
+}
+
+function marker(accent) {
+  const parts=paintedParts(), {paint,line,oval}=parts;
+  // Moulded, round-shouldered float, separate waterline bumper and socket.
+  const turn=(points,tint)=>paint(new T.LatheGeometry(points.map(([r,y])=>new T.Vector2(r,y)),28),tint);
+  turn([[0,-.4],[.47,-.35],[.68,-.17],[.74,.05],[.74,.28],[.69,.46],[.61,.566],
+    [.57,.605],[.558,.632],[.55,.822],[.544,.85],[.49,.948],[.385,1.013],[.21,1.05],[0,1.05]],accent);
+  turn([[.56,.607],[.568,.632],[.558,.822],[.545,.853]],white);
+  turn([[.715,.035],[.77,.066],[.783,.122],[.765,.185],[.723,.195]],navy);
+  const torus=(r,t,y,c)=>paint(new T.TorusGeometry(r,t,6,28).rotateX(Math.PI/2),c,0,y,0);
+  torus(.766,.015,.155,steel);
+  torus(.731,.023,.307,accent);
+  turn([[.2,1.028],[.19,1.095],[.112,1.129],[.103,1.207],[0,1.207]],navy);
+  torus(.106,.015,1.162,steel);
+  for(let j=0;j<6;j++){
+    const a=j*Math.PI/3, point=(angle,r,y)=>[r*Math.cos(angle),y,r*Math.sin(angle)];
+    oval(navy,...point(a,.696,.438),.064,.067,.062);
+    line(white,.019,[point(a,.705,.46),point(a+.24,.781,.39),point(a+.52,.825,.31),
+      point(a+.79,.781,.39),point(a+Math.PI/3,.705,.46)],9);
   }
-  // Flared bow, raised foredeck, tapered gunwale and an outboard.
-  const x=side*28, z=-8;
-  const rim=[[-3,.5,-.88],[-1.2,.51,-1.06],[1.38,.56,-.98],[2.7,.72,-.62],[3.48,.86,0],
-    [2.7,.72,.62],[1.38,.56,.98],[-1.2,.51,1.06],[-3,.5,.88],[-3,.5,0]];
-  const world=rim.map(([u,v,w])=>[x+u,v,z+w]);
-  line((a,b)=>b<.34?navy:b<.54?accent:white,.34,world,50,true,8);
-  line(navy,.044,world.map(([u,v,w])=>[x+(u-x)*1.095,v,z+(w-z)*1.32]),44,true);
-  box(navy,x-.38,.13,z,5.56,.52,1.85);
-  box(white,x-.38,.45,z,5.55,.2,1.79);
-  oval(white,x+2.38,.54,z,1.05,.31,.83);
-  box(navy,x-3.65,.4,z,.56,1.18,.56,.14);
-  box(white,x-3.65,.96,z,.59,.3,.58,.09);
-  const pole=x;
-  drum(navy,pole,2.37,z,.036,.047,3.68);
-  pennant(parts,pole,3.54,z,2.85,1.12,accent);
-  // Crew with contrasting flotation vests. Give waving arms their own
-  // flex weights. Heights and phases vary so the silhouettes stay distinct.
-  const skins=[0xedaa78,0xae633e,0xffc88d,0xde905d];
-  const armJoints=[];
-  for(let j=0;j<4;j++){
-    const u=x-1.84+j*1.08, v=[1.37,1.48,1.25,1.43][j];
-    const skin=skins[j], suit=j%2?gold:accent, hair=j===2?0x724129:0x262639;
-    const w=j===1?.29:.245;
-    oval(navy,u,v-.46,z,w,.37,.19);
-    oval(white,u,v,z,w,.44,.19);
-    oval(suit,u,v,z,w+.025,.348,.205);
-    box(navy,u,v,z+.203,.034,.59,.025);
-    box(navy,u,v-.078,z+.19,w*1.87,.052,.065);
+  mast(parts,2.48,1.17,gold);
+  return rig(parts,[],2.08,1.03,.54,accent);
+}
+
+function supporters(accent) {
+  const parts=paintedParts(), {line,oval,box}=parts;
+  launchHull(parts,accent);
+  mast(parts,3.86,.67,gold);
+  const arms=[];
+  for(let j=0;j<4;j++) {
+    const u=[-2.29,-1.08,.63,1.65][j], y=[1.55,1.64,1.58,1.66][j], z=j%2?-.16:.185;
+    const skin=[0xe8a675,0xb76b43,0xffc88d,0xde905d][j], suit=j%2?gold:accent;
+    const hair=j===2?0x733d23:0x242538, w=j===1?.238:.21;
+    // Bench uprights reach the sloping sole. The cushion meets the hips.
+    const seat=y-.53, deck=.69+.086*Math.max(0,u-.3);
+    box(steel,u,(seat+deck)/2,z-.05,.39,seat-deck+.08,.36);
+    box(white,u,seat,z-.05,.57,.108,.51,.041);
+    oval(navy,u,y-.37,z,w,.188,.207);
+    oval(white,u,y,z,w,.426,.168);
+    oval(skin,u,y+.375,z,.104,.14,.11);
     for(const s of [-1,1]){
+      const knee=[u+s*.145,y-.366,z+.302];
+      line(navy,.103,[[u+s*.105,y-.366,z],knee,[u+s*.15,deck+.092,z+.314]],6);
+      oval(white,u+s*.15,deck+.074,z+.38,.11,.08,.188);
+      oval(suit,u+s*w*.55,y,z+.026,w*.58,.356,.186);
+      box(white,u+s*w*.61,y+.173,z+.193,.103,.07,.024);
       const raised=s===(j%2?-1:1)||j===2;
-      const hand=u+s*(raised?.52:.44), h=v+(raised?.84:-.21);
-      const elbow=[u+s*.43,v+(raised?.42:.04),z+.09];
-      line(white,.103,[[u+s*(w-.062),v+.16,z],elbow],3);
-      line(skin,.071,[elbow,[hand,h,z+.18]],3);
-      oval(skin,hand,h,z+.18,.097,.132,.083);
-      if(raised) armJoints.push([hand,h,j]);
+      const hand=u+s*(raised?.372:.34), h=y+(raised?.774:-.257);
+      const elbow=[u+s*.364,y+(raised?.39:-.078),z+.105];
+      const shoulder=[u+s*(w-.034),y+.189,z];
+      oval(white,...shoulder,.111,.117,.116);
+      line(white,.103,[shoulder,elbow],3);
+      oval(skin,...elbow,.076,.076,.075);
+      const first=parts.vertices;
+      line(skin,.069,[elbow,[hand,h,z+.21]],4);
+      oval(skin,hand,h,z+.21,.088,.124,.056);
+      oval(skin,hand-s*.07,h-.012,z+.211,.043,.063,.047);
+      if(raised) arms.push({first,last:parts.vertices,elbow:elbow[1],dir:j%2?-1:1});
     }
-    oval(skin,u,v+.588,z,.228,.26,.226,10);
-    oval(hair,u,v+.661,z-.072,.252,.249,.219,10);
-    if(j%2) {
-      oval(suit,u,v+.781,z,.267,.16,.265);
-      oval(navy,u,v+.756,z+.185,.247,.042,.193);
-    } else oval(hair,u+.124,v+.86,z-.12,.137,.148,.143);
-    for(const s of [-1,1]) oval(navy,u+s*.087,v+.596,z+.205,.027,.046,.021,5);
-  }
-  const geometry=finish();
-  const p=geometry.attributes.position;
-  const wave=new T.BufferAttribute(new Float32Array(3*p.count),3);
-  const flap=wave.clone();
-  for(let i=0;i<p.count;i++){
-    const a=p.getX(i), b=p.getY(i), c=p.getZ(i);
-    const buoy=Math.abs(c)<2;
-    const u=buoy?Math.abs(a)-18:(a-pole)/2.85;
-    if(b>(buoy?2.08:2.96) && u>.01) {
-      flap.setXYZ(i,-.06*u,.07*u,.3*u*Math.cos(6*u));
-    } else if (!buoy && b>1.56 && c>z+.065) {
-      for(const [hand,h,j] of armJoints) {
-        if(Math.abs(a-hand)>.162 || b<h-.405) continue;
-        const f=Math.min(1,(b-h+.405)/.405)*(j%2?1:-1);
-        wave.setXYZ(i,.146*f,.028*f,.058*f);
-        break;
-      }
+    box(navy,u,y-.092,z+.201,w*1.94,.061,.027);
+    box(steel,u,y-.092,z+.22,.069,.054,.018);
+    const cy=y+.59;
+    oval(skin,u,cy,z,.216,.249,.216,14);
+    oval(hair,u,cy+.072,z-.065,.23,.235,.196,12);
+    if(j%2){
+      oval(suit,u,cy+.186,z,.249,.147,.24,12);
+      oval(navy,u,cy+.164,z+.182,.233,.033,.184);
+    } else {
+      oval(hair,u+.056,cy+.15,z+.11,.185,.081,.092);
+      oval(hair,u-.119,cy+.236,z-.128,.128,.134,.129);
     }
+    for(const s of [-1,1]){
+      oval(skin,u+s*.205,cy,z,.047,.061,.046);
+      oval(navy,u+s*.08,cy+.006,z+.196,.024,.039,.017);
+    }
+    line(0x83382e,.012,[[u-.056,cy-.066,z+.2],[u,cy-.089,z+.202],[u+.056,cy-.066,z+.2]],6);
   }
-  geometry.morphTargetsRelative=true;
-  geometry.morphAttributes.position=[wave,flap];
-  return geometry;
+  return rig(parts,arms,3.28,2.38,.907,accent);
 }
 
-// Templates live for the game, like the lake. A retry reuses the same
-// buffers. Only transforms, two morph weights and opacity change at runtime.
+// Positions are surveyed in the platform frame, independent of launch
+// heading. Only the scoring arcs use the actual point of departure.
 let templates;
 export function courseFleet(facility) {
-  templates??=[stationGeometry(-1,0xff5829),stationGeometry(1,0x00b8c3)];
+  templates??=[0xff5829,0x00b8c3].map(accent=>[marker(accent),supporters(accent)]);
   const root=new T.Group();
   root.name='湖上の応援艇';
-  root.visible=false;
   facility.add(root);
-  const stations=templates.map(shape=>{
+  const lens=new T.SphereGeometry(.118,8,6);
+  const light=new T.MeshBasicMaterial({color:0xffe698,toneMapped:false});
+  const stations=templates.map(([buoy,hull],i)=>[-1,1,0].map(side=>{
+    const right=side ? side*halfLane : (i?1:-1)*30;
     const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.52,transparent:true,side:T.DoubleSide});
     material.forceSinglePass=true;
-    const m=new T.Mesh(shape,material);
-    m.layers.enable(1);
-    m.visible=false;
-    root.add(m);
-    return m;
-  });
-  // One night-only draw for mast lamps. Depth testing keeps the small
-  // lenses behind the wing and cockpit; world sizes shrink with distance.
-  const bulbs=paintedParts();
-  for(const s of [-1,1]) bulbs.oval(0xffce67,s*18,2.79,0,.157,.158,.157);
-  bulbs.oval(0xfff2ce,-28,4.22,-8,.17,.17,.17);
-  const lamps=new T.Mesh(bulbs.finish(),new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}));
-  lamps.layers.enable(1);
-  root.add(lamps);
+    const mesh=new T.Mesh(side?buoy:hull,material);
+    mesh.name=side?'係留ブイ':'応援艇';
+    mesh.layers.enable(1);
+    const lamp=new T.Mesh(lens,light);
+    lamp.position.y=side?2.48:3.86;
+    lamp.layers.enable(1);
+    mesh.add(lamp);
+    root.add(mesh);
+    return {mesh,lamp,side,anchor:{right,forward:0,speed:0,heading:0}};
+  }));
   return {
-    update(launch,sample,t,night=false){
-      root.visible=!!launch;
-      if (!launch) return;
-      root.position.set(launch.edgeRight,0,-launch.edgeForward);
-      root.rotation.y=-launch.heading;
-      const dx=(sample?.right??launch.edgeRight)-launch.edgeRight;
-      const dz=(sample?.forward??launch.edgeForward)-launch.edgeForward;
-      const along=dx*Math.sin(launch.heading)+dz*Math.cos(launch.heading);
-      const lateral=dx*Math.cos(launch.heading)-dz*Math.sin(launch.heading);
-      const first=Math.max(1,Math.floor((along+30)/100));
-      lamps.visible=false;
-      for (let n=first;n<=first+1;n++){
-        const mesh=stations[n%2], r=n*100;
-        // Keep the floats on the radial line rather than on its tangent.
-        const station=Math.sqrt(r*r-18*18), gap=station-along;
-        const opacity=(1-T.MathUtils.smoothstep(gap,112,168))*T.MathUtils.smoothstep(gap,-29,-10)*
-          (1-T.MathUtils.smoothstep(Math.abs(lateral),4,15)*(1-T.MathUtils.smoothstep(Math.abs(gap),18,42)));
-        mesh.visible=opacity>.01;
-        mesh.material.opacity=opacity;
-        mesh.position.set(0,.048*Math.sin(t*2.9+n),-station);
-        if(night && mesh.visible && gap>0 && !lamps.visible) {
-          lamps.visible=true;
-          lamps.position.copy(mesh.position);
-          lamps.scale.x=n%2?-1:1;
+    set visible(value){root.visible=value;},
+    update(sample,t,night=false,waves,waveTime=t) {
+      const along=sample?.forward??0, lateral=sample?.right??0;
+      const first=Math.max(1,Math.floor((along+38)/100));
+      for(let n=first;n<=first+1;n++) {
+        const distance=Math.sqrt((100*n)**2-halfLane**2);
+        for(const {mesh,lamp,side,anchor} of stations[n%2]) {
+          anchor.forward=distance+(side?0:8);
+          const dx=anchor.right-lateral, dz=anchor.forward-along;
+          const range=Math.hypot(dx,dz);
+          // Fade only the obstruction on a close pass. The opposite buoy
+          // and the spectator boat must not vanish along with it.
+          const clearance=T.MathUtils.smoothstep(range,side?13:16,side?19:23);
+          const alpha=clearance*T.MathUtils.smoothstep(dz,-32,-12)*(1-T.MathUtils.smoothstep(range,126,159));
+          mesh.visible=alpha>.006;
+          lamp.visible=night && alpha>.55;
+          if(!mesh.visible) continue;
+          mesh.material.opacity=alpha;
+          const plane=waves?.support(anchor,waveTime,side?buoyWaterline:hullWaterline);
+          mesh.position.set(anchor.right,plane?.height??0,-anchor.forward);
+          mesh.rotation.set(Math.atan(plane?.along??0),0,Math.atan(plane?.across??0));
+          mesh.morphTargetInfluences[0]=Math.sin(6.8*t+n);
+          mesh.morphTargetInfluences[1]=Math.sin(8*t+n+side*.67);
         }
-        mesh.morphTargetInfluences[0]=Math.sin(6.8*t+n);
-        mesh.morphTargetInfluences[1]=Math.sin(8*t+n);
       }
     },
     dispose(){
       root.removeFromParent();
-      lamps.geometry.dispose();lamps.material.dispose();
-      for(const mesh of stations)mesh.material.dispose();
+      lens.dispose();
+      light.dispose();
+      for(const mesh of root.children)mesh.material.dispose();
     }
   };
 }

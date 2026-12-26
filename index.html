@@ -138,6 +138,7 @@
       <button id="submit-ranking" type="submit"></button>
     </form>
     <p id="ranking-status" role="status" hidden></p>
+    <button type="button" id="ranking-retry" hidden>再読み込み</button>
   </dialog>
   <dialog id="graphics-recovery" aria-label="3Dの復元">3Dを復元中です…</dialog>
   <main class="workspace" inert>
@@ -149,6 +150,14 @@
           <i data-icon="menu"></i>
         </button>
         <div id="camera-hud-panel">
+          <div id="flight-help" hidden>
+            <strong>緑の帯　巡航の目安 <span id="cruise-band"></span></strong>
+            <div>高さの矢印　↗ 上昇　↘ 下降</div>
+            <div>下降が速いほど、早めに着水を警告</div>
+            <div><b><span>↓</span><span>下へ</span><span>手前へ</span></b>機首を上げると減速</div>
+            <div><b><span>↑</span><span>上へ</span><span>奥へ</span></b>機首を下げると加速</div>
+            <div>緑の帯で急に沈んだら短く機首上げ。<br>矢印が水平に近づいたら戻そう。</div>
+          </div>
           <nav class="view-switch" aria-label="カメラ視点">
             <button data-view="pilot" aria-pressed="false">操縦席</button>
             <button id="observer-camera" data-view="boat" aria-pressed="false">追走艇</button>
@@ -230,11 +239,10 @@
     </section>
     <section id="comparison" role="dialog" aria-labelledby="result-heading" hidden>
       <div class="record-board" id="record-board">
-        <h2 id="result-heading" tabindex="-1" aria-describedby="result-score record-target record-official record-moment record-detail">ただ今の記録</h2>
+        <h2 id="result-heading" tabindex="-1" aria-describedby="result-score record-target record-official record-detail">ただ今の記録</h2>
         <p class="flight-score" id="result-score"><b id="result-value"></b><span id="result-unit">m</span></p>
         <p id="record-target" hidden></p>
         <p id="record-official" hidden></p>
-        <button id="record-moment" type="button" hidden></button>
         <p id="record-detail"></p>
       </div>
       <button type="button" id="new-stamp" aria-haspopup="dialog" hidden></button>
@@ -257,6 +265,7 @@
         </div>
         <div id="chart-pilot" hidden></div>
         <div id="chart-difference" hidden></div>
+        <div id="chart-note" hidden></div>
         <div class="chart-track"><svg viewBox="0 0 600 60" preserveAspectRatio="none" aria-hidden="true">
           <path id="chart-grid" d="M0 30H600 M0 59H600" />
           <path id="chart-reference" />
@@ -264,13 +273,13 @@
         </svg><i id="chart-pull" hidden></i><i id="chart-moment" hidden aria-hidden="true"></i><i id="chart-cursor"></i></div>
       </div>
           <input id="replay-seek" type="range" min="0" step="0.01" value="0" aria-label="離台後の再生位置（秒）">
+      <button id="replay-moment" type="button" hidden></button>
       <div class="replay-transport">
         <button id="replay-play" class="transport-button" aria-label="再生" title="再生" data-state="play">
           <span class="play-mark"><i data-icon="play"></i></span><span class="pause-mark"><i data-icon="pause"></i></span><span class="restart-mark"><i data-icon="undo"></i></span>
         </button>
         <div class="replay-position">
           <div><strong id="replay-title"></strong><span id="replay-time"></span></div>
-          <button id="replay-moment" type="button" hidden></button>
         </div>
         <button id="replay-analysis" class="transport-button" type="button" aria-controls="glide-chart" aria-expanded="false" hidden>分析</button>
         <button id="replay-speed" class="transport-button" type="button" aria-label="再生速度を切り替え">1×</button>

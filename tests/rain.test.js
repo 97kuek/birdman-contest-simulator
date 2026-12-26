@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {drizzleMix} from '../src/presentation/flight-sound.js';
 import {drawSky} from '../src/application/forecast.js';
 import {canopyFrame,createCanopyRain,panelBounds} from '../src/rendering/canopy-rain.js';
 import {Mesh,PlaneGeometry,Scene,PerspectiveCamera,Texture,Vector2,Vector4} from 'three';
@@ -116,5 +117,15 @@ test('朝夕の風は再挑戦で同じ。気温と湿度を密度に反映す�
     assert.notEqual(flightDensity(key,3,1),flightDensity('day-'+level,3,1));
     assert.deepEqual(windAt(key,p,4),windAt(key,p,4));
     assert.notDeepEqual(windAt(key,p,4),windAt('day-'+level,p,4));
+  }
+});
+
+test('小雨は風速が上がっても控えめに鳴り、着水後は高域を抑える',()=>{
+  for(const speed of [0,8,14,25]) for(const cockpit of [true,false]) {
+    for(let t=0;t<60;t+=.25){
+      const {level,cutoff}=drizzleMix(speed,cockpit,false,t);
+      assert.ok(level>=.055 && level<=.12 && cutoff<=3400);
+    }
+    assert.deepEqual(drizzleMix(speed,cockpit,true,0),{level:.055,cutoff:1600});
   }
 });

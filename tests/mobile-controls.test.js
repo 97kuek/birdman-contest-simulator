@@ -83,6 +83,16 @@ test('方向調整中にメニューを閉じるとSpaceで発進でき、Tabで
   document.dispatchEvent(Object.assign(new Event('keydown'), {key:'Escape'}));
   assert.equal(document.activeElement, confirm);
   document.body.dataset.stage = 'flight';
+  toggle.click = toggle.onclick;
+  const help = () => document.dispatchEvent(Object.assign(new Event('keydown'),{code:'KeyH'}));
+  element('flight-help').hidden = false;
+  help();
+  assert.equal(toggle['aria-expanded'],'true');
+  help();
+  assert.equal(toggle['aria-expanded'],'false');
+  element('flight-help').hidden = true;
+  help();
+  assert.equal(toggle['aria-expanded'],'false');
   toggle.onclick();
   document.dispatchEvent(Object.assign(new Event('keydown'), {key:'Escape'}));
   assert.equal(document.activeElement, toggle);

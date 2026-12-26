@@ -37,5 +37,5 @@ export function createChaseBoat(group) {
     hull.rotation.set(Math.atan(support.along), 0, Math.atan(support.across) - heel);
     return state.speed;
   }
-  return { group, eye, wakeOrigin, engineOrigin, update };
+  return { group, eye, wakeOrigin, engineOrigin, update, get waves(){return waves;} };
 }

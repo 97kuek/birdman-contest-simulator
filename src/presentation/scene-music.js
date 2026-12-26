@@ -30,14 +30,17 @@ export function sceneMusic(context, output, loadMain, request) {
     if (!main) controller = new AbortController();
     const {signal} = controller ?? {};
     const load = main ? loadMain : soundBank(context, null, url => (request ?? fetch)(url,{signal}));
-    const buffer = await load(name) ?? (!main && ticket === generation && await loadMain(themeTrack.name));
+    const track = await load(name);
     if (ticket !== generation) return;
-    if (!buffer) { selected = undefined; return; }
+    const buffer = track ?? (!main && await loadMain(themeTrack.name));
+    if (ticket !== generation) return;
+    if (!buffer) { selected = undefined; return fade(); }
+    if (source?.node.buffer === buffer) return;
     fade();
     const node = context.createBufferSource(), mix = context.createGain();
     node.buffer = buffer;
     node.loop = true;
-    node.loopStart = main ? themeTrack.loopStart : 0;
+    node.loopStart = main || !track ? themeTrack.loopStart : 0;
     mix.gain.value = 0;
     mix.gain.setTargetAtTime(1, context.currentTime, .09);
     node.connect(mix);

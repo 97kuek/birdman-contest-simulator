@@ -79,9 +79,9 @@ export function designHint(key,profile,loads,previous,{showHeight=true}={}) {
     // The body panel keeps its trim guidance. These shorter hints fit below the scale.
     case 'mount':
     case 'seat': {
-      if (!changed) return key==='mount'?'翼を前へ動かすと重心は翼の後ろ側へ':'座る位置と同じ向きに重心が移動';
+      if (!changed) return key==='mount'?'翼を前に出すと重心は相対的に後ろへ':'重心も一緒に移動';
       const delta=before().wingAft-profile.wingAft;
-      return '翼から見て重心が'+(delta>0?'後ろ':'前')+'へ '+(Math.abs(delta)*1000).toFixed(1)+' mm';
+      return '重心が'+(delta>0?'後ろ':'前')+'へ '+(Math.abs(delta)*1000).toFixed(1)+' mm';
     }
     case 'pilot':
       return '失速目安 '+loads.stallSpeed.toFixed(1)+' m/s';
@@ -99,7 +99,7 @@ export function readiness(profile,loads,trim,target) {
     return {level:'warn',key:'designSpeed',text:target.reason==='lift'?'設計速度を上げる':'設計速度を見直す'};
   if (!trim?.reachable) return {level:'warn',key:'tailIncidence',text:'尾翼の調整が必要'};
   if (target.incidence!==profile.trainer.tailIncidence)
-    return {level:'adjust',key:'tailIncidence',text:'尾翼で釣り合い調整'};
+    return {level:'adjust',key:'tailIncidence',text:'尾翼を調整'};
   return {level:'ready',text:'飛行準備OK'};
 }
 

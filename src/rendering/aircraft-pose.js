@@ -24,6 +24,7 @@ export function createAircraftPose({ modelBase, aircraft, crew, view, moveCamera
     rudder.rotation.y = (s.rudderDeg ?? 0) * radians;
     placeAircraft(modelBase, s);
     if (tracking) moveCamera(modelBase.getWorldPosition(cameraDelta).sub(previousPosition));
+    return display.instruments;
   }
   function placeOnDeck(launch, sample) {
     crew.update(launch, 0);

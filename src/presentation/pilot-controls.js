@@ -9,6 +9,11 @@ const ACCELERATE_SECONDS = 0.75;
 const DRAG_DEAD_ZONE_PX = 18;
 const MAX_TAP_MS = 500;
 
+// Only drags snap. The arrow keys and buttons retain 0.1° precision.
+export function snapHeading(angle) {
+  return Math.abs(angle) < 1 ? 0 : angle;
+}
+
 // Integrate the angular speed from the start of a press so frame timing and
 // the operating system's key-repeat rate cannot change the selected angle.
 export function createHeadingInput(readHeading, setHeading) {
@@ -192,7 +197,7 @@ export function bindPilotControls({
     if (!swipe.dragged && Math.hypot(dx, dy) <= tapSlop) return;
     if (!swipe.dragged && Math.abs(dy) > Math.abs(dx)) { swipe.cancelled = true; return; }
     swipe.dragged = true;
-    setHeading(swipe.start + dx / canvas.clientWidth * 2 * MAX_LAUNCH_HEADING_DEGREES);
+    setHeading(snapHeading(swipe.start + dx / canvas.clientWidth * 2 * MAX_LAUNCH_HEADING_DEGREES));
   }
   canvas.addEventListener('pointermove', aimTouch, true);
   canvas.addEventListener('pointerup', e => {

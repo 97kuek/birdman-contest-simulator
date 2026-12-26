@@ -85,7 +85,6 @@ export function setupLakeGames(records, begin, leave, conditions) {
     } else {
       const target = $('record-target');
       if (target) target.hidden = true;
-      $('record-official').classList?.remove('visually-hidden');
       const last = pilot.marks.at(-1);
       title.textContent = pilot.name + ' の記録';
       if (last != null) {
@@ -157,7 +156,7 @@ export function setupLakeGames(records, begin, leave, conditions) {
         recent=[...new Set([...recent,...fresh])];
         const id = fresh.at(-1);
         notice.setAttribute('aria-label',fresh.map(key=>stamps.find(s=>s[0]===key)[1]).join('、')+'のスタンプ獲得。スタンプ帳を開く');
-        notice.innerHTML = seal(id) + stamps.find(s=>s[0]===id)[1] + '　スタンプ獲得' + (fresh.length > 1 ? ' ×'+fresh.length : '');
+        notice.innerHTML = seal(id) + (fresh.length > 1 ? 'スタンプを'+fresh.length+'個獲得' : stamps.find(s=>s[0]===id)[1] + '　獲得');
         notice.hidden = false;
       }
       fresh = [];

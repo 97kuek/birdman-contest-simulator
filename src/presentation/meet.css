@@ -175,7 +175,6 @@ body #comparison .result-actions {margin-top:12px;gap:6px}
   margin:.2em auto .28em;font:800 clamp(15px,2vw,20px)/1.35 var(--title-face);color:var(--sea-mint);
   font-variant-numeric:tabular-nums;
 }
-#comparison #record-official.visually-hidden {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 body #comparison #record-official {color:#fff;line-height:1.45;text-wrap:balance;padding-inline:4px}
 body #comparison #record-detail {color:#b8deee;line-height:1.4;font-weight:550}
 

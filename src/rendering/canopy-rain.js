@@ -66,7 +66,7 @@ const vertexShader = `
     float shortAxis = min(size.x,size.y);
     // In portrait the short side shrinks, but the glass is just as close.
     float portrait = smoothstep(1.,2.,size.y/size.x);
-    float radius = (.0022+.013*mass)*shortAxis*zoom*(.78+.34*age)*growth*(1.+.35*portrait);
+    float radius = (.0017+.0078*mass)*shortAxis*zoom*(.78+.34*age)*growth*(1.+.17*portrait);
     bool spray=id>rainCount;
     if(spray) {
       float t=clamp((hit.x-.35*h.y)/(.45+.5*spot.y),0.,1.);
@@ -89,7 +89,7 @@ const vertexShader = `
     // Sparser around the flight line. Leave a few tiny beads there so
     // the clear area never reads as a cut-out in the middle of the glass.
     float edge = smoothstep(.08,.43,length((centre-vec2(.5,.57))*vec2(1.,1.55)));
-    float visibility = spray ? .66+.21*seed : mix(.48,.96,edge);
+    float visibility = spray ? .66+.21*seed : mix(.23,.76,edge);
     vec2 gap = (abs(centre-panel.xy)-panel.zw)*size;
     float clearance = max(gap.x,gap.y)-radius*stretch;
     opacity = visibility*growth*(1.-smoothstep(.87,1.,age))
@@ -286,7 +286,7 @@ export function createCanopyRain(renderer) {
     uniforms.zoom.value=T.MathUtils.clamp(Math.tan(T.MathUtils.degToRad(38))/
       Math.tan(T.MathUtils.degToRad(camera.fov*.5)),.95,1.9);
     panelBounds(frame.face,camera,uniforms.panel.value);
-    const count=frame.rain ? Math.min(820,Math.round(255*Math.max(size.x/size.y,size.y/size.x))) : 0;
+    const count=frame.rain ? Math.min(285,Math.round(85*Math.max(size.x/size.y,size.y/size.x))) : 0;
     uniforms.rainCount.value=count;
     geometry.instanceCount=count+(hit ? 420 : 0);
     const clear=renderer.autoClear;

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { soundBank, soundFiles } from '../src/presentation/sound-assets.js';
+import { soundBank, soundFiles, themeTrack } from '../src/presentation/sound-assets.js';
 
 test('配信する音源は重複せずすべて存在する', () => {
   assert.equal(new Set(soundFiles).size, soundFiles.length);
@@ -43,4 +43,16 @@ test('発進までは同じ曲。設計、記録、リプレイは別々の曲�
   pending[0]();await design;
   await swap(null);
   assert.deepEqual(played,[modes[0],'./sound/wii-snorkeling.mp3']);
+});
+
+test('場面曲を取得できなくても主題曲のループ位置を守り、途中で頭に戻さない',async()=>{
+  const played=[];
+  const ctx={currentTime:0,
+    createBufferSource:()=>({connect(){},start(){played.push([this.buffer,this.loopStart]);},stop(){}}),
+    createGain:()=>({gain:{setTargetAtTime(){}},connect(){}})};
+  const swap=sceneMusic(ctx,{},async name=>name,async()=>({ok:false,status:404}));
+  await swap(sceneTrack('result'));
+  await swap(sceneTrack('replay'));
+  await swap(themeTrack.name);
+  assert.deepEqual(played,[[themeTrack.name,themeTrack.loopStart]]);
 });

@@ -213,6 +213,11 @@
 #ranking-list li[data-rank="3"] b { color:var(--navy); background:#ffdab9; }
 #ranking-empty { padding:26px 0; text-align:center; font-size:14px; }
 #ranking-empty svg { display:block; width:min(175px,70%); margin:0 auto 13px; color:var(--teal); }
+#ranking-retry:not([hidden]) {
+  display:block; margin:0 auto 6px; min-height:44px; padding:0 20px;
+  color:var(--deep); background:var(--foam); border:0; border-radius:var(--button-radius);
+  font-weight:700; box-shadow:var(--rim);
+}
 #ranking-status { margin:0; text-align:center; color:#406478; padding:14px 0; font-size:13px; }
 #publish-score { display:flex; align-items:center; gap:10px; margin:0 0 18px; flex-wrap:wrap; }
 #pilot-name-label { flex:1 1 185px; }

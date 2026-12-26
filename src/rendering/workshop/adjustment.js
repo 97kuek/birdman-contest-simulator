@@ -54,8 +54,8 @@ function acknowledge({actors,board},profile,balanced,t) {
   const actor=actors[1], {root,head,torso,arms}=actor;
   const up=smoothstep(t,.04,.36), nod=Math.sin(Math.PI*smoothstep(t,.32,.96))**2;
   const signal=balanced?up*(1-smoothstep(t,1.05,1.56)):0;
-  root.position.set(.72,0,4.23+profile.boomDelta-profile.cg);
-  root.rotation.y=1.05;
+  root.position.set(1.32,0,2.68+profile.boomDelta-profile.cg);
+  root.rotation.y=1.82;
   resetRunner(actor);
   poseRunner(actor,0,0,null,0,0,0,0,0,false,{
     shift:.043*signal,dip:.025+.048*nod,lean:-.12+.11*up-.09*nod,twist:.21*up,roll:0,

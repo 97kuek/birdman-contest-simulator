@@ -83,6 +83,11 @@ export function setupViewerShell() {
     if (e.repeat || e.metaKey || e.altKey || e.ctrlKey || e.defaultPrevented ||
       e.target.closest?.('dialog,input,select,textarea,[popover],[contenteditable=true]') ||
       document.querySelector('dialog[open],:popover-open') || byId('viewer').closest('[inert]')) return;
+    if (e.code === 'KeyH' && !byId('flight-help').hidden) {
+      e.preventDefault();
+      hudToggle.click();
+      return;
+    }
     if (e.code === 'KeyC') {
       const views = [...document.querySelectorAll('[data-view]:enabled')];
       const current = views.findIndex(v => v.getAttribute('aria-pressed') === 'true');

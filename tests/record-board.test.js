@@ -90,5 +90,17 @@ test('別機体の前回記録を下回っても同じ設計での上達が見�
   const read=id=>document.getElementById(id).textContent;
   assert.match(read('result-heading'),/この設計のベスト更新/);
   assert.equal(read('record-target'),'同じ設計で +58.10 m');
-  assert.match(read('record-detail'),/機首上げ 1.3秒後/);
+  assert.equal(read('record-detail'),'小雨・初級');
+  assert.equal(read('record-official'),'');
+});
+
+test('初回の自作機は次の目標を一つに絞り、分析はリプレイに残す', t => {
+  resultScreen(t);
+  const run={weather:'rain-easy',distance:247.74,aircraftId:'custom'};
+  const score={metres:'247.74',best:24774,personal:'first',review:{},skills:{debrief:'離台の分析'}};
+  showRecordBoard({kind:'scored',run,score});
+  assert.equal(document.getElementById('record-target').textContent,'300 mまであと 52.26 m');
+  assert.equal(document.getElementById('record-official').hidden,true);
+  assert.doesNotMatch(document.getElementById('record-detail').textContent,/離台|あと/);
+  assert.equal(document.getElementById('result-replay').hidden,false);
 });

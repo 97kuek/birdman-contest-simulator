@@ -1,4 +1,6 @@
-import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial } from 'three';
+import { paintedParts } from './painted-parts.js';
+import { launchHull } from './marine-gear.js';
+import { BoxGeometry, PlaneGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshLambertMaterial } from 'three';
 
 // Beyond the glide course. The gaps between the pairs keep the centre of
 // the forward view free, including during the short final approach.
@@ -74,50 +76,57 @@ export function regatta() {
 // One launch outside the competition lane. The bow follows the tangent
 // to an oval patrol path so the foam always trails behind the transom.
 export function marshalLaunch() {
-  const positions=[], colours=[];
+  const parts=paintedParts(), {line,box,oval,paint,finish}=parts;
   const deck=0xfff9db, stripe=0xff6134, navy=0x063a5b;
-  function quad(col,a,b,c,d) {
-    const {r,g,b:blue}=new Color(col);
-    for (const p of [a,b,c,a,c,d]) {
-      positions.push(...p);
-      colours.push(r,g,blue);
-    }
-  }
-  function box(col,x,y,z,w,h,l) {
-    const ring=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([s,t])=>[x+s*w/2,y,z+t*l/2]);
-    const top=ring.map(([a,b,c])=>[a,b+h,c]);
-    quad(col,...top);
-    for(let i=0;i<4;i++) {
-      const j=(i+1)%4;
-      quad(col,ring[i],ring[j],top[j],top[i]);
-    }
-  }
-  const stations=[[-3.2,1.05],[-1,1.2],[1.7,1.06],[3.25,.56],[3.9,0]];
+  launchHull(parts,stripe);
+  // Open-sided rescue canopy and a steering console with a raked windscreen.
+  box(deck,.54,1.025,0,.47,.73,1.48,.058);
+  box(navy,.49,1.395,0,.62,.075,1.58,.035);
+  paint(new BoxGeometry(.041,.53,1.57).rotateZ(.34),0x6096a9,.67,1.63,0);
   for(const s of [-1,1]){
-    for(let i=1;i<stations.length;i++){
-      const point=(j,y)=>[stations[j][0],y+.034*j*j,s*stations[j][1]*(y<0?.65:1)];
-      for(const [a,b,c] of [[-.36,.34,navy],[.34,.51,stripe],[.51,.72,deck]])
-        quad(c,point(i-1,a),point(i,a),point(i,b),point(i-1,b));
-      quad(deck,point(i,.72),point(i-1,.72),[point(i-1,.72)[0],.72,0],[point(i,.72)[0],.72,0]);
+    const side=s*.81,z=s*.41;
+    line(navy,.043,[[-1.93,.68,side],[-1.78,2.47,side]],2);
+    line(navy,.043,[[1.08,.74,side],[.50,2.47,side]],2);
+    line(deck,.029,[[.8,1.39,side],[.58,1.91,side]],2);
+    box(navy,-.43,.95,z,.54,.61,.55,.05);
+    oval(navy,-.39,1.22,z,.31,.19,.26);
+    const skin=s>0?0xe69a62:0xffc293;
+    oval(stripe,-.38,1.56,z,.235,.393,.27,10);
+    oval(skin,-.32,2.036,z,.193,.223,.2,10);
+    oval(navy,-.38,2.085,z,.17,.21,.217,10);
+    oval(deck,-.32,2.183,z,.215,.128,.222,10);
+    oval(navy,-.16,2.153,z,.19,.027,.21);
+    for(const k of [-1,1]) {
+      oval(navy,-.15,2.067,z+k*.087,.03,.04,.05);
+      line(deck,.092,[[-.39,1.76,z+k*.21],[-.18,1.49,z+k*.235]],3);
+      line(skin,.067,[[-.18,1.49,z+k*.235],[.149,1.446,z+k*.144]],3);
+      oval(skin,.166,1.45,z+k*.144,.098,.083,.071);
     }
-    for (const x of [-1.8,.85]) box(navy,x,.68,s*.82,.07,1.78,.07);
-    box(stripe,-.2,.79,s*.47,.55,.99,.42);
-    box(navy,-.14,1.78,s*.47,.38,.37,.34);
-    box(deck,-.08,2.12,s*.47,.45,.08,.36);
-    for(let j=0;j<3;j++){
-      const x=1.4-j*4.5,z=s*(1+j*1.13);
-      quad(j===0?0xf2ffff:0x8ae3dc,[x,.07,z],[x-5,.06,z+1.1*s],[x-4,.05,z+1.6*s],[x,.07,z+.1*s]);
+    // Taper each wake crest from the chine, leaving clear water in between.
+    for(let i=0;i<3;i++) {
+      const x=-1.8-i*3.5, w=1+i*1.06;
+      const g=new PlaneGeometry(1,1,8,1), p=g.attributes.position;
+      for(let j=0;j<p.count;j++){
+        const t=p.getX(j)+.5;
+        const width=(.11+i*.059)*Math.sin(Math.PI*t);
+        p.setXYZ(j,x-4.18*t,.069+.032*Math.sin(t*13+i),s*(w+1.32*t+width*p.getY(j)*2));
+      }
+      g.computeVertexNormals();
+      paint(g,i===0?0xf2ffff:0x8ae3dc);
     }
   }
-  box(deck,-.5,2.45,0,3.55,.16,2.19);
-  box(navy,-3.33,.01,0,.58,1.14,.62);
-  box(navy,-1,2.57,0,.064,1.6,.064);
-  quad(stripe,[-1,4,0],[-2.47,4,-.2],[-2.34,3.36,-.1],[-1,3.36,0]);
-  const shape=new BufferGeometry();
-  shape.setAttribute('position',new Float32BufferAttribute(positions,3));
-  shape.setAttribute('color',new Float32BufferAttribute(colours,3));
-  shape.computeVertexNormals();
-  const mesh=new Mesh(shape,new MeshLambertMaterial({vertexColors:true,side:DoubleSide,emissive:0x142835}));
+  box(navy,-.63,2.45,0,3.35,.124,2.08,.058);
+  box(deck,-.63,2.536,0,3.47,.16,2.15,.075);
+  line(navy,.036,[[-1,2.6,0],[-1,4,0]],3);
+  oval(stripe,-1,4,0,.092,.083,.092);
+  const flag=new PlaneGeometry(1,1,12,2), p=flag.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const t=p.getX(i)+.5;
+    p.setXYZ(i,-1-1.38*t,3.582+.58*p.getY(i)*(1-.45*t)-.12*t,.14*t*Math.sin(t*7));
+  }
+  flag.computeVertexNormals();
+  paint(flag,stripe);
+  const mesh=new Mesh(finish(),new MeshLambertMaterial({vertexColors:true,side:DoubleSide,emissive:0x142835}));
   mesh.name='コース監視艇';
   mesh.layers.enable(1);
   mesh.userData.patrol=t=>{

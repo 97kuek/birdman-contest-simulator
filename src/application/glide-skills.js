@@ -3,7 +3,8 @@ import { stableGlide } from '../domain/glide-state.js';
 // These calls read the flight. They never feed back into the solver or score.
 // Give the pilot time to react to sink, not simply to a low reading.
 // A level skim is desirable. Pulling up early or near stall wastes speed.
-export function flareWindow(s, cruise) {
+export function flareWindow(s, cruise, reading) {
+  if (reading?.approach === 'imminent' || reading?.stall) return false;
   const h=s.bottomHeight, sink=-s.verticalSpeed;
   return s.t>3 && h>.25 && h<=1.4 && sink>.14 && h>1.05*sink && h<=2.2*sink &&
     s.speed>=cruise-.45 && s.speed<=cruise+1 && (s.pitchRate??0)<.025 &&
@@ -75,6 +76,11 @@ export function pilotMarks(cruise) {
 const CALLS = { clean: 'ナイス引き起こし！', steady: '修正して安定巡航！', crosswind: '当て舵で横風修正！', stretch: 'ナイス伸ばし！' };
 // Reuse the existing team and menu sounds for the new marks.
 const CUES = { crosswind: 'steady', stretch: 'clean' };
+
+export function skillQuiet(s, reading, busy) {
+  if (busy || reading.low || reading.stall) return true;
+  return (s.bottomHeight ?? s.height) <= 1.5 || s.stallExcess > 0 ? 'low' : false;
+}
 
 // quiet: true silences every call. 'low' (near the water or stalled) still
 // lets the landing stretch through. turn is the rudder input, right positive.

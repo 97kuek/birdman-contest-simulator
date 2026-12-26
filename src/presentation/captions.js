@@ -2,14 +2,16 @@ export function setupCaptions() {
   const panel = document.getElementById('commentary');
   const text = document.getElementById('commentary-text');
   const dialog = document.getElementById('source-dialog');
-  let timer;
+  let timer, skillId;
   function clear() {
+    skillId = undefined;
     clearTimeout(timer);
     panel.hidden = true;
   }
   function show(line, duration = 3000, speaker = '', skill = '') {
     clear();
     if (document.hidden || dialog.open) return;
+    skillId = skill;
     text.toggleAttribute?.('data-skill',Boolean(skill));
     if (skill) text.setAttribute?.('data-skill',skill);
     text.toggleAttribute?.('data-warning', /岸|禁止|接触|折れ/.test(line));
@@ -25,5 +27,8 @@ export function setupCaptions() {
     panel.hidden = false;
     timer = setTimeout(clear, duration);
   }
-  return { show, clear };
+  function clearPraise() {
+    if (skillId && ['clean','steady','crosswind','stretch','skim'].includes(skillId)) clear();
+  }
+  return { show, clear, clearPraise };
 }

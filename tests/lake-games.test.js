@@ -7,7 +7,7 @@ import { readFlightPath } from '../src/application/best-flight.js';
 import { ghostAt } from '../src/domain/ghost-pose.js';
 import { createBestFlight } from '../src/rendering/best-flight.js';
 import { Group } from 'three';
-import { pilotHint } from '../src/presentation/record-board.js';
+import { pilotHint } from '../src/presentation/replay-note.js';
 
 test('着水後のヒントは操縦方法に合わせて短く表示する',()=>{
   assert.equal(pilotHint('↑を早めに離そう','keys'),'↑を早めに離そう');

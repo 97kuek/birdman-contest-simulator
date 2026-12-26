@@ -35,3 +35,19 @@ test('通過距離を強調し、直後の安全警告は通常の文に戻す',
   captions.show('岸が近づいています');
   assert.deepEqual([...attrs],['data-warning']);
 });
+
+test('着水警告は表示中の称賛を消し、距離の実況と岸の警告は残す', t => {
+  const panel={}, text={};
+  globalThis.document={getElementById:id=>id==='commentary'?panel:id==='commentary-text'?text:{}};
+  t.after(()=>{delete globalThis.document;});
+  const captions=setupCaptions();
+  t.after(captions.clear);
+  captions.show('ナイス伸ばし！',1200,'','stretch');
+  captions.clearPraise();
+  assert.equal(panel.hidden,true);
+  for (const line of ['自己ベスト更新','岸が近づいています']) {
+    captions.show(line);
+    captions.clearPraise();
+    assert.equal(panel.hidden,false);
+  }
+});

@@ -4,7 +4,7 @@ import * as T from 'three';
 // than individual endpoints, so a streak cannot bridge opposite sides.
 // The lake reflection uses a separate layer and never draws these twice.
 export function createDrizzle(scene,compact) {
-  const count=compact?1450:3100;
+  const count=compact?540:1050;
   const pos=new Float32Array(count*6), ends=new Float32Array(count*2);
   let seed=8719;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -28,11 +28,11 @@ export function createDrizzle(scene,compact) {
       uniform vec3 drift,observer;
       varying float opacity;
       void main(){
-        vec3 velocity=drift+vec3(0.,-3.4-1.5*position.x,0.);
+        vec3 velocity=drift+vec3(0.,-1.8-1.1*position.x,0.);
         vec3 centre=mod(position*18.+time*velocity-cameraPosition+9.,18.)-9.;
-        vec3 streak=centre+(tip-.5)*(velocity-observer)*.028;
+        vec3 streak=centre+(tip-.5)*(velocity-observer)*.015;
         float d=length(centre);
-        opacity=(.09+.24*position.y)*(1.-.72*tip)*smoothstep(1.1,2.,d)
+        opacity=(.055+.135*position.y)*(1.-.72*tip)*smoothstep(1.1,2.,d)
           *(1.-smoothstep(4.,9.,d))*step(0.,cameraPosition.y+streak.y);
         gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*streak,1.);
         #include <logdepthbuf_vertex>

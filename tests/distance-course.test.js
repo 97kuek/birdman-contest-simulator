@@ -59,22 +59,46 @@ import { courseFleet } from '../src/rendering/course-fleet.js';
 import { rescueHull } from '../src/rendering/marine-gear.js';
 import { inspectionTools } from '../src/rendering/workshop/tools.js';
 
-test('目印を実距離に合わせ、蛇行時に翼を貫通させない。再生位置を戻すと乗員も戻る',()=>{
+test('機首を左右30°まで振っても係留ブイと応援艇は桟橋に対して動かない',()=>{
   const facility=new Group(), fleet=courseFleet(facility);
-  const launch={edgeRight:0,edgeForward:0,heading:0};
-  fleet.update(launch,{right:0,forward:60},.5);
-  const root=facility.children[0], station=root.children[1];
-  assert.ok(station.visible);
-  assert.ok(Math.abs(Math.hypot(station.position.z,18)-100)<1e-8);
-  const weights=station.morphTargetInfluences.slice();
-  fleet.update(launch,{right:18,forward:97},1);
-  assert.equal(station.visible,false);
-  fleet.update(launch,{right:0,forward:60},.5);
-  assert.deepEqual(station.morphTargetInfluences,weights);
-  fleet.update(null);
-  assert.equal(root.visible,false);
+  facility.rotation.y=1.13;
+  const root=facility.children[0];
+  let anchors;
+  for(const heading of [0,30,-30,15,-15]){
+    const launch=launchProfile(1,0,heading);
+    fleet.update({right:launch.edgeRight,forward:launch.edgeForward,heading:launch.heading},.5);
+    const visible=root.children.filter(m=>m.visible);
+    assert.equal(visible.length,3);
+    const current=visible.map(m=>m.getWorldPosition(new Vector3()).toArray());
+    anchors??=current;
+    assert.deepEqual(current,anchors);
+    for(const mesh of visible.filter(m=>m.name==='係留ブイ'))
+      assert.ok(Math.abs(mesh.position.length()-100)<1e-8);
+  }
   fleet.dispose();
   assert.equal(facility.children.length,0);
+});
+
+test('翼に近い目印だけを退避し、夜灯と波の姿勢は再生位置で再現する',()=>{
+  const facility=new Group(), fleet=courseFleet(facility), root=facility.children[0];
+  const waves={support:({right},time)=>({height:.01*right,along:.03*time,across:-.01})};
+  const draw=()=>fleet.update({right:0,forward:60},.5,true,waves);
+  draw();
+  const station=root.children.find(m=>m.visible && m.position.x===18 && m.position.z>-100);
+  assert.ok(station.children[0].visible);
+  assert.equal(station.position.y,.18);
+  assert.ok(station.rotation.x>0);
+  const weights=station.morphTargetInfluences.slice();
+  fleet.update({right:18,forward:97},1);
+  assert.equal(station.visible,false);
+  assert.ok(root.children.some(m=>m.visible && m.position.x===-18));
+  fleet.update({right:0,forward:401},1);
+  draw();
+  assert.deepEqual(station.morphTargetInfluences,weights);
+  assert.equal(station.position.y,.18);
+  fleet.visible=false;
+  assert.equal(root.visible,false);
+  fleet.dispose();
 });
 
 test('救助艇と工具の頂点、面、色を検査し、点検道具は各チームで形状を共有する',()=>{

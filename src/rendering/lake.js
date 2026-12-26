@@ -153,14 +153,17 @@ export function addLakeAndSky(scene, compact = false) {
           // only, never the physical water contact used by the solver.
           vec2 grid=p*2.6;
           vec2 cell=floor(grid);
-          float age=fract(1.48*clockTime+hash(cell));
+          // Leave quiet intervals between drops without slowing each ripple.
+          float cycle=.48*clockTime+hash(cell);
+          float age=min(1.,fract(cycle)*3.);
+          cell+=floor(cycle);
           vec2 offset=fract(grid)-.35-.30*vec2(hash(cell+8.),hash(cell-11.));
           float radius=length(offset);
           float q=radius-.33*age;
           float ring=sin(q*126.)*exp(-q*q*490.)*(1.-age);
-          slope+=offset/max(.004,radius)*ring*.114*(1.-smoothstep(.014,.12,across));
+          slope+=offset/max(.004,radius)*ring*.057*(1.-smoothstep(.014,.12,across));
         }
-        slope*=mix(.78,1.,rainScene);
+        slope*=mix(.78,.84,rainScene);
         vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
         float facing=clamp(dot(n,eye),0.,1.);
         // Retain the brighter reflection on the still side of a wind line.

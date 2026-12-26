@@ -35,6 +35,18 @@ export function instrumentCue(reading,t) {
   if (t>2 && Math.abs(delta)>1.2) return [delta<0?440:980,3.6];
 }
 
+// Fine rain stays behind the wind. Descending towards the lake changes
+// the aerodynamic wash, not the intensity of the rainfall.
+export function drizzleMix(speed, cockpit, wet, time) {
+  if (wet) return { level: .055, cutoff: 1600 };
+  const rush = clamp(speed / 14, 0, 1);
+  const drift = .008 * Math.sin(time * .63) + .004 * Math.sin(time * 1.31);
+  return {
+    level: Math.round(((cockpit ? .084 : .067) + .022 * rush + drift) * 1000) / 1000,
+    cutoff: (cockpit ? 2350 : 2800) + 50 * Math.round(12 * rush),
+  };
+}
+
 function mixer(context) {
   function gain(destination, value = 0) {
     const node = context.createGain();
@@ -211,13 +223,13 @@ function mixer(context) {
     surroundings(height, distance, speed, cockpit, boatRange, boatSpeed, boatSide, wet, rain, sink, cues) {
       if (rain && !rainRequested) load('rain');
       rainRequested = rain;
-      // The canopy shields the pilot at rest. Let more spray and high
-      // frequencies through in a fast glide close to the lake.
-      const rush = clamp(speed/14,0,1), spray = clamp(1-height/4,0,1);
-      const shower = .06*Math.sin(context.currentTime*.93) + .035*Math.sin(context.currentTime*2.11);
-      const rainLevel = wet ? .23 : (cockpit ? .42 : .32) + .11*rush + .08*spray + shower;
-      smooth(drizzle.gain, rain ? Math.round(rainLevel*100)/100 : 0, .24);
-      if (rain) smooth(rainFilter.frequency, wet ? 1800 : 3700+100*Math.round(34*rush+14*spray), .18);
+      const rush = clamp(speed/14,0,1);
+      const breeze = .06*Math.sin(context.currentTime*.93) + .035*Math.sin(context.currentTime*2.11);
+      if (rain) {
+        const {level, cutoff} = drizzleMix(speed, cockpit, wet, context.currentTime);
+        smooth(drizzle.gain, level, .36);
+        smooth(rainFilter.frequency, cutoff, .25);
+      } else smooth(drizzle.gain, 0, .08);
       const throttle = clamp(boatSpeed / 8, 0, 1);
       // Follow the moving listener so boarding the chase boat swells into its close engine sound.
       const proximity = 1 / (1 + boatRange / 18);
@@ -241,7 +253,7 @@ function mixer(context) {
       smooth(pass.pan,.16*sweep+.56*drift,.16);
       smooth(slip.frequency,950+1300*rush+820*skim+310*sweep,.09);
       smooth(wash.gain,wet ? 0 : rush*(.04+.22*dive+.39*skim)*(.86+.21*sweep),.12);
-      smooth(windFilter.frequency, 530 + 1050*dive + 100 * Math.round(40*rush*rush + 19*skim + shower*13), .14);
+      smooth(windFilter.frequency, 530 + 1050*dive + 100 * Math.round(40*rush*rush + 19*skim + breeze*13), .14);
       level(motor, engineGain * (1.35 + 1.05 * proximity));
       const rate = Math.round(88 + 14 * throttle) / 100;
       if (outboard && rate !== lastRate) {
@@ -249,7 +261,7 @@ function mixer(context) {
         lastRate = rate;
       }
       level(shore, (wet ? .54 : .39) / (1 + Math.max(0,height) / 9 + distance / 145));
-      level(wind, wet ? 0 : (rain ? .7 : 1) * Math.round(clamp(speed / 13, 0, 1) ** 2 * (cockpit ? 23 + skim*12 + 6*dive : 14 + 4*dive)) / 100);
+      level(wind, wet ? 0 : (rain ? .72 : 1) * Math.round(clamp(speed / 13, 0, 1) ** 2 * (cockpit ? 23 + skim*12 + 6*dive : 14 + 4*dive)) / 100);
     },
     drive(sample, range, moving) {
       if (sample.rpm > 0 && moving) pedalSound ??= createPedalSound(context, ambience);
