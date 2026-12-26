@@ -10,6 +10,8 @@ import { byId } from './presentation/dom.js';
 import { setupFlightSound } from './presentation/flight-sound.js';
 import { setupMenuSound } from './presentation/menu-sound.js';
 import { setupPhonePortrait } from './presentation/phone-portrait.js';
+import { setupGlideCourse } from './presentation/glide-course.js';
+import { courseMarkers } from './rendering/glide-rings.js';
 import { selectedWeather, setupTrials } from './presentation/flight-screen.js';
 import { bindViewerControls, setupViewerShell, showCameraMode, trackViewportFraction } from './presentation/viewer-shell.js';
 import { createAircraftPose } from './rendering/aircraft-pose.js';
@@ -417,6 +419,11 @@ async function start() {
     return current;
   }
   trials = setupTrials({
+    createGlideCourse() {
+      const course = setupGlideCourse(courseMarkers);
+      facility.add(course.group);
+      return course;
+    },
     ...await selectAircraft(workshop.hasSharedDesign ? 'custom' : 'ryukai'), selectAircraft, setLaunchState, workshop, setView, view, startLandingCamera,
     distanceToBoat: s => Math.hypot(s.right - boat.group.position.x, s.forward + boat.group.position.z),
     crewAnswer: (side, time) => current.crew.answer(side, time),

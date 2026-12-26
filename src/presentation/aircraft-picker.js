@@ -39,8 +39,9 @@ function showAircraft(id) {
   byId('pitch-label').textContent = pitchLabel;
 }
 
-export function bindAircraftPicker(initialId, isPreparing, select) {
-  const ids = Object.keys(aircraftCards);
+export function bindAircraftPicker(initialId, isPreparing, select, glideOnly = false) {
+  const available = only => Object.keys(aircraftCards).filter(id => !only || id !== 'ren');
+  let ids = available(glideOnly);
   let index = ids.indexOf(initialId);
   const previous = byId('aircraft-prev'), following = byId('aircraft-next');
   const card = document.querySelector('.aircraft-card');
@@ -94,4 +95,10 @@ export function bindAircraftPicker(initialId, isPreparing, select) {
   }
   bindButtonShortcuts([previous, following], () => isPreparing() && !document.querySelector('dialog[open], :popover-open'));
   show();
+  return only => {
+    const current = ids[index];
+    ids = available(only);
+    index = ids.indexOf(current);
+    show();
+  };
 }

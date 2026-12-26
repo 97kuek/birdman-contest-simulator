@@ -249,6 +249,7 @@ export function setupMenuSound() {
     else cue('switch',.24,detail==='extend'?1.28:.81);
   });
   document.addEventListener('flight-confirm', () => cue('confirm', .23, 1.16));
+  byId('flight-mode')?.addEventListener('change', () => cue('switch',.32,1.05));
   byId('difficulty').addEventListener('change', event => {
     cue('plip', .35, 1 + event.target.selectedIndex * .16);
   });

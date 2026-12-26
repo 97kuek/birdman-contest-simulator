@@ -118,12 +118,13 @@ export class FlightSession {
     this.select(weather, 0);
   }
 
-  select(weather, direction = this.launch.direction) {
+  select(weather, direction = this.launch.direction, activity = 'distance') {
     const heading = Math.max(-MAX_LAUNCH_HEADING_DEGREES, Math.min(MAX_LAUNCH_HEADING_DEGREES, direction));
     if (weather !== this.weather) {
       this.#prepared = false;
       this.#gustOffset = 0;
     }
+    this.activity = activity;
     this.weather = weather;
     this.#resolvedLaunch = null;
     const base = launchProfile(1, 0, heading, this.#profile.deckClearance, this.#profile.trainer ? this.#profile.mass : undefined);
@@ -133,7 +134,8 @@ export class FlightSession {
   }
 
   get conditionKey() {
-    return this.weather + '/' + this.launch.direction;
+    const key = this.weather + '/' + this.launch.direction;
+    return this.activity === 'rings' ? 'rings/' + key : key;
   }
 
   get latest() {

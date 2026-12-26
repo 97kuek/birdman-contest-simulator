@@ -297,6 +297,10 @@
           <button type="button" class="aircraft-arrow" id="aircraft-next" aria-label="次の機体" aria-keyshortcuts="ArrowRight" disabled>›</button>
         </div>
         <div id="conditions">
+          <div id="flight-mode" role="radiogroup" aria-label="種目">
+            <label><input type="radio" id="mode-distance" name="flight-mode" value="distance" checked><span>距離飛行</span></label>
+            <label><input type="radio" id="mode-rings" name="flight-mode" value="rings"><span>輪くぐり</span></label>
+          </div>
           <select id="difficulty" name="difficulty" aria-label="難易度">
             <option value="easy">初級　弱い風</option>
             <option value="normal">中級　変わる風</option>
@@ -316,6 +320,7 @@
           <button id="show-ranking" type="button" aria-label="ランキング" title="ランキング" aria-haspopup="dialog">ランキング</button>
           <button id="play-together" aria-haspopup="dialog" type="button">対戦</button>
           <button id="stamps-open" aria-haspopup="dialog" type="button">スタンプ</button>
+          <span id="ring-brief">3つの輪を翼の先までくぐろう</span>
         </div>
         <small id="input-notice" role="status" hidden></small>
       </div>
