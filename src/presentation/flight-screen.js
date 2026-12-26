@@ -61,8 +61,6 @@ export function setupTrials({
   }, returnToSetup, () => ({ aircraftId:session.aircraftId, weather:session.weather }));
   let reaction, ghost;
   let screen = 'setup';
-  let showTips = true;
-  try { showTips = !localStorage.getItem('glide.controls.seen'); } catch { /* Session only */ }
   let countdown, active, landing, ruling, review, finishRun, quickRetry;
   // The session owns the history. Only the displayed attempt owns a GPU trail.
   let transfer;
@@ -122,7 +120,7 @@ export function setupTrials({
     if (!help.hidden) $('cruise-band').textContent = cruiseBand(session.cruiseSpeed) + ' m/s';
     menu.title = help.hidden ? 'メニュー' : 'メニュー・操作ガイド (H)';
     menu.setAttribute('aria-keyshortcuts',help.hidden ? '' : 'H');
-    $('pilot-guide').hidden = !showTips || session.aircraftId === 'ren';
+    $('pilot-guide').hidden = session.aircraftId === 'ren';
     $('launch-call').hidden = name !== 'countdown';
     if (skipTransport) skipTransport.hidden = name !== 'transfer';
     $('flight-action').hidden = !['transfer','align', 'countdown', 'flight'].includes(name);
@@ -374,10 +372,6 @@ export function setupTrials({
       score.mode = inputMode();
       if (session.aircraftId === 'custom') score.trial=workshop?.record(resultRecord.summary);
       games.record(run,score.trial,score.skills);
-    }
-    if (showTips) {
-      showTips = false;
-      try { localStorage.setItem('glide.controls.seen', '1'); } catch { /* Session only */ }
     }
     trail.extend(run.samples);
     trail.showContact(run);

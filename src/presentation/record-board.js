@@ -22,10 +22,7 @@ function gliderComparison(score, cm) {
   if (cm === allTime) return '滑空機部門 歴代最高記録タイ';
   if (cm === winner2026) return '2026年優勝記録タイ';
 
-  const winner = '2026年優勝記録 ' + metres(winner2026);
-  if (score.personal === 'below') return score.official ? winner + ' を突破' : '';
-  if (score.official) return winner + ' ／ 歴代最高まであと ' + metres(allTime - cm);
-  return winner + ' まであと ' + metres(winner2026 - cm);
+  return score.official ? '2026年優勝記録 ' + metres(winner2026) + ' を突破' : '';
 }
 
 function designResult({ pitchAtTwoSeconds:pitch, stallAt }, score) {
@@ -48,7 +45,7 @@ function scoredBoard(run, score) {
     first: '初記録',
     improved: official ? '自己ベスト更新' : '',
     tied: '自己ベストタイ',
-    below: '自己ベスト ' + metres(score.best) + ' まであと ' + metres(score.best - cm),
+    below: '自己ベスト ' + metres(score.best),
   };
   const change = score.change == null ? '' : score.change === 0 ? '前回と同じ' :
     '前回比 ' + (score.change > 0 ? '+' : '−') + metres(Math.abs(score.change));
@@ -59,26 +56,21 @@ function scoredBoard(run, score) {
   const award = custom ? designResult(run,score) : gliderComparison(score,cm);
   const close = landingBeat(score,false,false).close;
   // One target and one comparison. Detailed coaching belongs in replay.
-  const target = milestone ? '' : sameWin ? '同じ設計で +' + metres(trial.improvement) :
-    score.gain ? '自己ベストから +' + metres(score.gain) :
-    close ? '自己ベストまであと ' + metres(score.best-cm) :
-    nextTarget(cm,score.best,custom);
+  const target = nextTarget(cm,score.best,custom);
   let detail = [WEATHER[run.weather].label, personal[score.personal]].filter(Boolean).join(' ／ ');
-  if (score.review || trial) {
-    if (trial?.delta && !sameWin && trial.change != null)
-      detail = trial.delta.text + '　前回比 ' + (trial.change>0?'+':'') + metres(trial.change);
-    else if ((updated && score.change === score.gain) || sameWin) detail = WEATHER[run.weather].label;
-    else if (change) detail = score.personal === 'below' && !target.startsWith('自己ベスト')
-      ? change + '　自己ベスト ' + metres(score.best) : change;
-    else if (score.personal === 'below') detail = '自己ベスト ' + metres(score.best);
-  }
+  if (sameWin) detail = '同じ設計で +' + metres(trial.improvement);
+  else if (trial?.delta && trial.change != null)
+    detail = trial.delta.text + '　前回比 ' + (trial.change>0?'+':'') + metres(trial.change);
+  else if (change && (score.review || trial || milestone))
+    detail = score.personal === 'tied' && score.change !== 0 ? '自己ベストタイ　' + change : change;
+  else if (updated && score.gain) detail = '自己ベストから +' + metres(score.gain);
   return {
     title: official === 'allTime' ? '歴代最高記録超え！' :
       official === 'winner2026' ? '優勝記録超え！' : updated ? '自己ベスト更新！' : sameWin ? 'この設計のベスト更新！' : 'ただ今の記録',
     value: score.metres,
     detail, close,
-    target: !score.review && !trial && (award.includes('まであと') || detail.includes('まであと')) ? '' : target,
-    award: milestone || (!score.review && !trial) ? award : '',
+    target,
+    award: milestone || (custom && !score.review && !trial) ? award : '',
     highlight: official || (updated || sameWin ? 'personal' : ''),
   };
 }

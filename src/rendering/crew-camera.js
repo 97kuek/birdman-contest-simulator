@@ -26,7 +26,7 @@ function react(actor, success, seconds, partner, highlight, close) {
   // Track the pilot with the upper body while keeping planted feet fixed.
   const watching = 1-smoothstep(t,.04,.55);
   const z = 4.8 + (side === 1 ? .23 : side === -1 ? -.05 : 0);
-  root.position.set(.69 * side, deckHeight(z), z);
+  root.position.set(.94 * side, deckHeight(z), z);
   const meet = success && side <= 0 ? smoothstep(seconds,.48,.94)*(1-smoothstep(seconds,1.22,1.85)) : 0;
   const inward = side === -1 ? 1 : -1;
   root.position.y += lift;
@@ -37,7 +37,7 @@ function react(actor, success, seconds, partner, highlight, close) {
   const acknowledge = !success && side===0 ? smoothstep(seconds,1.21,1.68) : 0;
   const nod = acknowledge * Math.sin(Math.PI*smoothstep(seconds,1.69,2.18))**2;
   const wince = success ? 0 : (close?1:.55)*smoothstep(t,.08,.29)*(1-smoothstep(t,.61,1.2));
-  const weight = success ? inward*.068*meet : .054*(side||1)*rise-.142*consoleMate;
+  const weight = success ? inward*.105*meet : .054*(side||1)*rise-.19*consoleMate;
   resetRunner(actor);
   poseRunner(actor, 0, 0, null, 0, 0, deckSlope * Math.cos(root.rotation.y), deckSlope * Math.sin(root.rotation.y),0,false,{
     shift:weight, dip:.082*load+(jump?.085:.021)*land+(success?0:.068*rise),
@@ -77,7 +77,7 @@ function react(actor, success, seconds, partner, highlight, close) {
     if (meet && s === inward) {
       // Meet in deck coordinates, compensating for the two different statures.
       const gap = .03 + .16 * (1 - smoothstep(seconds,.72,.98) + smoothstep(seconds,1.04,1.4));
-      palm.set(-.345-inward*gap,deckHeight(4.8)+1.64,4.53);
+      palm.set(-.47-inward*gap,deckHeight(4.8)+1.64,4.53);
       palm.sub(root.position).applyAxisAngle(root.up,-root.rotation.y).divideScalar(actor.scale);
       hand.lerp(palm,meet);
     } else if (success && (side === 1 || meet)) {
@@ -100,6 +100,18 @@ function react(actor, success, seconds, partner, highlight, close) {
           .sub(root.position).applyAxisAngle(root.up,-root.rotation.y).divideScalar(actor.scale);
         hand.lerp(palm,consoleMate);
       }
+    }
+    // The two inside arms of the unpaired runners used to sweep through
+    // each other on the way up. Let the jumper lead with the outside fist
+    // while the centre runner keeps the other hand close to the ribs.
+    if (success && ((side === 1 && s < 0) || (!side && s > 0))) {
+      hand.set(s*.246, .82 + rise*(side ? .28 : .13) + .08*bounce, -.32);
+    }
+    if (success && side <= 0 && s === inward) {
+      const gap = .034 + .066*(1-meet);
+      const edge = (-.47 - inward*gap - root.position.x) / actor.scale;
+      const projected = hand.x*Math.cos(root.rotation.y)+hand.z*Math.sin(root.rotation.y);
+      hand.x -= inward*Math.max(0,inward*(projected-edge))/Math.cos(root.rotation.y);
     }
     reachHand(arm, torso, hand, true);
     const clap=s===inward?meet:0;
@@ -273,7 +285,7 @@ export function crewCamera(camera, controls, reduceMotion) {
       const focus = (shot.success ? -.083 : .085) * smoothstep(seconds,.38,1.42);
       const distance = 3.48 - (shot.highlight ? .67 : .44) * move;
       const opening = shot.lead ? 1-smoothstep(seconds,shot.lead-.47,shot.lead+.04) : 0;
-      const half = Math.max(1.29, 1.25 / camera.aspect)*(1.047-.057*move-.19*opening);
+      const half = Math.max(1.34, 1.48 / camera.aspect)*(1.047-.057*move-.19*opening);
       crew.group.localToWorld(camera.position.set(.27-.4*move, height+.073*(1-move), 4.8 - distance));
       camera.lookAt(crew.group.localToWorld(aim.set(focus, height, 4.8)));
       camera.fov = radToDeg(2 * Math.atan(half / distance));

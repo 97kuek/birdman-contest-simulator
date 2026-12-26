@@ -151,12 +151,11 @@
         </button>
         <div id="camera-hud-panel">
           <div id="flight-help" hidden>
-            <strong>緑の帯　巡航の目安 <span id="cruise-band"></span></strong>
-            <div>高さの矢印　↗ 上昇　↘ 下降</div>
-            <div>下降が速いほど、早めに着水を警告</div>
-            <div><b><span>↓</span><span>下へ</span><span>手前へ</span></b>機首を上げると減速</div>
-            <div><b><span>↑</span><span>上へ</span><span>奥へ</span></b>機首を下げると加速</div>
-            <div>緑の帯で急に沈んだら短く機首上げ。<br>矢印が水平に近づいたら戻そう。</div>
+            <div class="cruise-key">巡航速度 <span id="cruise-band"></span></div>
+            <div><b><span>↓</span><span>下へ</span><span>手前へ</span></b>機首を上げて減速</div>
+            <div><b><span>↑</span><span>上へ</span><span>奥へ</span></b>機首を下げて加速</div>
+            <div>↗ 上昇　↘ 下降</div>
+            <div>急に沈んだら、短く機首を上げよう</div>
           </div>
           <nav class="view-switch" aria-label="カメラ視点">
             <button data-view="pilot" aria-pressed="false">操縦席</button>
@@ -191,9 +190,9 @@
           <span class="heading-tip"><span>← → で調整</span><span>左右にスワイプ</span></span>
         </div>
         <div id="pilot-guide" hidden>
-          <span>離台後　↓ 機首上げ　↑ 機首下げ　← → 旋回</span>
-          <span>離台後　下にドラッグで機首上げ・左右で旋回</span>
-          <span>離台後　手前に起こすと機首上げ・左右に傾けて旋回</span>
+          <span>↓ 機首上げ　↑ 機首下げ　← → 旋回</span>
+          <span>下に引くと機首上げ　左右で旋回</span>
+          <span>手前に起こすと機首上げ　左右で旋回</span>
         </div>
         <button id="confirm-heading" aria-keyshortcuts="Space"><span class="keyboard-launch"><kbd>Space</kbd> で発進</span><span class="swipe-launch">発進</span><i aria-hidden="true"></i></button>
       </div>

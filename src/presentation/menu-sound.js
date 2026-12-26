@@ -93,7 +93,8 @@ export function setupMenuSound() {
     && !byId('sound-options').matches(':popover-open');
   function refresh() {
     if (!context) return;
-    const stage = document.body.dataset.stage;
+    const editing = byId('designer')?.open;
+    const stage = editing ? 'setup' : document.body.dataset.stage;
     const board = byId('record-board').dataset;
     const scoring = stage === 'result' && ((lastStage === 'landing' && board.outcome === 'scored') ||
       (lastStage === 'ruling' && board.reaction === 'podium'));
@@ -114,7 +115,6 @@ export function setupMenuSound() {
       cheer.stop();
       cheer = null;
     }
-    const editing = byId('designer')?.open;
     const levels = { setup: editing ? .21 : .26, replay: .16, transfer: .23, align: .20, countdown: .15, flight: airborne ? 0 : .16, result: .24 };
     const audible = music.checked && allowed() && byId('startup').inert;
     const level = audible ? levels[stage] ?? 0 : 0;

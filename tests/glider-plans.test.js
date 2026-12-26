@@ -92,7 +92,7 @@ test('主翼を前に移すと主翼から見た重心は後退し、搭乗位�
     return designHint(key,profile,designLoads(profile),trainerDesign());
   };
   assert.match(hint('seat',-30),/前へ 14.4 mm/);
-  assert.match(hint('mount',-50),/後ろへ 35.7 mm/);
+  assert.match(hint('mount',-50),/主翼から見た重心は後ろへ 35.7 mm/);
   assert.match(hint('pilot',70),/9.1 m\/s/);
   assert.match(hint('tail',3.7),/重く.*戻りやすく/);
   assert.match(hint('boom',2.3),/前へ/);

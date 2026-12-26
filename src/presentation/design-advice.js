@@ -79,9 +79,9 @@ export function designHint(key,profile,loads,previous,{showHeight=true}={}) {
     // The body panel keeps its trim guidance. These shorter hints fit below the scale.
     case 'mount':
     case 'seat': {
-      if (!changed) return key==='mount'?'翼を前に出すと重心は相対的に後ろへ':'重心も一緒に移動';
+      if (!changed) return key==='mount'?'主翼を前へ動かすと、翼から見た重心は後ろへ':'重心も一緒に移動';
       const delta=before().wingAft-profile.wingAft;
-      return '重心が'+(delta>0?'後ろ':'前')+'へ '+(Math.abs(delta)*1000).toFixed(1)+' mm';
+      return (key==='mount'?'主翼から見た重心は':'重心は')+(delta>0?'後ろ':'前')+'へ '+(Math.abs(delta)*1000).toFixed(1)+' mm';
     }
     case 'pilot':
       return '失速目安 '+loads.stallSpeed.toFixed(1)+' m/s';

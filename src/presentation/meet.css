@@ -184,7 +184,7 @@ body #comparison .result-actions :is(#result-replay,#result-ranking,#share-resul
 body #comparison .result-actions #return-to-setup {font-size:15px;padding-inline:14px}
 @media(max-width:600px) {
   body #comparison .result-actions :is(#result-replay,#result-ranking,#share-result,#redesign) {
-    border-radius:var(--button-radius);padding:0;font-size:clamp(11px,3.5vw,14px)
+    border-radius:var(--button-radius);padding:0;font-size:clamp(13px,3.95vw,16px);min-height:48px
   }
   body #comparison .result-actions :is(#retry,#return-to-setup) {font-size:16px;min-height:48px;padding-inline:0}
 }
@@ -380,7 +380,7 @@ body #flight-settings:has(#previous-result:not([hidden])) #launch::after {displa
 }
 
 body.flight-lab .camera-hud #camera-hud-toggle {color:#006783;background:#fffffff2;box-shadow:var(--rim)}
-body.flight-lab .camera-hud #camera-hud-toggle[aria-expanded=true] {background:var(--pool);color:white}
+body.flight-lab .camera-hud #camera-hud-toggle[aria-expanded=true] {background:white;color:var(--deep)}
 body #skip-transport,body #startup-retry {border-radius:30px;color:var(--deep);background:white;box-shadow:var(--rim)}
 body #align-panel .heading-tape {background:#006280df;border-radius:32px;padding:6px 2px 3px;text-shadow:none;box-shadow:var(--rim)}
 body #align-panel .heading-tape .azimuth button {text-shadow:none}
@@ -397,7 +397,7 @@ body #comparison .result-actions:has(#redesign:not([hidden])) #redesign {
 }
 body #comparison .result-actions:has(#redesign:not([hidden])) #retry {order:-2}
 body #comparison .result-actions:has(#redesign:not([hidden])) #return-to-setup {
-  background:#05374dd9;color:white;box-shadow:none;min-height:44px;padding-inline:6px;font-size:13px;
+  background:#05374dd9;color:white;box-shadow:none;min-height:48px;padding-inline:2px;font-size:clamp(13px,3.9vw,16px);
 }
 @media(max-width:740px) {
   body #comparison .result-actions:has(#result-ranking[hidden]):not(:has(#redesign:not([hidden]))) :is(#result-replay,#share-result) {grid-column:span 3}

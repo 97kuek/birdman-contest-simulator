@@ -56,3 +56,8 @@ test('場面曲を取得できなくても主題曲のループ位置を守り�
   await swap(themeTrack.name);
   assert.deepEqual(played,[[themeTrack.name,themeTrack.loopStart]]);
 });
+
+test('結果からの再設計も組立場と同じ曲に切り替わる',()=>{
+  assert.equal(sceneTrack('result',true),sceneTrack('setup',true));
+  assert.notEqual(sceneTrack('result',true),sceneTrack('result',false));
+});

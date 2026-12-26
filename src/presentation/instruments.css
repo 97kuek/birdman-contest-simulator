@@ -97,7 +97,7 @@
   font-weight:650;
   text-shadow:0 1px 4px #06203899;
 }
-.flight-lab .camera-hud #camera-hud-toggle[aria-expanded=true] { color:var(--sunlit); }
+
 .flight-lab:has(#camera-hud-toggle[aria-expanded=true]) :is(#pedal-controls,#touch-controls,#pilot-guide,#align-panel + #tilt-dock) {
   visibility:hidden;
 }
@@ -108,7 +108,7 @@
   position:absolute;
   top:calc(100% + 8px);
   right:0;
-  width:284px;
+  width:310px;
   max-width:calc(100vw - var(--edge-left) - var(--edge-right) - 8px);
   max-height:calc(100dvh - var(--edge-top) - var(--edge-bottom) - 64px);
   overflow:auto;
@@ -442,15 +442,16 @@
   margin-bottom:5px;
   border-bottom:1px solid #16405b29;
   text-align:left;
-  font-size:13px;
-  line-height:1.65;
-  font-weight:600;
+  font-size:clamp(14px,3.8vw,16px);
+  line-height:1.7;
+  font-weight:550;
   text-shadow:none;
 }
-#flight-help strong {color:#00724e}
-#flight-help div:nth-child(3) {margin-bottom:6px;color:#87501c}
-#flight-help b {display:inline-block; min-width:4em; color:#006783}
-#flight-help div:last-child {margin-top:6px; color:#456079; font-weight:500}
+#flight-help .cruise-key {display:flex;align-items:center;gap:8px;margin-bottom:6px}
+#flight-help .cruise-key::before {content:"";width:18px;height:6px;border-radius:4px;background:#008353}
+#cruise-band {margin-left:auto;font-variant-numeric:tabular-nums}
+#flight-help b {display:inline-block; min-width:3.6em}
+#flight-help div:last-child {margin-top:4px;font-size:clamp(13px,3.6vw,15px);text-wrap:balance}
 #flight-help b span:not(:first-child) {display:none}
 @media (any-pointer:coarse) {
   #flight-help b span:first-child {display:none}

@@ -253,7 +253,7 @@
 
 #pilot-guide {
   position:absolute; top:29%; left:50%; transform:translate(-50%,-50%);
-  color:white; font-size:clamp(12px,1.6vw,14px); font-weight:650;
+  color:white; font-size:clamp(13px,3.7vw,15px); font-weight:650;
   width:max-content; max-width:92vw; text-align:center; padding:7px 16px;
   background:radial-gradient(ellipse,#03223c94,transparent 73%); text-shadow:0 1px 3px #001629,0 1px 7px #001629;
 }

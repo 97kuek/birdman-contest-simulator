@@ -85,6 +85,9 @@ test('方向調整中にメニューを閉じるとSpaceで発進でき、Tabで
   document.body.dataset.stage = 'flight';
   toggle.click = toggle.onclick;
   const help = () => document.dispatchEvent(Object.assign(new Event('keydown'),{code:'KeyH'}));
+  const slider=element('heading-slider');
+  slider.closest=selector=>selector.split(',').includes('input') ? slider : null;
+  document.closest=slider.closest;
   element('flight-help').hidden = false;
   help();
   assert.equal(toggle['aria-expanded'],'true');

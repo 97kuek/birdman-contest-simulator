@@ -24,6 +24,7 @@ function resultScreen(t, previousDistance) {
     const run = { weather: 'day-easy', distance, ...options };
     showRecordBoard({ kind: 'scored', run, score: records.record(run) });
     return {
+      target: elements['record-target'].textContent,
       official: elements['record-official'].textContent,
       detail: elements['record-detail'].textContent,
       title: elements['result-heading'].textContent,
@@ -35,13 +36,14 @@ test('滑空機は採点と同じ精度で次の大会記録との差を示し�
   const fly = resultScreen(t);
   const first = fly(442.984);
   assert.match(first.detail, /初記録/);
-  assert.match(first.official, /2026年優勝記録 442\.99 m.*あと 0\.01 m/);
+  assert.equal(first.target, '優勝記録まであと 0.01 m');
   const tie = fly(442.994);
   assert.equal(tie.title, '自己ベスト更新！');
   assert.match(tie.official, /2026年優勝記録タイ/);
   const winner = fly(443);
   assert.equal(winner.title, '優勝記録超え！');
-  assert.match(winner.official, /442\.99 m.*歴代最高まであと 202\.15 m/);
+  assert.match(winner.official, /442\.99 m/);
+  assert.equal(winner.target,'500 mまであと 57.00 m');
   assert.match(fly(645.154).official, /歴代最高記録タイ/);
   const top = fly(645.16);
   assert.equal(top.title, '歴代最高記録超え！');
@@ -51,11 +53,11 @@ test('滑空機は採点と同じ精度で次の大会記録との差を示し�
 test('再読込後も同じ条件の自己ベストとの差を優先し、大会記録の達成は残す', t => {
   const fly = resultScreen(t, 500);
   const close = fly(499.994);
-  assert.match(close.detail, /自己ベスト 500\.00 m.*あと 0\.01 m/);
+  assert.equal(close.target,'500 mまであと 0.01 m');
   assert.match(close.official, /442\.99 m/);
   assert.doesNotMatch(close.official, /あと/);
-  assert.match(fly(500).detail, /自己ベストタイ/);
-  assert.match(fly(400, { aircraftId: 'qx25' }).official, /あと 42\.99 m/);
+  assert.match(fly(500).detail, /自己ベストタイ.*前回比/);
+  assert.match(fly(400, { aircraftId: 'qx25' }).target, /あと 42\.99 m/);
   assert.match(fly(400, { weather: 'day-hard' }).detail, /初記録/);
 });
 
@@ -89,8 +91,8 @@ test('別機体の前回記録を下回っても同じ設計での上達が見�
   showRecordBoard({kind:'scored',run,score});
   const read=id=>document.getElementById(id).textContent;
   assert.match(read('result-heading'),/この設計のベスト更新/);
-  assert.equal(read('record-target'),'同じ設計で +58.10 m');
-  assert.equal(read('record-detail'),'小雨・初級');
+  assert.equal(read('record-target'),'自己ベストまであと 20.59 m');
+  assert.equal(read('record-detail'),'同じ設計で +58.10 m');
   assert.equal(read('record-official'),'');
 });
 
@@ -103,4 +105,26 @@ test('初回の自作機は次の目標を一つに絞り、分析はリプレ�
   assert.equal(document.getElementById('record-official').hidden,true);
   assert.doesNotMatch(document.getElementById('record-detail').textContent,/離台|あと/);
   assert.equal(document.getElementById('result-replay').hidden,false);
+});
+
+test('大会記録超えと自己ベスト更新が重なっても、前回比と最寄りの目標を残す',t=>{
+  resultScreen(t);
+  const records=new FlightRecords(()=>null);
+  const fly=distance=>{
+    const run={weather:'day-easy',aircraftId:'ryukai',distance};
+    const score=records.record(run);
+    score.review={};
+    showRecordBoard({kind:'scored',run,score});
+    return id=>document.getElementById('record-'+id).textContent;
+  };
+  fly(440);
+  const win=fly(445);
+  assert.match(win('detail'),/前回比 \+5\.00 m/);
+  assert.equal(win('target'),'500 mまであと 55.00 m');
+  assert.doesNotMatch(win('official'),/まであと/);
+  fly(302);
+  assert.equal(fly(299.8)('target'),'300 mまであと 0.20 m');
+  assert.equal(fly(442.97)('target'),'優勝記録まであと 0.02 m');
+  assert.equal(fly(646)('target'),'700 mまであと 54.00 m');
+  assert.match(fly(647)('detail'),/前回比 \+1\.00 m/);
 });

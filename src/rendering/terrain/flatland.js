@@ -25,10 +25,15 @@ function addCloseGrain(material, grain, scale) {
   const previous = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   // Local axes stay fixed to the Blender surface at grazing viewing angles.
+  const sand = material.userData.sourceImage === 'terrain/matsubara-sand-grain.webp';
   const grass = material.userData.sourceImage === 'fujikawa/mown-grass.webp';
-  material.customProgramCacheKey = () => key + (grass ? '|cutGrass' : '|closeGrain');
+  material.customProgramCacheKey = () => key + (sand ? '|matsubaraSand' : grass ? '|cutGrass' : '|closeGrain');
   material.onBeforeCompile = function (shader, renderer) {
     previous.call(this, shader, renderer);
+    if(sand) {
+      shader.vertexShader='varying float beachHeight;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n beachHeight=position.y;');
+      shader.fragmentShader='varying float beachHeight;\n'+shader.fragmentShader;
+    }
     shader.uniforms.closeGrain = { value: grain };
     shader.uniforms.grainScale = { value: scale };
     shader.vertexShader = shader.vertexShader
@@ -41,6 +46,12 @@ function addCloseGrain(material, grain, scale) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 grainUv;\nuniform sampler2D closeGrain;')
       .replace('#include <color_fragment>', `#include <color_fragment>
+        ${sand ? `
+          float dry = smoothstep(.12, 1.02, beachHeight);
+          vec3 base = mix(vec3(.48,.31,.16),vec3(.97,.78,.47),dry);
+          float tone = dot(diffuseColor.rgb,vec3(.3,.58,.12));
+          diffuseColor.rgb = mix(diffuseColor.rgb,base*(.53+.59*tone),.64);
+        ` : ''}
         vec2 dx = dFdx(grainUv), dy = dFdy(grainUv);
         // At grazing angles the far end of a pixel can cover several
         // centimetres while its width still resolves individual blades.

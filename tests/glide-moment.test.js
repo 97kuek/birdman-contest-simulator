@@ -58,3 +58,17 @@ test('同じ時刻の高度を比較し、入力のある失速を優先する�
   assert.equal(decisiveMoment({...run,duration:.6}),null);
   assert.equal(decisiveMoment({...run,aircraftId:'ren'}),null);
 });
+
+test('注目場面があっても失速時の操縦と無操作時の設計助言が分析と読み上げに残る', async()=>{
+  const {replayFeedback,replayNote}=await import('../src/presentation/replay-note.js');
+  const lines={description:'急降下',advice:'次は機首上げ',context:'45 m地点。急降下'};
+  for(const [score,expected] of [
+    [{controlTip:true,note:'失速　↓を早めに離そう',skills:{debrief:'無操作'}},'指を早めに離そう'],
+    [{trial:{fix:'再設計で尾翼を 0.25° に合わせよう'},skills:{manual:false}},'再設計で尾翼を'],
+  ]) {
+    const text=replayNote(score,'touch');
+    const feedback=replayFeedback(lines,text);
+    assert.ok(feedback.text.includes(expected)&&feedback.aria.includes(expected));
+    assert.ok(feedback.text.includes('急降下'));
+  }
+});

@@ -74,13 +74,14 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
     instruments = readFlightInstruments(next, aircraftId);
     const onDeck = next.t === undefined;
     const speed = instruments.airspeed.toFixed(1), height = instruments.altitude.toFixed(1);
-    if (aircraftId==='custom' && design!==currentDesign?.()) {
-      design=currentDesign();
+    const selectedDesign = aircraftId==='custom' ? currentDesign?.() : undefined;
+    if (selectedDesign && design!==selectedDesign) {
+      design=selectedDesign;
       profile=aircraftProfile(aircraftId,design);
       stallSpeed=levelStallSpeed(profile);
     }
     const panel = !gps && gliderReadings(next, profile, instruments.altitude,
-      (aircraftId === 'custom' ? designSpeed?.() : null) ?? profile.cruiseSpeed, prior);
+      (aircraftId === 'custom' ? design?.designSpeed ?? designSpeed?.() : null) ?? profile.cruiseSpeed, prior);
     if (panel) {
       panel.stable=!onDeck && next.bottomHeight>0 && !panel.warnings.low &&
         stableGlide(instruments.airspeed,panel.cruise,next.verticalSpeed,next.bank,next.stallExcess);

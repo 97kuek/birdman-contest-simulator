@@ -297,3 +297,18 @@ test('0.4 m付近で下降率が境界をまたいでも警告が点滅せず、
   assert.equal(read(5.3,.15,.19),'imminent');
   assert.equal(read(5,-.16),'skim');
 });
+
+test('同じ液晶で自作機を再設計した直後、表示と読み上げは選択中の設計速度を使う', t=>{
+  globalThis.document={createElement:()=>({getContext:()=>({})})};
+  t.after(()=>{delete globalThis.document;});
+  let design={designSpeed:10.5}, spoken;
+  const panel=createCockpitDisplay(createAircraft(),{aircraftId:'custom',currentDesign:()=>design,
+    describe:message=>{spoken=message;}});
+  const onDeck={pitch:0,speed:0,bank:0,heading:0,bottomHeight:10,height:11,forward:0};
+  panel.update(onDeck);
+  assert.match(spoken,/10–11 m\/s/);
+  design={designSpeed:9.4};
+  panel.update(onDeck);
+  assert.equal(panel.instruments.cruise,9.4);
+  assert.match(spoken,/8\.9–9\.9 m\/s/);
+});

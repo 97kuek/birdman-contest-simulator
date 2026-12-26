@@ -396,10 +396,10 @@ async function start() {
     enableReflection(crew.group);
     const hull = modelHull(model);
     const session = new FlightSession(hull, selectedWeather(), drawWindOffset, firstLand, id, platform.userData.contact(hull), { design });
-    const display = previous?.display ?? createCockpitDisplay(model, { aircraftId: id, designSpeed: () => workshop.design?.designSpeed, currentDesign: () => workshop.design, northInCourse: facility.rotation.y, shoreRings, describe,
+    const display = previous?.display ?? createCockpitDisplay(model, { aircraftId: id, currentDesign: () => current.design, northInCourse: facility.rotation.y, shoreRings, describe,
       weather: () => trials?.weather ?? selectedWeather(), courseSelected: () => trials?.selectedCourse });
     const aircraftPose = createAircraftPose({ modelBase, aircraft: model, crew, view, moveCamera, display });
-    return { model, crew, session, display, aircraftPose, pilot:model.getObjectByName('sport-head') };
+    return { model, crew, session, display, aircraftPose, design, pilot:model.getObjectByName('sport-head') };
   }
   async function selectAircraft(id, design) {
     if (design || !fleet.has(id)) fleet.set(id, await loadAircraft(id, design));

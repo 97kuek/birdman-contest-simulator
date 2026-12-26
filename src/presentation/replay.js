@@ -3,7 +3,7 @@ import { poseAt, WATER_RUNOUT_SECONDS } from '../domain/flight.js';
 import { glideChart } from './glide-chart.js';
 import { aircraftCards } from './aircraft-picker.js';
 import { byId } from './dom.js';
-import { momentLines } from './replay-note.js';
+import { momentLines, replayFeedback } from './replay-note.js';
 
 export function setupReplay({ showPose, onClose, playSplash, readTime }) {
   const panel = byId('replay-panel'),
@@ -161,9 +161,10 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
       moment = scene && Number.isFinite(scene.t) && Number.isFinite(scene.from) && scene.t <= run.duration ? scene : null;
       lines = moment ? momentLines(moment, mode) : null;
       const feedback = byId('chart-note');
-      feedback.textContent = lines ? [lines.description, lines.advice].filter(Boolean).join('\n') : note ?? '';
-      feedback.hidden = !feedback.textContent;
-      if (lines) feedback.setAttribute('aria-label', lines.aria);
+      const {text,aria} = replayFeedback(lines,note);
+      feedback.textContent = text;
+      feedback.hidden = !text;
+      if (aria) feedback.setAttribute('aria-label', aria);
       else feedback.removeAttribute('aria-label');
       placeMoment();
       time = 0;

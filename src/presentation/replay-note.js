@@ -39,13 +39,22 @@ export function momentLines(m, mode = 'keys') {
   const next = act ? [m.tag, m.when, act].filter(Boolean) : null;
   const chip = momentPlace(m) + ' ' + m.label;
   const description = m.kind==='gap' && compare ? compare : what.replaceAll(' m/s',' m/s');
-  const aria = [chip, height, description, next?.join(' ')].filter(Boolean).join('。');
-  return { description, advice: next?.join(' '), aria, chip };
+  const context = [chip, height, description].join('。');
+  return { description, advice: next?.join(' '), context, aria:[context,next?.join(' ')].filter(Boolean).join('。'), chip };
 }
 
 export function replayNote(score, mode) {
   if (!score) return '';
   const { trial, skills } = score;
-  const fix = !score.controlTip && !skills?.manual && trial?.fix;
-  return pilotHint(fix || skills?.debrief || score.note || score.praise || '', mode);
+  const fix = !skills?.manual && trial?.fix;
+  const warning = score.controlTip && (skills?.debrief?.match(/失速|早めに離そう/) ? skills.debrief : score.note);
+  return pilotHint(warning || fix || skills?.debrief || score.note || score.praise || '', mode);
+}
+// Preserve the flight-specific advice when the scene supplies a generic tip.
+// Successful manoeuvres already have a quantitative description in the scene.
+export function replayFeedback(lines, note) {
+  if (!lines) return { text:note ?? '', aria:'' };
+  const tip = note && !note.startsWith('操作が効いた') ? note : lines.advice || note;
+  const text = [lines.description,tip].filter(Boolean).join('\n');
+  return { text, aria:[lines.context,tip].filter(Boolean).join('。') };
 }

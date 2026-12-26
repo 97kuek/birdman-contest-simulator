@@ -1,7 +1,7 @@
 import { soundBank, themeTrack } from './sound-assets.js';
 
 export function sceneTrack(stage, editing) {
-  if (stage === 'setup' && editing) return 'wii-curling';
+  if (editing) return 'wii-curling';
   if (stage === 'result') return 'wii-volleyball';
   if (stage === 'replay') return 'wii-snorkeling';
   if (['setup','transfer','align','countdown','flight'].includes(stage)) return themeTrack.name;

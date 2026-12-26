@@ -1,4 +1,5 @@
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
+import { beachCanvas } from './beach-canvas.js';
 import { groundHeight } from './ground-height.js';
 
 // Temporary team shelters, parallel to the sand spit. Positions are illustrative.
@@ -7,7 +8,7 @@ const sites=[
   [225,-20],[216,-3],[206,15],[199,26],[191,40],
   [153,100],[146,111],[134,131],[124,147],[114,162],[104,177],
 ];
-const shirts=[0x009e99,0xffb833,0x327edd,0xf1f7ee,0xff6248];
+const shirts=[0x009e99,0xffb833,0x327edd,0x12bad2,0xff6248];
 
 // At the platform each spectator is only a few pixels high. Build a small
 // faceted silhouette once, with the lightest value on the team shirt.
@@ -52,7 +53,7 @@ function crowdShape() {
 export function addBeachTeams(group,frame,shade,phone) {
   const ground=groundHeight(group,['松原浜_|_汀線から松林までの砂礫浜']);
   const people=[];
-  const angle=Math.atan2(1,-.61);
+  const cloth=beachCanvas(group), angle=cloth.angle;
   const c=Math.cos(angle),s=Math.sin(angle);
   const canvas=0xfaf7e8,alloy=0xa6afb4;
   let seed=453;
@@ -62,25 +63,28 @@ export function addBeachTeams(group,frame,shade,phone) {
     if (y<.6) continue;
     const put=frame(x,z,angle);
     const trim=shirts[(2*i)%shirts.length];
-    // Broad ridge and contrasting valances, equipment crates and a crew bench.
-    for (const side of [-1,1]) {
-      put(0,y+2.95,side*1.05,6.33,.104,2.26,canvas,side*.36);
-      put(0,y+2.44,side*2.09,6.35,.30,.08,trim);
-      for (const u of [-3,0,3]) put(u,y+1.06,side*2,.07,3.1,.07,alloy);
+    cloth.at(x,y,z).shelter(trim);
+    for(const u of [-3.16,3.16])for(const v of [-2.16,2.16]){
+      put(u,y+1,v,.09,3.37,.09,alloy);
     }
-    // Matching regatta pennants on the public side of the tent line.
-    put(3.38,y+2.46,2.07,.105,4.92,.105,0x245969);
-    put(3.94,y+3.55,2.07,1.05,2.49,.07,trim);
-    put(3.94,y+2.69,2.07,1.07,.15,.1,canvas);
-    put(3.94,y+2.50,2.07,1.07,.09,.1,0xffdb55);
+    put(0,y+2.18,0,.08,4.77,.08,alloy);
+    put(3.62,y+3,1.65,.094,7.35,.094,0x245969);
+    cloth.at(x+3.62*c-1.65*s,y,z+3.62*s+1.65*c).banner(trim);
     put(0,y+.86,-.6,5.1,.12,.79,canvas);
     for (const u of [-2,2]) put(u,y+.39,-.6,.11,.92,.6,alloy);
     put(-1.75,y+.39,1,1.21,.87,.69,trim);
     put(-1.75,y+.85,1,1.24,.09,.72,canvas);
-    shade.push([x,z,4.5,3.1]);
-    for (let j=0;j<(phone?7:15);j++) {
-      const u=(j%7-3)*.91+random()*.39;
-      const v=3.6+random()*2.3+Math.floor(j/7)*2;
+    shade.push([x,z,3.6,2.7]);
+    // Removable fabric barriers face the lake and stop short of the gangway.
+    const frontY=ground(x-6.9*s,z+6.9*c);
+    if(frontY>.22){
+      put(0,frontY+.52,6.9,7.4,.62,.09,trim);
+      put(0,frontY+.86,6.9,7.47,.083,.12,canvas);
+      for(const u of [-3.7,0,3.7])put(u,frontY+.36,6.9,.082,1.12,.15,alloy);
+    }
+    for (let j=0;j<(phone?8:18);j++) {
+      const u=(j%7-3)*.96+random()*.33;
+      const v=2.84+random()*.88+Math.floor(j/7)*1.25;
       const px=x+u*c-v*s,pz=z+u*s+v*c,base=ground(px,pz);
       if (base<.31) continue;
       const k=.85+.21*random();
@@ -89,6 +93,21 @@ export function addBeachTeams(group,frame,shade,phone) {
       people.push([m,random()<.62?trim:canvas]);
     }
   }
+  for (const [i,z] of [-11,6,33,49,56,86,93,120,139,154,170].entries()) {
+    const x=215-.61*z+(i%2?-.8:-3.4);
+    const y=ground(x,z);
+    if(y<.48)continue;
+    const put=frame(x,z,angle), accent=shirts[(i+1)%shirts.length];
+    cloth.at(x,y,z).parasol(accent);
+    put(0,y+1.29,0,.084,3.25,.084,canvas);
+    for(const u of [-.77,.77]){
+      put(u,y+.39,.16,.6,.12,1.07,canvas);
+      put(u,y+.71,-.41,.6,.88,.094,accent,.25);
+      for(const v of [-.23,.5])put(u,y+.16,v,.49,.52,.075,alloy);
+    }
+    shade.push([x,z,1.52,1.76]);
+  }
+  cloth.finish();
   if (!people.length) return;
   const surface=new MeshBasicMaterial({vertexColors:true,side:DoubleSide});
   surface.userData.lakeHaze=true;

@@ -26,3 +26,16 @@ test('松原の岸壁・田畑・建具を実際の地形メッシュ上に配�
     assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite),name);
   }
 });
+
+test('松原浜の天幕は一つの描画にまとめ、搬入路には張り出さない',async()=>{
+  const scene=await readHeadlessModel('biwa-scenery.glb.gz');
+  addHarbour(scene,new MeshBasicMaterial(),true);
+  const cloth=scene.getObjectByName('松原浜の天幕と日よけ');
+  assert.ok(cloth.geometry.index.count/3<4500);
+  const v=cloth.geometry.attributes.position;
+  assert.ok(v.count>1000);
+  for(let i=0;i<v.count;i++){
+    assert.ok(v.getY(i)>0);
+    assert.ok(Math.abs(v.getZ(i)-71)>10);
+  }
+});

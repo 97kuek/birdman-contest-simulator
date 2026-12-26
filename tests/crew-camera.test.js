@@ -318,3 +318,20 @@ test('重心移動でパイロットの袖と指の圧力が変わり、グリ�
     assert.deepEqual(pose(0),base);
   }
 });
+
+test('記録発表で隣の腕が交差せず、ハイタッチの手は左右の順を保つ',()=>{
+  const crew=createLaunchCrew(ground,'ryukai',dressTeam);
+  crew.update(launchProfile(),Infinity);
+  const camera=new PerspectiveCamera(38,.48);
+  const {show}=crewCamera(camera,new EventDispatcher(),{matches:false});
+  for(let i=0;i<=46;i++){
+    const restore=show(crew,{seconds:i/20,success:true,highlight:true});
+    const cast=crew.group.children.filter(c=>c.visible&&c.getObjectByName('Head'));
+    function x(j,part){return point(cast[j].getObjectByName(part)).project(camera).x;}
+    for(const part of ['ArmEnd','ArmLower']){
+      assert.ok(x(0,'R_'+part)>x(1,'L_'+part),part+' high five '+i);
+      assert.ok(x(1,'R_'+part)>x(2,'L_'+part)+.05,part+' wave '+i);
+    }
+    restore();
+  }
+});
