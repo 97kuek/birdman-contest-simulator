@@ -17,10 +17,7 @@ export function rescueDinghy(facility) {
   boat.visible=false;
   facility.add(boat);
   let helper,source;
-  return (crew,base,point,t,reaction)=>{
-    boat.visible=!!point;
-    if(!point)return;
-    const {highlight,official,close}=reaction;
+  function prepare(crew) {
     if(!helper) {
       const shell=rescueHull();
       shell.layers.enable(1);
@@ -37,6 +34,12 @@ export function rescueDinghy(facility) {
       boat.add(helper.root);
       resetRunner(helper);
     }
+  }
+  function update(crew,base,point,t,reaction) {
+    boat.visible=!!point;
+    if(!point)return;
+    prepare(crew);
+    const {highlight,official,close}=reaction;
     const bearing=Math.atan2(base.position.x-point.x,base.position.z-point.z)+.57;
     const drift=1-smoothstep(t,-.36,1.43);
     boat.rotation.set(.027*Math.sin(t*3),bearing,.018*Math.sin(t*2.2),'YXZ');
@@ -60,5 +63,6 @@ export function rescueDinghy(facility) {
       grasp(arm,.27-.19*raised,.82*raised);
     }
     drape(helper,t,.18,.12*beat);
-  };
+  }
+  return Object.assign(update,{prepare});
 }

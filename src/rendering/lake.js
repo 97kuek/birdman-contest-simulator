@@ -93,6 +93,7 @@ export function addLakeAndSky(scene, compact = false) {
       uniform vec4 boatWake; // stern position and aft axis, world XZ
       uniform float wakeStrength;
       uniform vec3 runout;
+      uniform float courseWind;
       uniform float skim;
       uniform vec4 foil; // wing right axis, projected semi-span and clearance
       uniform int ringCount;
@@ -214,6 +215,9 @@ export function addLakeAndSky(scene, compact = false) {
         // Two lobes: individual sun glints and unresolved wind roughness.
         water=mix(water,water*vec3(.81,1.13,1.18)+vec3(.0,.044,.046),
           (1.-nightScene)*(1.-rainScene));
+        // Wind streaks use the actual local flow at the reflection point.
+        float gustLane = smoothstep(.14,.72,speed-meanWind) * courseWind;
+        water = mix(water,water*vec3(.54,.77,.81)+vec3(.12,.155,.16)*lanes,gustLane);
         if(rainScene>.5){
           vec3 slate=mix(vec3(.013,.165,.24),vec3(.28,.47,.62),fresnel);
           water=mix(water,slate,.43);
@@ -357,6 +361,7 @@ export function addLakeAndSky(scene, compact = false) {
   scene.add(spray.mesh,fan.mesh);
   uniforms.course={value:new THREE.Vector4(0,0,0,0)};
   uniforms.foil = { value: new THREE.Vector4() };
+  uniforms.courseWind = { value:0 };
   uniforms.skim = { value: 0 };
   uniforms.runout = { value: new THREE.Vector3() };
   uniforms.wingRings = { value: spray.rings };
@@ -403,7 +408,8 @@ export function addLakeAndSky(scene, compact = false) {
       uniforms.shallowMask.value=mask;uniforms.bottomPhoto.value=photo;
       uniforms.shoreBounds.value.fromArray(bounds);uniforms.shoreReady.value=1;
     },
-    update(camera, focus, { visualTime, waveClock, weather, fluctuation, angle, offset, age, splashes, platformYaw, heading, semiSpan=0, skim = 0 }) {
+    update(camera, focus, { visualTime, waveClock, weather, fluctuation, angle, offset, age, splashes, platformYaw, heading, semiSpan=0, skim = 0, courseWind = false }) {
+      uniforms.courseWind.value = courseWind ? 1 : 0;
       uniforms.skim.value=skim;
       const yaw=platformYaw-heading;
       uniforms.foil.value.set(Math.cos(yaw),-Math.sin(yaw),semiSpan,Math.max(0,focus.y));

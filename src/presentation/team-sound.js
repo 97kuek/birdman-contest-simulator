@@ -1,5 +1,5 @@
 const crowd = { roar:[0,2.64], clap:[2.64,2.54] };
-const calls = { great:[.17,1.05], excellent:[2.05,1.12], unbelievable:[3.99,1.94] };
+const calls = { great:[.16,.93], excellent:[2.05,.98], unbelievable:[3.73,1.62] };
 
 const reactions = {
   normal:   { clap:.30, delay:0,   finish:.25, rate:.96, pause:.62 },
@@ -8,13 +8,15 @@ const reactions = {
   official: { clap:.68, delay:.32, finish:.52, rate:1.16,pause:1.32 },
 };
 
-export function resultSound({metres, highlight}) {
+export function resultSound({metres, highlight, gates}) {
+  if (gates != null) return gates === '3' ? reactions.official : gates === '2' ? reactions.good : reactions.normal;
   if (highlight === 'allTime' || highlight === 'winner2026') return reactions.official;
   if (highlight === 'personal') return reactions.personal;
   return metres >= 200 ? reactions.good : reactions.normal;
 }
 
-export function praiseFor({metres, highlight}) {
+export function praiseFor({metres, highlight, gates}) {
+  if (gates != null) return gates === '3' ? 'excellent' : null;
   if (metres >= 400) return 'unbelievable';
   if (metres >= 300) return 'excellent';
   if (metres >= 100 && highlight === 'personal') return 'great';
@@ -102,6 +104,7 @@ export function teamSound(context, load) {
     },
     milestone(mark) {
       if (stage !== 'flight') return;
+      if (mark === 'perfect') cue('roar', .56);
       if (mark === 'clean') cue('clap',.25);
       if (mark === '100' || mark === '200') cue('clap',mark === '100' ? .39 : .49);
       if (mark === '300' || mark === '400' || mark === 'best') cue('roar',mark === 'best' ? .56 : mark === '400' ? .43 : .33);

@@ -6,7 +6,12 @@ const TAP_HEADING_DEGREES = 0.1;
 const FINE_TURN_DEG_PER_SECOND = 3;
 const FAST_TURN_DEG_PER_SECOND = 15;
 const ACCELERATE_SECONDS = 0.75;
-const DRAG_DEAD_ZONE_PX = 18;
+// Independent axes let the pilot hold a bank while easing off the pitch.
+// A short thumb drag is a trim input, not an immediate full deflection.
+export function stickAxis(pixels) {
+  const travel = Math.min(1, Math.max(0, (Math.abs(pixels) - 9) / 38));
+  return travel ? Math.sign(pixels) * travel * (.42 + .58 * travel) : 0;
+}
 const MAX_TAP_MS = 500;
 
 // Only drags snap. The arrow keys and buttons retain 0.1° precision.
@@ -76,7 +81,8 @@ export function bindPilotControls({
       if (command && command !== value) return 0;
       command = value;
     }
-    return command ? Math.sign(command) : tilt.value(axis);
+    if (command) return Math.sign(command);
+    return touch ? (axis === 1 ? touch.pitch : touch.turn) : tilt.value(axis);
   }
   function showInput() {
     for (const button of padButtons) {
@@ -210,7 +216,7 @@ export function bindPilotControls({
   // In flight, a held drag on the pilot's viewport controls both axes.
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'touch' || !isFlying() || view() !== 'pilot' || touch || tilt.active) return;
-    touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, pitch:0, turn:0 };
     stick.style.left = e.clientX+'px';
     stick.style.top = e.clientY+'px';
     moveStick(0,0);
@@ -221,17 +227,21 @@ export function bindPilotControls({
     if (e.pointerId !== touch?.id) return;
     const dx = e.clientX - touch.x,
       dy = e.clientY - touch.y;
-    moveStick(dx,dy);
-    setInput('touch-turn', Math.abs(dx) > DRAG_DEAD_ZONE_PX ? 2 * Math.sign(dx) : 0);
-    setInput('touch-pitch', Math.abs(dy) > DRAG_DEAD_ZONE_PX ? Math.sign(dy) : 0);
+    const pitch = stickAxis(dy), turn = stickAxis(dx);
+    if (pitch === touch.pitch && turn === touch.turn) return;
+    // Commit both axes at the same instant, without rendering per pointermove.
+    advanceToTiltTime?.();
+    if (!touch || !isFlying()) return;
+    touch.pitch = pitch;
+    touch.turn = turn;
+    moveStick(34*turn,34*pitch);
   });
   onPointerEnd(canvas, e => {
     if (e.pointerId === swipe?.id) swipe = null;
     if (e.pointerId !== touch?.id) return;
+    if (isFlying()) advanceToInputTime();
     touch = null;
     stick.hidden = true;
-    setInput('touch-turn', 0);
-    setInput('touch-pitch', 0);
   });
   function releaseInput() {
     heading.cancel();

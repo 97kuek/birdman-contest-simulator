@@ -151,6 +151,13 @@ export function lakeMatch(names) {
 }
 
 export function landingBeat(score, motion, pilot) {
+  if (score?.gates) {
+    const {passed, total} = score.gates;
+    const perfect = passed === total;
+    return {success:perfect, highlight:perfect, close:passed === total-1,
+      hold:motion && pilot ? .78 : 0, duration:motion ? (perfect ? 3.1 : 2.15) : 1.5,
+      lead:motion && perfect ? .92 : 0};
+  }
   const metres = Number(score?.metres);
   const highlight = Boolean(score?.official || score?.trial?.improvement>0 || score?.personal === 'improved');
   const gap = score?.best - Math.round(metres*100);

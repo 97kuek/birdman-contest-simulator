@@ -195,6 +195,13 @@ export function crewCamera(camera, controls, reduceMotion) {
     if (active) interrupted = true;
   }
   controls.addEventListener('start', interrupt);
+  function prepare(crew) {
+    if (casts.has(crew)) return;
+    const cast = crew.members.map(copyMember);
+    for (const {root} of cast) root.getObjectByName('翼の保持索')?.removeFromParent();
+    casts.set(crew,cast);
+    salute ??= recordSalute();
+  }
   function show(crew, shot) {
     if (!shot) {
       active = interrupted = false;
@@ -268,18 +275,14 @@ export function crewCamera(camera, controls, reduceMotion) {
         if (weights) head.morphTargetInfluences = weights;
       };
     } else {
-      if (!casts.has(crew)) {
-        const cast = crew.members.map(copyMember);
-        for (const { root } of cast) root.getObjectByName('翼の保持索')?.removeFromParent();
-        casts.set(crew, cast);
-      }
+      prepare(crew);
       const cast = casts.get(crew);
       for (const actor of cast) {
         react(actor, shot.success, seconds, cast[1], shot.highlight, shot.close);
         crew.group.add(actor.root);
       }
       for (const { root } of crew.members) root.visible = false;
-      const paper = shot.highlight && shot.success ? (salute ??= recordSalute())(crew.group,seconds) : null;
+      const paper = shot.highlight && shot.success ? salute(crew.group,seconds) : null;
       const height = deckHeight(4.8) + 1.45;
       const move = smoothstep(seconds,0,2.3);
       const focus = (shot.success ? -.083 : .085) * smoothstep(seconds,.38,1.42);
@@ -314,5 +317,5 @@ export function crewCamera(camera, controls, reduceMotion) {
       camera.updateMatrixWorld();
     };
   }
-  return { show, interrupt };
+  return { show, interrupt, prepare };
 }

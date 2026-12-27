@@ -30,6 +30,7 @@ function momentPlace(m) {
 
 // Phrases are kept whole so Japanese lines break between them.
 export function momentLines(m, mode = 'keys') {
+  if (m.kind === 'gate') return {chip:m.label, description:m.label, context:m.label, advice:m.advice};
   const key = INPUT_WORDS[mode] ? mode : 'keys';
   const words = INPUT_WORDS[key];
   const what = m.what.replace(/\{(pull|push)\}/g, (_, w) => words[w]);

@@ -254,7 +254,11 @@ export function setupMenuSound() {
     cue('plip', .35, 1 + event.target.selectedIndex * .16);
   });
   document.addEventListener('ring-pass', ({ detail }) => {
-    if (detail) cue('wind-pass', .59, Math.max(.88, Math.min(1.18, detail.speed / 7.4)), detail.side);
+    if (detail?.gate && live()) {
+      cue('wind-pass', .52, .91+.11*detail.gate, detail.side);
+      cue('plip',.33,1+.16*detail.count);
+      if (detail.perfect) team?.milestone('perfect');
+    } else if (detail && !detail.gate) cue('wind-pass', .59, Math.max(.88, Math.min(1.18, detail.speed / 7.4)), detail.side);
   });
   document.addEventListener('visibilitychange', refresh);
   document.addEventListener('portraitchange', refresh);

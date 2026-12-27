@@ -1,24 +1,35 @@
-// Metres in the launch frame. Each ellipse is the *inside* of the ribbon.
-// Its course stays fixed when the pilot adjusts the heading on the deck.
+// The visible arch is circular. Two dashed seams mark the allowed vertical
+// window. Coordinates are in the fixed platform frame, not the pilot's frame.
+const gate = (forward, right, bottom, top, width, yaw = 0) => ({
+  forward, right, height:(top+bottom)/2, opening:top-bottom, width, wingMargin:5.5, heightMargin:.25, yaw:yaw*Math.PI/180,
+});
 export const glideRings = [
-  { forward: 65, right: 1, height: 7.4, width: 50, opening: 7.8 },
-  { forward: 115, right: 3, height: 4.65, width: 48, opening: 6.9 },
-  { forward: 195, right: 6, height: 5.9, width: 48, opening: 6.8 },
+  gate(65, 1, 2, 11.7, 38),
+  gate(115, 3, 1, 7.5, 38),
+  gate(195, 6, .75, 9.5, 38),
 ];
-
-// All aircraft fly the same physical course. The intermediate dip interrupts
-// the unpiloted climb around 100 m. The advanced course reverses it twice.
-const radians = Math.PI / 180;
 const normal = [
-  { forward: 50, right: 2, height: 7.5, width: 48, opening: 7.8 },
-  { forward: 100, right: 4, height: 5.6, width: 48, opening: 6.4 },
-  { forward: 175, right: 21, height: 6.7, width: 48, opening: 6.4, yaw: 10*radians },
+  gate(50, 2, 2.4, 11.3, 34),
+  gate(100, 4, 1.4, 8.35, 34),
+  gate(175, 19, 2.1, 9, 34, 10),
 ];
 const hard = [
-  { forward: 65, right: -3, height: 5.85, width: 48, opening: 6.1, yaw: -7*radians },
-  { forward: 125, right: -9.5, height: 7.25, width: 48, opening: 6.3, yaw: -8*radians },
-  { forward: 186, right: 2.5, height: 3.27, width: 48, opening: 5.35, yaw: 8*radians },
+  gate(65, -3, 1.6, 8.7, 32, -7),
+  gate(125, -8, 2.95, 10.8, 32, -8),
+  gate(186, 3, .6, 6, 32, 8),
 ];
+
+// Phases of the same advected wind field as the lake, tested with both
+// stock gliders. Choose before alignment and keep it through the whole run.
+export const courseWinds = {
+  easy: [0,3,5,8,11,15,20,25,29],
+  normal: [0,1,5.5,9.5,10,11.5,18,24,28.5],
+  hard: [0,8.75,10,12,15,21,28.75],
+};
+export function drawCourseWind(weather, previous, random = Math.random) {
+  const phases = courseWinds[weather.split('-').at(-1)].filter(n => n !== previous);
+  return phases[Math.floor(random()*phases.length)];
+}
 
 export function ringsForWeather(weather) {
   if (weather.endsWith('-hard')) return hard;
@@ -60,21 +71,24 @@ export function ringAlignment(sample, tips, gate) {
   });
 }
 
-// Display lateral drift along the ground track at the current height.
-// Only ringJudge scores actual crossings. The sight cannot steer the glider.
-export function ringSightPoints(sample, tips, gate) {
-  const points = ringAlignment(sample,tips,gate);
-  const angle = (sample.track ?? sample.heading) - (gate.yaw ?? 0);
-  const slope = Math.sin(angle) / Math.max(.2,Math.cos(angle));
-  for (const point of points) point.x -= 2 * Math.min(0,point.depth) * slope / gate.width;
-  return points;
+// Let the tips brush through the marker without penalising a clean line.
+// The fuselage must stay inside the arch. Report only the excess beyond
+// the allowed margin, using the chord at each point’s crossing height.
+function crossingError(gate, x, y, index, time) {
+  const r = gate.width/2, h = gate.opening/2;
+  const vertical = (Math.abs(y)-1)*h - (gate.heightMargin ?? 0);
+  const side = Math.abs(x)*r - Math.sqrt(Math.max(0,r*r-y*y*h*h)) - (index ? gate.wingMargin ?? 0 : 0);
+  const error = Math.max(vertical,side);
+  if (error <= 1e-7) return null;
+  const reason = side > vertical ? (x>0?'right':'left') : (y>0?'high':'low');
+  return {reason, error, part:['body','left','right'][index], time};
 }
 
 // The three points cross at different instants, especially in a banked turn.
 // Keep a miss as a split. No forces, contact events or flight state changes.
 export function ringJudge(tips, course = glideRings) {
   const splits = [];
-  let index = 0, crossed = 0, lastTime = 0, reason = '';
+  let index = 0, crossed = 0, lastTime = 0, miss = null;
   function advance(samples) {
     while (index + 1 < samples.length && splits.length < course.length) {
       const a = samples[index++], b = samples[index], gate = course[splits.length];
@@ -87,11 +101,12 @@ export function ringJudge(tips, course = glideRings) {
         const y = p.y + (q.y - p.y) * f;
         crossed |= bit;
         lastTime = Math.max(lastTime, a.t + (b.t - a.t) * f);
-        if (x*x + y*y > 1) reason ||= Math.abs(x) > Math.abs(y) ? (x>0?'right':'left') : (y>0?'high':'low');
+        const fault = crossingError(gate,x,y,i,a.t+(b.t-a.t)*f);
+        if (fault && (!miss || fault.error > miss.error)) miss = fault;
         if (crossed === 7) {
-          splits.push({ pass: !reason, reason, t: lastTime, speed: b.groundSpeed });
+          splits.push({ pass: !miss, ...miss, t: lastTime, speed: b.groundSpeed });
           crossed = lastTime = 0;
-          reason = '';
+          miss = null;
           break;
         }
       }

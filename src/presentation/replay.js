@@ -167,7 +167,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
       if (aria) feedback.setAttribute('aria-label', aria);
       else feedback.removeAttribute('aria-label');
       placeMoment();
-      time = 0;
+      time = moment?.kind === 'gate' ? moment.from : 0;
       last = readTime();
       playing = true;
       setRate(0);

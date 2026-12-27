@@ -39,6 +39,7 @@ body.ring-trial #flight-settings #setup-summary {grid-template-columns:1fr 3fr}
   border-left:6px solid #ffb42f; border-radius:4px 20px 20px 4px; padding:5px 15px 5px 10px;
 }
 #glide-course span {display:block; margin:5px; font-size:15px}
+#glide-course span:empty {display:none}
 .ring-trial #record-target {color:#ffdc6e}
 .ring-trial #record-detail {font-size:clamp(12px,3.3vw,16px)}
 [data-stage=replay] #glide-course { top:calc(env(safe-area-inset-top) + 56px) }
@@ -46,8 +47,22 @@ body.ring-trial #flight-settings #setup-summary {grid-template-columns:1fr 3fr}
   body.ring-trial #comparison .result-actions:has(#share-result[hidden]):not(:has(#redesign:not([hidden]))) #result-replay {grid-column:1 / -1}
   body.ring-trial #comparison .result-actions:has(#share-result[hidden]):has(#redesign:not([hidden])) :is(#result-replay,#return-to-setup) {grid-column:span 3}
 }
-#glide-course canvas {display:block; width:120px; height:58px; margin:-5px 0 0 -9px}
-#glide-course canvas[hidden] {display:none}
-@media(max-height:480px) {
-  #glide-course canvas {width:100px; height:auto}
+#gate-flash {
+  pointer-events:none;position:absolute;inset:0;opacity:0;z-index:2;
+  background:repeating-conic-gradient(from 15deg,#fff 0 .55deg,transparent .65deg 16deg,
+    #83ffe4 16deg 17deg,transparent 17deg 31deg,#ffe269 31deg 31.6deg,transparent 32deg 45deg);
+  mask-image:radial-gradient(ellipse closest-side,transparent 65%,black 93%,transparent 110%);
+}
+#comparison .record-board[data-gates] .flight-score {font-variant-numeric:tabular-nums;letter-spacing:.01em}
+#comparison .record-board[data-gates="3"] #result-heading {font-style:italic;letter-spacing:.035em}
+#comparison .record-board[data-gates="3"] #record-detail {display:none}
+#comparison .record-board[data-gates="3"] #record-target {margin-bottom:.5em}
+@media(prefers-reduced-motion:no-preference) {
+  [data-stage=result] #comparison .record-board[data-gates="3"] #result-heading {
+    animation:gate-win .48s cubic-bezier(.16,.78,.36,1.35) both;
+  }
+}
+@keyframes gate-win {
+  from {opacity:0;scale:.55;rotate:-6deg}
+  to {opacity:1;scale:1;rotate:0deg}
 }

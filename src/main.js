@@ -37,7 +37,7 @@ import { courseFleet } from './rendering/course-fleet.js';
 import { createBestFlight } from './rendering/best-flight.js';
 import { createFlightTrail } from './rendering/flight-trail.js';
 import { addLakeAndSky, lakeReflectionLayer, sunDirection } from './rendering/lake.js';
-import { phone, phoneResolution, parkedPasses } from './rendering/phone-profile.js';
+import { phone, phoneResolution, parkedPasses, deckPasses } from './rendering/phone-profile.js';
 import { loadLandscape } from './rendering/landscape.js';
 import { terrainAssets } from './rendering/terrain/assets.js';
 import { bindLaunchButton } from './presentation/launch-button.js';
@@ -208,6 +208,7 @@ async function start() {
   let lastFrame = -Infinity, sceneTime = 0, lastImpactRun, impactCues;
   const sceneStart = flightClock.now();
   const impactDirection = new THREE.Vector3(), impactPoint = new THREE.Vector3();
+  const deckRefresh = deckPasses();
   const refreshPasses = phone && parkedPasses(camera);
   const renderScene = createFlightLens(renderer, phone);
   const sectionPlane = [new THREE.Plane(new THREE.Vector3(0,-1,0),6.35)];
@@ -217,17 +218,18 @@ async function start() {
     try { renderScene(room,lens,lastFrame,false,0); }
     finally { renderer.clippingPlanes=saved; }
   }
-  function draw(exposure = 0, canopy) {
+  function draw(exposure = 0, canopy, closeup = false) {
     if (refreshPasses) {
       const parked = document.body.dataset.stage === 'setup' && graphicsState === 'ready';
       const refresh = refreshPasses(lastFrame, parked ? current : null, document.body.dataset.period, landscape);
-      renderer.shadowMap.autoUpdate = refresh;
-      lake.refreshReflection(refresh);
+      const deck = deckRefresh(lastFrame,closeup);
+      renderer.shadowMap.autoUpdate = deck?.shadows ?? refresh;
+      lake.refreshReflection(deck?.mirror ?? refresh);
     }
     const speed = current.display.sample?.groundSpeed ?? 0;
     const travel = view() === 'pilot' && !reduceMotion.matches ? speed * Math.min(.018, exposure) : 0;
     renderScene(scene, camera, lastFrame, document.body.dataset.period === 'night', travel, canopy);
-    landscape?.streamTown?.(camera, lastFrame);
+    if (!closeup) landscape?.streamTown?.(camera, lastFrame);
     if (landscape && !host.dataset.ready && !renderer.getContext().isContextLost()) host.dataset.ready = 'true';
   }
   const cockpitView = document.querySelector('[data-view="pilot"]');
@@ -326,7 +328,7 @@ async function start() {
     lake.setWake(boat.wakeOrigin, THREE.MathUtils.smoothstep(boatSpeed, 0.4, 6));
     const cues = trials.gliding ? glideCues(sample) : null;
     const wash = trials.cockpitWash;
-    cameraRig.update(cues, wash, impactCues, trials.waterShot);
+    cameraRig.update(cues, wash, impactCues, trials.waterShot, trials.approach);
     const shot = trials.crewShot;
     crewStyle?.watchCourse(current.pilot,driver,visualTime,sample?.bank ?? 0,shot?.wing);
     const restoreCrew = cameraRig.showCrew(current.crew, shot);
@@ -355,13 +357,13 @@ async function start() {
     const fluctuation = !weather.field && weather.gustSpeed ? windAt(weatherMode, 150, windTime).headwind - weather.lakeWindSpeed : 0;
     const angle = Math.atan2(weather.field?.cross ?? weather.crosswind ?? 0, weather.field?.head ?? weather.headwind ?? 1);
     lake.update(camera, wheelPosition, {
-      visualTime, waveClock, weather, fluctuation, angle, offset, age, splashes: sample?.splashes,
+      courseWind: trials.inGlideCourse, visualTime, waveClock, weather, fluctuation, angle, offset, age, splashes: sample?.splashes,
       platformYaw: facility.rotation.y, heading: sample?.heading ?? 0,
       semiSpan: cues && !sample.rpm ? (current.model.userData.wingSpan??25.1)*.5*Math.cos(sample.bank??0) : 0,
       skim: reduceMotion.matches ? 0 : cues?.skim ?? 0,
     });
     draw(exposure,canopyFrame(weather,view(),restoreCrew,visualTime,sample,current.display.face,
-      wash == null ? null : { ...impactCues, progress:wash }, cues));
+      wash == null ? null : { ...impactCues, progress:wash }, cues), Boolean(phone && restoreCrew && !shot.wing));
     restoreCrew?.();
   }
 
@@ -403,6 +405,21 @@ async function start() {
     const aircraftPose = createAircraftPose({ modelBase, aircraft: model, crew, view, moveCamera, display });
     return { model, crew, session, display, aircraftPose, design, pilot:model.getObjectByName('sport-head') };
   }
+  // Spread first-use cloning and hull creation across idle frames. If
+  // the browser gives no idle budget the renderers can still prepare on demand.
+  function warmLanding(entry) {
+    const jobs = [()=>cameraRig.prepareCrew(entry.crew),()=>recover.prepareBoat(entry.crew),()=>recover.prepare(entry)];
+    function next() {
+      if (current !== entry || !jobs.length) return;
+      jobs.shift()();
+      if (jobs.length) schedule();
+    }
+    function schedule() {
+      if (window.requestIdleCallback) window.requestIdleCallback(next,{timeout:1200});
+      else setTimeout(next,100);
+    }
+    schedule();
+  }
   async function selectAircraft(id, design) {
     if (design || !fleet.has(id)) fleet.set(id, await loadAircraft(id, design));
     const entry = fleet.get(id);
@@ -414,6 +431,7 @@ async function start() {
       facility.add(current.crew.group);
       cameraRig.setAircraft(current.model);
       crewStyle?.warmCrew(id);
+      if (phone) warmLanding(entry);
     }
     current.display.invalidate();
     return current;

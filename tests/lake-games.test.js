@@ -9,6 +9,14 @@ import { createBestFlight } from '../src/rendering/best-flight.js';
 import { Group } from 'three';
 import { pilotHint } from '../src/presentation/replay-note.js';
 
+test('輪くぐりは距離の自己ベストに関係なく通過数で着水後の反応を決める',()=>{
+  const beat = passed=>landingBeat({metres:450,personal:'improved',gates:{passed,total:3}},true,true);
+  assert.equal(beat(1).success,false);
+  assert.equal(beat(2).close,true);
+  assert.equal(beat(3).highlight,true);
+  assert.ok(beat(3).duration>beat(2).duration);
+});
+
 test('着水後のヒントは操縦方法に合わせて短く表示する',()=>{
   assert.equal(pilotHint('↑を早めに離そう','keys'),'↑を早めに離そう');
   assert.equal(pilotHint('→を早めに離そう','touch'),'指を早めに離そう');

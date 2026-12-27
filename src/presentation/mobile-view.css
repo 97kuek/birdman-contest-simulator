@@ -38,7 +38,7 @@ body[data-camera=pilot]:not([data-arrows]) #touch-controls { display:none; }
   translate:-50% -50%;
   width:84px; height:84px;
   border-radius:50%;
-  background:radial-gradient(circle,transparent 17px,#fff9 17px 18px,#082a3a30 19px);
+  background:radial-gradient(circle,transparent 7px,#fff9 7px 8px,#082a3a30 9px);
   border:1px solid #ffffff9e;
   box-shadow:0 1px 7px #11283b38;
 }

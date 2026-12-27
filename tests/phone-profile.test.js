@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera } from 'three';
 import { sceneAssetUrl } from '../src/rendering/asset-url.js';
-import { parkedPasses, phoneResolution } from '../src/rendering/phone-profile.js';
+import { parkedPasses, phoneResolution, deckPasses } from '../src/rendering/phone-profile.js';
 
 test('スマホのプリロードとGLBからの画像参照は同じ軽量版を指し、PCと未変換の素材は元のまま', t => {
   const base = 'https://example.org/birdman/';
@@ -38,6 +38,16 @@ test('3D解像度は持続する負荷で下がり、安定後に戻る。復帰
   assert.equal(sample(),1.5);
   assert.equal(phoneResolution(.9)(), .9);
   assert.ok(phoneResolution(3)(0,960,540)**2*960*540 <= 1900001);
+});
+
+test('スマホの着水後のカットで背景の再描画を間引き、カット終了で必ず再同期する',()=>{
+  const frame = deckPasses();
+  assert.deepEqual(frame(0,true), {shadows:true,mirror:true});
+  assert.deepEqual(frame(17,true), {shadows:false,mirror:false});
+  assert.deepEqual(frame(50,true), {shadows:true,mirror:false});
+  assert.deepEqual(frame(100,true), {shadows:true,mirror:true});
+  assert.equal(frame(116,false),null);
+  assert.deepEqual(frame(133,true), {shadows:true,mirror:true});
 });
 
 test('準備中のみ影と反射を共有し、視点・光源・機体・湖岸が変わればすぐ再描画する', () => {

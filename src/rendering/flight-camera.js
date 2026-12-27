@@ -85,7 +85,7 @@ export function createFlightCamera({
     }
   }
 
-  function followPilot(cues) {
+  function followPilot(cues, approach = 0) {
     // Keep the lens just ahead of the face and move it with the prone pilot.
     modelBase.worldToLocal(pilotEye.getWorldPosition(eye));
     // Fit the LCD to the same eye height that will be used for this frame.
@@ -104,6 +104,7 @@ export function createFlightCamera({
       const depth = eye.z - Math.max(panelTop.z, panelBottom.z);
       fitted = Math.max(pilotFov, THREE.MathUtils.radToDeg(2*Math.atan2(halfWidth, .83*camera.aspect*depth)));
     }
+    if (moving && narrowPortrait) fitted += 8 * approach;
     setAttachedLens(shortLandscape ? (portraitPanel ? 49 : 56) : fitted);
     let gazeDepression = runwayOverview ? runwayGazeDepression : 0;
     if (displayMount && (shortLandscape || narrowPortrait || !portraitPanel)) {
@@ -230,13 +231,13 @@ export function createFlightCamera({
     camera.updateMatrixWorld();
   }
 
-  function update(cues, wash, impact, waterShot) {
+  function update(cues, wash, impact, waterShot, approach = 0) {
     if (entryBearing != null && waterShot != null && !reduceMotion.matches) return followEntry(waterShot);
     if (mode === 'pilot' && waterContact()) return startLandingCamera();
     const follow = attachedViews.get(mode);
     if (follow || transition?.orbit) {
       if (mode !== 'pilot') camera.up.copy(horizonUp);
-      if (follow) follow(cues);
+      if (follow) follow(cues, approach);
       else {
         // Rebuild the destination before blending the outgoing boat view.
         camera.position.copy(transition.orbit.eye);
@@ -417,5 +418,5 @@ export function createFlightCamera({
     setView('aircraft');
   }
 
-  return { camera, setSite, setAircraft, view: () => mode, setView, setAspect, update, zoom, startLandingCamera, moveCamera, showCrew: cutaway.show };
+  return { camera, setSite, setAircraft, view: () => mode, setView, setAspect, update, zoom, startLandingCamera, moveCamera, prepareCrew: cutaway.prepare, showCrew: cutaway.show };
 }

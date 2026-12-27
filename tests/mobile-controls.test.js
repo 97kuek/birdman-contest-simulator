@@ -186,9 +186,16 @@ test('操縦席で斜めにドラッグし、中断すると方向表示と両�
   const stick = element('drag-stick');
   touch('pointerdown',100,150,0);
   assert.equal(stick.hidden,false);
-  touch('pointermove',105,140,14);
+  touch('pointermove',105,142,14);
   assert.deepEqual([controls.pilotInput(),controls.pilotInput(2)],[0,0]);
   touch('pointermove',130,120,25);
+  const half = controls.pilotInput(2);
+  assert.ok(half > .3 && half < .5);
+  assert.equal(controls.pilotInput(),-half);
+  touch('pointermove',130,136,30);
+  assert.ok(controls.pilotInput() < 0 && controls.pilotInput() > -.1);
+  assert.equal(controls.pilotInput(2),half);
+  touch('pointermove',156,94,35);
   assert.deepEqual([controls.pilotInput(),controls.pilotInput(2)],[-1,1]);
   controls.releaseInput();
   assert.equal(stick.hidden,true);

@@ -37,19 +37,8 @@ export function recoveryScene(facility) {
   const wrist=new Quaternion(),wag=new Quaternion();
   const right=new Vector3(1,0,0),front=new Vector3(0,0,1);
   const {smoothstep} = MathUtils;
-  return (current,base,camera,elapsed,reaction = {}) => {
-    if (seat) seat.visible = visible;
-    seat = null;
-    pickup.visible = elapsed > 1;
-    if (!pickup.visible) {
-      welcome(null,base,null,0,reaction);
-      return;
-    }
-    const {success:celebrate,close,highlight,official}=reaction;
-    seat = current.model.getObjectByName('pilot');
-    visible = seat.visible;
-    seat.visible = false;
-    const head = seat.getObjectByName('sport-head');
+  function prepare(current) {
+    const head = current.model.getObjectByName('sport-head');
     if (!swimmer || swimmer.crew !== current.crew) {
       swimmer?.root.removeFromParent();
       swimmer = copyMember(current.crew.members[1]);
@@ -65,6 +54,20 @@ export function recoveryScene(facility) {
         swimmer.head.updateMorphTargets();
       }
     }
+  }
+  function update(current,base,camera,elapsed,reaction = {}) {
+    if (seat) seat.visible = visible;
+    seat = null;
+    pickup.visible = elapsed > 1;
+    if (!pickup.visible) {
+      welcome(null,base,null,0,reaction);
+      return;
+    }
+    const {success:celebrate,close,highlight,official}=reaction;
+    seat = current.model.getObjectByName('pilot');
+    visible = seat.visible;
+    seat.visible = false;
+    if (swimmer?.crew !== current.crew) prepare(current);
     const {root,torso,arms} = swimmer;
     // Orbiting changes the direction of the wave, never the swimmer's position.
     pickupPoint(pickup.position,base);
@@ -122,5 +125,6 @@ export function recoveryScene(facility) {
       }
     }
     drape(swimmer,t,.15,.29*breath+.28*(1-rise));
-  };
+  }
+  return Object.assign(update,{prepare, prepareBoat:welcome.prepare});
 }

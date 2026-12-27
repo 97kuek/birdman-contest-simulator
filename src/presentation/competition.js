@@ -139,11 +139,11 @@ export function setupCompetition() {
       progress.choose(progress.current.id + 1);
       return true;
     },
-    begin(session) {
+    begin(session, wind = RANKED_WIND) {
       rings = powered;
       submission = null;
       if (rings) hud.begin(progress.current, category);
-      session.prepareAttempt(RANKED_WIND);
+      session.prepareAttempt(wind);
     },
     get rings() { return rings; },
     get courseSelected() { return powered; },

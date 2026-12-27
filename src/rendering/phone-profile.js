@@ -31,6 +31,23 @@ export function phoneResolution(pixelRatio) {
   };
 }
 
+// The deck fills the close-up. Keep faces and gestures on every frame,
+// refreshing the background reflection and shadow map at separate rates.
+export function deckPasses() {
+  let shadow = -Infinity, reflection = -Infinity;
+  return (time, closeup) => {
+    if (!closeup) {
+      shadow = reflection = -Infinity;
+      return null;
+    }
+    const shadows = time-shadow >= 48;
+    const mirror = time-reflection >= 100;
+    if (shadows) shadow = time;
+    if (mirror) reflection = time;
+    return {shadows,mirror};
+  };
+}
+
 // Only reuse the auxiliary passes while the setup view is stationary. The
 // ripples, flag and main view still animate on every frame.
 export function parkedPasses(camera) {

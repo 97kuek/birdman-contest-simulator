@@ -91,7 +91,7 @@ export function setupTrials({
     const mode = inputMode();
     if (shownControls.has(mode)) return;
     shownControls.add(mode);
-    const hint = {keys:'↓ で機首を上げる　↑ で下げる',touch:'下にスワイプで機首を上げる',tilt:'手前に傾けて機首を上げる'};
+    const hint = {keys:'↓ で機首を上げる　↑ で下げる',touch:'指を下に引くと機首が上がる',tilt:'手前に傾けて機首を上げる'};
     captions.show(hint[mode] + (mode === 'keys' ? '　H で操作ガイド' : ''),2600,'','guide');
   }
   const advanceToInputTime = () => tick(flightClock.now());
@@ -209,6 +209,7 @@ export function setupTrials({
   // score, so a later attempt never changes it. Matches compare nothing.
   const moments = new WeakMap();
   function momentFor(run, score) {
+    if (glideCourse) return glideCourse.moment();
     if (!run) return null;
     if (!moments.has(run)) {
       const cruise = run.aircraftId === session.aircraftId ? session.cruiseSpeed : undefined;
@@ -224,7 +225,7 @@ export function setupTrials({
     const score = records.forRun(resultRecord.summary);
     const mode = score?.mode ?? inputMode();
     replay.open(resultRecord, score?.review, {
-      moment: momentFor(resultRecord.run, score), mode, note: replayNote(score, mode),
+      moment: momentFor(resultRecord.run, score), mode, note: glideCourse ? '' : replayNote(score, mode),
     });
     setView('aircraft');
   };
@@ -310,7 +311,7 @@ export function setupTrials({
       document.body.setAttribute('data-transport','');
     }
     tilt.prepare();
-    competition.begin(session);
+    competition.begin(session, glideCourse?.wind(session.weather));
     resetAttempt();
     updateHeading();
     stage(moving ? 'transfer' : 'align');
@@ -393,6 +394,10 @@ export function setupTrials({
       resultRecord = session.latest;
       const score=records.record(resultRecord.summary, run, session.cruiseSpeed);
       // Save the active input before landing ends the gyro session.
+      if (glideCourse) {
+        score.gates = glideCourse.score();
+        score.official = null;
+      }
       score.mode = inputMode();
       if (!glideCourse) {
         if (session.aircraftId === 'custom') score.trial=workshop?.record(resultRecord.summary);
@@ -552,7 +557,7 @@ export function setupTrials({
   }
   function advanceFlight(now) {
     const frame = advanceAttempt(now);
-    glideCourse?.live(active.attempt.samples);
+    if (glideCourse && active.seconds >= session.launch.duration) glideCourse.live(active.attempt.samples);
     crewTime(active.seconds);
     if (!active.cheered && active.seconds >= session.launch.duration - 1.72) {
       active.cheered = true;
@@ -738,6 +743,8 @@ export function setupTrials({
       if (review) return replay.motionRate;
       return active || countdown || landing || finishRun || ruling?.wreckAt ? 1 : 0;
     },
+    get inGlideCourse() { return Boolean(glideCourse); },
+    get approach() { return glideCourse?.approach ?? 0; },
     get showCourse() {
       return !glideCourse && session.aircraftId !== 'ren' && screen !== 'transfer' && screen !== 'setup';
     },
@@ -785,7 +792,7 @@ export function setupTrials({
       return { samples: run.samples, time, stopTime: run.duration, recovery, celebrate:reaction };
     },
     surfaceTime(windTime) {
-      if (active || review || ruling) return windTime;
+      if (active || review || ruling || (glideCourse && (screen === 'align' || screen === 'countdown'))) return windTime;
       const run = waterRun ?? resultRecord?.run;
       if (!run) return sceneSeconds();
       const release = releaseWaveTimes.get(run);

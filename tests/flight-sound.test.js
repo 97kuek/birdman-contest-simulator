@@ -120,6 +120,19 @@ for (const id of ['ryukai','qx25']) {
   });
 }
 
+test('輪くぐりは飛距離に関係なく全通過にだけ実況を一度入れる',async()=>{
+  for (const gates of ['0','1','2','3']) {
+    const {team,played} = recorder();
+    const board = {gates,metres:'449',highlight:'personal',outcome:'scored'};
+    assert.equal(praiseFor(board),gates==='3' ? 'excellent' : null);
+    team.update('landing',true);
+    team.update('result',true,board);
+    team.update('result',true,board);
+    await Promise.resolve();
+    assert.equal(played.filter(s=>s.buffer==='praise').length,gates==='3' ? 1 : 0);
+  }
+});
+
 test('記録に合わせて一声だけ拍手の後に鳴らし、再挑戦で止める', async () => {
   for (const [metres, call] of [[99,''],[199,''],[200,''],[300,'excellent'],[400,'unbelievable']]) {
     const board = { outcome:'scored', metres:String(metres) };
