@@ -183,3 +183,23 @@ test('全通過と満点を区別し、最後の輪の交点からの伸びは�
   assert.equal(judge.score().points,120);
   assert.equal(ringOutcome(judge.score()).perfect,true);
 });
+
+test('初級の日替わり全風で、少し右に向けると直進より中心を狙える',()=>{
+  for(const [id,build] of [['ryukai',createAircraft],['qx25',createQx25Aircraft]]) {
+    const session=new FlightSession(modelHull(build()),'day-easy',()=>0,null,id);
+    function score(angle,offset) {
+      session.select('day-easy',angle,'rings');
+      session.prepareAttempt(offset);
+      const attempt=session.startAttempt();
+      const {run}=attempt.advance(session.launch.duration+90,0,0,0);
+      const judge=ringJudge();
+      judge.advance(run.samples);
+      return judge.score().points;
+    }
+    for(const wind of courseWinds.easy) {
+      const centred=score(2.5,wind);
+      assert.ok(centred>=350);
+      assert.ok(centred>score(0,wind)+10);
+    }
+  }
+});

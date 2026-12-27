@@ -1,4 +1,4 @@
-import { trialById } from '../../domain/time-trial.js';
+import { trialById, courseMargin } from '../../domain/time-trial.js';
 import { projectShore } from '../../domain/shoreline.js';
 import { drawNorth } from './north-indicator.js';
 import { raceSeconds } from '../../domain/ring-race.js';
@@ -15,6 +15,20 @@ export function gpsRoute(s, runway) {
   return { target, label: route, cue: correctionArrow(target), time, reserve: Math.round(100 * (s.reserve ?? reserveCapacityJ) / reserveCapacityJ) };
 }
 
+// Zoom a cached chart continuously about the current turn. Keep the hull
+// and buoy in frame even on a wide approach. Replays use the identical crop.
+export function chartWindow(course, sample, scale) {
+  if (!course.trial || !sample) return {zoom:1,x:0,y:0};
+  const d=sample.forward-course.buoy;
+  const u=Math.max(0,Math.min(1,(230-Math.abs(d))/155));
+  const zoom=1 + u*u*(3-2*u)*(Math.min(2.7,1.10/scale)-1);
+  const px=180 + sample.right*scale*.56;
+  const py=24 + (220-d*.55)*scale;
+  const x=Math.min(0,Math.max(360*(1-zoom),180-px*zoom));
+  const y=Math.min(0,Math.max(384*(1-zoom),192-py*zoom));
+  return {zoom,x,y};
+}
+
 // Same shoreline, origin and heading as the flight solver. Bake once per
 // course so the moving aircraft costs one blit and a few markers per frame.
 export function createLakeChart(rings, yaw) {
@@ -23,12 +37,12 @@ export function createLakeChart(rings, yaw) {
   tile.width = 360;
   tile.height = 384;
   const ctx = tile.getContext('2d');
-  let previous, xy;
-  return (dest, course) => {
+  let previous, xy, scale;
+  return (dest, course, sample) => {
     if (previous !== course) {
       previous = course;
       const top = course.trial ? course.buoy+220 : course.length;
-      const scale = 336 / (top + (course.trial ? 100 : 360));
+      scale = 336 / (top + (course.trial ? 100 : 360));
       xy = ({ right, forward }) => [180 + right * scale, 140 + (top - forward) * scale];
       ctx.fillStyle = '#087ca5';
       ctx.fillRect(0, 0, 360, tile.height);
@@ -56,23 +70,31 @@ export function createLakeChart(rings, yaw) {
       ctx.fillStyle = '#99d69a';
       ctx.fill('evenodd');
       ctx.restore();
-      const metres = course.length > 1000 ? 500 : 100;
-      const length = metres*scale;
-      ctx.fillStyle = '#10242bc9';
-      ctx.fillRect(7,324,Math.max(length+20,96),54);
-      ctx.fillStyle = '#f8f7e7';
-      ctx.fillRect(16,365,length,4);
-      for (const x of [16,16+length/2,16+length-3]) ctx.fillRect(x,358,3,10);
-      ctx.font = 'bold 24px sans-serif';
-      ctx.fillText(metres+' m', 15, 351);
-      ctx.fillStyle = '#173f38';
-      ctx.font = 'bold 25px sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText('松原', 342, 368);
-      ctx.textAlign = 'left';
+      if(course.trial) {
+        const [w,y]=xy({right:-courseMargin,forward:course.buoy+courseMargin});
+        ctx.fillStyle='#b746385e';
+        ctx.fillRect(0,0,w,384);
+        ctx.fillRect(360-w,0,w,384);
+        ctx.fillRect(w,0,360-2*w,y-116);
+      }
     }
-    dest.drawImage(tile, 0, 116);
-    return xy;
+    const {zoom,x,y}=chartWindow(course,sample,scale);
+    dest.drawImage(tile,x,116+y,360*zoom,384*zoom);
+    const metres=course.length>1000?500:100;
+    const length=metres*scale*zoom;
+    dest.fillStyle='#10242bc9';
+    dest.fillRect(7,440,Math.max(length+20,96),54);
+    dest.fillStyle='#f8f7e7';
+    dest.fillRect(16,481,length,4);
+    for(const bar of [16,16+length/2,16+length-3])dest.fillRect(bar,474,3,10);
+    dest.font='bold 24px sans-serif';
+    dest.textAlign='left';
+    dest.fillText(metres+' m',15,467);
+    if(zoom===1)return xy;
+    return point=>{
+      const [a,b]=xy(point);
+      return [x+a*zoom,116+y+(b-116)*zoom];
+    };
   };
 }
 
@@ -109,7 +131,7 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway, { label: 
   ctx.beginPath();ctx.rect(0,116,360,chartHeight);ctx.clip();
   ctx.fillStyle = '#135578';
   ctx.fillRect(0,116,360,chartHeight);
-  const xy = chart && !runway ? chart(ctx, course) :
+  const xy = chart && !runway ? chart(ctx, course, s) :
     ({right,forward}) => [180 + (right-s.right)*1.35, 359-(forward-s.forward)*1.35];
   const [ox,oy]=xy({right:0,forward:0});
   if (night) { ctx.fillStyle='#04153257';ctx.fillRect(0,116,360,chartHeight); }
@@ -163,7 +185,7 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway, { label: 
   if (s.ghost) {
     const [gx,gy]=xy(s.ghost);
     ctx.save();
-    ctx.translate(gx,gy);
+    ctx.translate(Math.max(13,Math.min(347,gx)),Math.max(132,Math.min(100+chartHeight,gy)));
     ctx.rotate(s.ghost.heading);
     ctx.fillStyle='#55fbea';
     ctx.strokeStyle=ink;
@@ -174,7 +196,11 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway, { label: 
   }
   const [px,py]=xy(s);
   ctx.translate(Math.max(16,Math.min(344,px)),Math.max(132,Math.min(100+chartHeight,py)));
-  ctx.scale(.7,.7);ctx.rotate(s.track ?? 0);
+  ctx.scale(.88,.88);ctx.rotate(s.track ?? 0);
+  if(course.trial && s.courseLeg!=null && s.courseLeg<3) {
+    ctx.strokeStyle='#ffffffb5';ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(0,-30);ctx.lineTo(0,-65);ctx.stroke();
+  }
   ctx.beginPath();ctx.moveTo(0,-30);ctx.lineTo(18,17);ctx.lineTo(0,9);ctx.lineTo(-18,17);ctx.closePath();
   ctx.lineWidth=4;ctx.strokeStyle=ink;ctx.stroke();ctx.fillStyle=white;ctx.fill();ctx.restore();
   if (header) return;

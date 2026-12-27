@@ -154,7 +154,7 @@ test('体重移動とラダーを保持したまま別の指でペダルを変�
   let changes = 0;
   const pedals = bindPedalControls(() => changes++);
   pedals.setActive(true);
-  assert.equal(pedals.watts, 203);
+  assert.equal(pedals.watts, undefined);
   const finger = { pointerType: 'touch', isPrimary: false };
   document.hit = buttons[2];
   buttons[2].onpointerup(finger);
@@ -167,7 +167,7 @@ test('体重移動とラダーを保持したまま別の指でペダルを変�
   document.hit = buttons[1];
   buttons[1].onpointerup(finger);
   buttons[1].onclick({pointerType:'touch',isPrimary:false});
-  assert.equal(pedals.watts,203);
+  assert.equal(pedals.watts,undefined);
   buttons[2].onclick({detail:0});
   assert.equal(pedals.watts, 390);
   pedals.update(.75);
@@ -179,7 +179,7 @@ test('体重移動とラダーを保持したまま別の指でペダルを変�
   assert.equal(buttons[2].disabled,true);
   assert.equal(pedals.update(.20),'recharged');
   pedals.update(0,true);
-  assert.equal(pedals.watts,203);
+  assert.equal(pedals.watts,undefined);
   assert.equal(buttons[2].disabled,true);
   pedals.update(2);
   assert.equal(buttons[2].disabled,false);

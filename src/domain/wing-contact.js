@@ -1,3 +1,5 @@
+export const MAX_WING_FOLD = Math.PI / 3;
+
 export function wingFoldDirection(wing, side) {
   if (wing?.failedSide !== side && wing?.failedSide !== 'both') return 0;
   if (wing[side + 'Fold'] !== undefined) return wing[side + 'Fold'];
@@ -5,26 +7,29 @@ export function wingFoldDirection(wing, side) {
 }
 
 // Each vertex stores aft, up, span, bend-up, twist-aft, twist-up, fold-span
-// and fold-up, followed by the two independent downward-fold coefficients. These are the same linear morph coefficients used by the mesh.
-export function wingContactTree(vertices) {
+// and fold-up, then the two downward-fold coefficients. Only moving
+// flaperon vertices append (up, aft) for sin(angle) and cos(angle) - 1.
+export function wingContactTree(vertices, flaperons = false) {
+  const count = flaperons ? 14 : 10;
   vertices.sort((a, b) => a[2] - b[2]);
   function partition(start, end) {
-    const min = Array(10).fill(Infinity), max = Array(10).fill(-Infinity);
+    const min = Array(count).fill(Infinity), max = Array(count).fill(-Infinity);
     let children, points;
     // Small leaves bound the exact vertex scan near the water, especially on dense wings.
     if (end - start > 16) {
       const middle = Math.floor((start + end) / 2);
       children = [partition(start, middle), partition(middle, end)];
-      for (let j = 0; j < 10; j++) {
+      for (let j = 0; j < count; j++) {
         min[j] = Math.min(children[0].min[j], children[1].min[j]);
         max[j] = Math.max(children[0].max[j], children[1].max[j]);
       }
     } else {
       points = vertices.slice(start, end);
       for (const p of points) {
-        for (let j = 0; j < 10; j++) {
-          min[j] = Math.min(min[j], p[j]);
-          max[j] = Math.max(max[j], p[j]);
+        for (let j = 0; j < count; j++) {
+          const value = p[j] ?? 0;
+          min[j] = Math.min(min[j], value);
+          max[j] = Math.max(max[j], value);
         }
       }
     }
@@ -33,7 +38,8 @@ export function wingContactTree(vertices) {
   return partition(0, vertices.length);
 }
 
-export function projectHalfWing(tree, tip, twist, failed, pitch, bank, shape) {
+export function projectHalfWing(tree, tip, twist, failed, pitch, bank, shape, flap = 0) {
+  const fs = flap && Math.sin(flap), fc = flap && Math.cos(flap) - 1;
   const cp = Math.cos(pitch), sp = Math.sin(pitch), cb = Math.cos(bank), sb = Math.sin(bank);
   const folded = Math.abs(failed), foldX = failed < 0 ? 8 : 6, foldY = foldX + 1;
   const bottomX = -sb * cp, bottomY = cb * cp, bottomZ = -sp;
@@ -42,9 +48,18 @@ export function projectHalfWing(tree, tip, twist, failed, pitch, bank, shape) {
   function visit(node) {
     const { min, max } = node;
     const minX = min[2] + folded * min[foldX], maxX = max[2] + folded * max[foldX];
-    const minY = min[1] + tip * (tip < 0 ? max[3] : min[3]) + twist * (twist < 0 ? max[5] : min[5]) + folded * min[foldY];
-    const maxY = max[1] + tip * (tip < 0 ? min[3] : max[3]) + twist * (twist < 0 ? min[5] : max[5]) + folded * max[foldY];
-    const minZ = min[0] + twist * (twist < 0 ? max[4] : min[4]), maxZ = max[0] + twist * (twist < 0 ? min[4] : max[4]);
+    let minY = min[1] + tip * (tip < 0 ? max[3] : min[3]) + twist * (twist < 0 ? max[5] : min[5]) + folded * min[foldY];
+    let maxY = max[1] + tip * (tip < 0 ? min[3] : max[3]) + twist * (twist < 0 ? min[5] : max[5]) + folded * max[foldY];
+    let minZ = min[0] + twist * (twist < 0 ? max[4] : min[4]), maxZ = max[0] + twist * (twist < 0 ? min[4] : max[4]);
+    if (flap) {
+      // The cosine weight is non-positive. Expand the bounds before
+      // pruning, including when the rudder raises just one surface.
+      const low = fs < 0 ? max : min, high = fs < 0 ? min : max;
+      minY += fs * low[10] + fc * max[12];
+      maxY += fs * high[10] + fc * min[12];
+      minZ += fs * low[11] + fc * max[13];
+      maxZ += fs * high[11] + fc * min[13];
+    }
     const bottom = bottomX * (bottomX < 0 ? maxX : minX) + bottomY * (bottomY < 0 ? maxY : minY) + bottomZ * (bottomZ < 0 ? maxZ : minZ);
     const aft = aftX * (aftX < 0 ? minX : maxX) + aftY * (aftY < 0 ? minY : maxY) + aftZ * (aftZ < 0 ? minZ : maxZ);
     if (bottom >= shape.bottom + (shape.surface?.bound ?? 0) && aft <= shape.aft) return;
@@ -57,7 +72,12 @@ export function projectHalfWing(tree, tip, twist, failed, pitch, bank, shape) {
       return;
     }
     for (const p of node.points) {
-      const x = p[2] + folded * p[foldX], y = p[1] + tip * p[3] + twist * p[5] + folded * p[foldY], z = p[0] + twist * p[4];
+      const x = p[2] + folded * p[foldX];
+      let y = p[1] + tip * p[3] + twist * p[5] + folded * p[foldY], z = p[0] + twist * p[4];
+      if (flap && p.length > 10) {
+        y += fs * p[10] + fc * p[12];
+        z += fs * p[11] + fc * p[13];
+      }
       const previous = shape.bottom;
       includeVertex(shape, z, y, x, cp, sp, cb, sb);
       if (shape.bottom < previous) vertex = p;

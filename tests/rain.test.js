@@ -37,6 +37,22 @@ test('小雨の粒子はカメラ切替で伸び続けず、動きを減らす�
   assert.equal(drops.visible,false);
 });
 
+test('小雨はカメラ地点の水平風と上昇気流で流れる。再生時は飛行の風時刻を使う',()=>{
+  const scene=new Scene(),camera=new PerspectiveCamera();
+  const draw=createDrizzle(scene,true);
+  const {drift,gust}=scene.children[0].material.uniforms;
+  const yaw=65*Math.PI/180, c=Math.cos(yaw), s=Math.sin(yaw);
+  for(const height of [1.5,10]){
+    camera.position.set(18*c-132*s,height,-18*s-132*c);
+    draw(camera,96,WEATHER['rain-hard'],yaw,12,4);
+    const w=windAt('rain-hard',{right:18,forward:132,gustOffset:4,height},12);
+    const local=drift.value.clone().add(gust.value);
+    assert.ok(Math.abs(local.x-(w.headwind*s-w.crosswind*c))<1e-9);
+    assert.ok(Math.abs(local.z-(w.headwind*c+w.crosswind*s))<1e-9);
+    assert.ok(Math.abs(local.y-w.updraft)<1e-9);
+  }
+});
+
 test('湖の一日は10分で巡り、同じ時刻なら同じ天候',()=>{
   for(const [t,sky] of [[0,'dawn'],[89999,'dawn'],[90000,'day'],[300000,'rain'],[360000,'sunset'],[470000,'night'],[600000,'dawn']]) {
     assert.equal(skyAt(t),sky);

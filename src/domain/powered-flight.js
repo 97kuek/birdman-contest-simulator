@@ -3,10 +3,11 @@ import { createWake, renAerodynamics } from './ren-aerodynamics.js';
 import { flightDensity, scenarioClimate } from './atmosphere.js';
 import { AIR_DENSITY, propellerModel } from './powered-cruise.js';
 import { GRAVITY, RADIANS_PER_DEGREE } from './units.js';
+import { flapCoverage, flapIncidence, flapMoment, flaperonDegrees } from './flaperon.js';
 import { CG_HEIGHT, groundEffectFactor } from './aircraft-dynamics.js';
 import { wingGripSpan } from './runway-support.js';
 import { attachmentWind, gripBend, lineLoad, lineWindHeight } from './recovery-line.js';
-import { sparAt, REN_STRUCTURE, lineBend, renPanels, createRenWingModel, renLiftArm } from './ren-wing.js';
+import { sparAt, spanRatio, wingHinge, lineBend, renPanels, createRenWingModel, renLiftArm, cantileverSection, cantileverFraction } from './ren-wing.js';
 import { recoverRenLoads } from './ren-spar.js';
 import { renInertia } from './ren-inertia.js';
 import { createTailWake, createSlipstream, rudderCorrection } from './ren-wake.js';
@@ -14,12 +15,12 @@ import { REN_TAIL, tailSection, inducedSlope } from './ren-tail.js';
 import { diskSwirl } from './ren-swirl.js';
 import { bladeWindModel } from './ren-blade-wind.js';
 import { rotorGyro, shaftCoupling, coupledRotor } from './ren-rotor-motion.js';
-import { rotorAcceleration } from './ren-drive.js';
+import { sprintPostureRate, trialCgShift } from './ren-practice.js';
+import { pedalPower, rotorAcceleration } from './ren-drive.js';
 import { WEATHER, fieldWind, windAt } from './weather.js';
 
 // Full fold adds an estimated drag area of 12% of planform per failed side.
 const foldedFraction = renPanels.reduce((sum, panel) => sum + (panel.beyondWire ? panel.fraction : 0), 0);
-const foldedDragFactor = .12 / foldedFraction;
 const emptyWing = (recover) => ({
   forces: recover ? [] : null,
   height: 0, axial: 0, lift: 0, drag: 0, inducedDrag: 0, profileDrag: 0, x: 0, y: 0, z: 0, roll: 0, pitch: 0, yaw: 0, bending: 0, mode: 0,
@@ -49,7 +50,19 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
   const resolveSwirl = launch.rotorMode === 'swirl' && !isolation.legacySlipstream;
   const bladeWind = !isolation.uniformRotor && (!uniform || oblique) &&
     bladeWindModel(plane, density, { perStrip: oblique, resolveSwirl });
-  const wingModel = createRenWingModel(plane.mass, GRAVITY);
+  const spanScale = spanRatio(plane);
+  const wingModel = createRenWingModel(plane.mass, GRAVITY, spanScale, plane.cantilever);
+  const foldedDragFactor = .12 / (plane.cantilever ? cantileverFraction : foldedFraction);
+  for (const panel of aero.panels) {
+    if (plane.cantilever) {
+      const section = cantileverSection(renPanels[panel.index]);
+      panel.flexArm = section.momentArm * spanScale;
+      panel.foldable = section.fold;
+    } else {
+      panel.flexArm = panel.beyondWire;
+      panel.foldable = panel.beyondWire ? 1 : 0;
+    }
+  }
   const apparentDensity = isolation.omitApparentMass ? 0 : density;
   const inertia = renInertia(profile, apparentDensity);
   const shaft = coupled && !isolation.ground && !isolation.omitShaftReaction && shaftCoupling(inertia);
@@ -58,9 +71,11 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
   const torsion = isolation.createTorsion?.(aero.stations, inertia);
   const { horizontal, vertical } = REN_TAIL;
   const tailPatch = { chord: horizontal.area / horizontal.span, width: horizontal.span, offset: 0 };
+  const flaps = profile.flaperon;
   for (const s of aero.stations) {
     const { start, end, chord, arm } = s.panel;
     s.leadingEdge = renLiftArm + .25 * chord;
+    if (flaps) s.flapCoverage = flapCoverage(s.panel, plane.span / 2);
     if (waveFlow) {
       s.patch = { chord, width: end - start, offset: s.sign * ((start + end) / 2 - arm) };
       // Average the gust across the leading edge only. Chordwise penetration
@@ -76,7 +91,7 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
   const tailZ = CG_HEIGHT - horizontal.height, finZ = CG_HEIGHT - vertical.height;
   const ix = profile.rollInertia, iy = profile.pitchInertia, iz = profile.yawInertia;
 
-  function aeroLoads(state, time, recover) {
+  function aeroLoads(state, time, recover, rudderDeg) {
     const centre = { ...location(state), height: state.height, pathLength: state.pathLength, gustOffset };
     const axes = attitude(state);
     const { sh, ch, sb, cb, sp, cp } = axes;
@@ -142,9 +157,11 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
     // Each wing's section velocity includes both yaw and roll. The baseline
     // polar uses projected wing area, so preserve its level vertical lift.
     const wakeRate = state.wake && createWake(0, resolveSwirl);
+    const leftAngle = flaps && flaperonDegrees(rudderDeg, -1, speed) * RADIANS_PER_DEGREE;
+    const rightAngle = flaps && flaperonDegrees(rudderDeg, 1, speed) * RADIANS_PER_DEGREE;
     for (const s of aero.stations) {
       const { panel, sign } = s;
-      const { arm, bend, beyondWire } = panel;
+      const { arm, bend } = panel;
       const side = sign < 0 ? 'left' : 'right';
       const tip = (sign < 0 ? state.leftTip : state.rightTip) ?? 0;
       const tipRate = (sign < 0 ? state.leftTipRate : state.rightTipRate) ?? 0;
@@ -166,20 +183,36 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
       const pitchFlow = state.q * (.5 * panel.chord - renLiftArm) * cd;
       s.alpha = Math.atan2(normal + pitchFlow, axial);
       wingGust(s, flow, pitchFlow);
+      // The flap changes section camber, not the velocity vector. Feed
+      // its incidence into the wake and induced drag before resolving lift.
+      if (s.flapCoverage) {
+        s.flapAngle = sign < 0 ? leftAngle : rightAngle;
+        s.alpha += flapIncidence * s.flapAngle * s.flapCoverage;
+      }
       s.height = flow.height;
       s.ground = isolation.omitGroundEffect ? 1 : groundEffectFactor(flow.height - flow.effectiveLevel, plane.span);
       const failure = isolation.failure;
-      s.fold = beyondWire && failure && (failure.side === side || failure.side === 'both')
-        ? wingFoldFraction(time, failure) : 0;
+      s.fold = panel.foldable && failure && (failure.side === side || failure.side === 'both')
+        ? panel.foldable * wingFoldFraction(time, failure) : 0;
     }
     torsion?.applyIncidence(state);
     aero.solve(state.wake, wakeRate);
+    if (leftAngle || rightAngle) for (const s of aero.stations) {
+      if (!s.flapCoverage) continue;
+      const qS = .5 * density * s.speed ** 2 * s.panel.area * s.flapCoverage;
+      // Small-angle pressure drag of the deflected portion. The pitching
+      // moment fades with separation just like the parent section moment.
+      s.force.profileDrag += qS * flaps.chord * s.flapAngle ** 2;
+      const moment = qS * s.panel.chord * flapMoment * s.flapAngle * (1 - s.force.detached);
+      s.force.pitch += moment;
+      s.force.acPitch += moment;
+    }
     isolation.observeSections?.(aero.stations);
     const twistTorque = torsion?.sectionTorques();
     const left = emptyWing(recover), right = emptyWing(recover);
     for (const s of aero.stations) {
       const { panel, sign, speed, mount, axial, normal, cd, sd, fold, force: section, inducedDrag: induced } = s;
-      const { arm, bend, beyondWire, fraction } = panel;
+      const { arm, bend, flexArm, fraction } = panel;
       const wing = sign < 0 ? left : right;
       const lift = section.lift * (1 - fold);
       const drag = induced + (1 - fold) * section.profileDrag
@@ -199,7 +232,7 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
       wing.yaw -= sign * arm * x;
       wing.mode -= bend * z;
       if (recover) wing.forces[panel.index] = -z;
-      else if (isolation.ground) wing.bending -= beyondWire * z;
+      else if (isolation.ground) wing.bending -= flexArm * z;
       if (panel === aero.panels[0]) {
         wing.height = s.height;
         wing.axial = axial;
@@ -230,7 +263,7 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
       wing.yaw -= arm * x;
       wing.mode -= gripBend * normal;
       wing.cordZ = normal;
-      if (isolation.ground) wing.bending -= (wingGripSpan - REN_STRUCTURE.wireStation) * normal;
+      if (isolation.ground) wing.bending -= (wingGripSpan - wingHinge(plane)) * normal;
     }
     // Two handlers pull down at the same spar station, in the CG plane.
     // Keep their point loads separate from aerodynamic lift and drag.
@@ -279,7 +312,7 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
   // A flight step ends where the next one begins. Reuse its derivative
   // unless the pilot changed a control. Midpoints need no stress recovery.
   function loadsAt(state, time, turnInput = 0, watts = plane.power, trace) {
-    const loads = aeroLoads(state, time, !isolation.ground);
+    const loads = aeroLoads(state, time, !isolation.ground, state.rudderDeg ?? turnInput * profile.rudderLimitDeg);
     if (!isolation.ground) rates(state, time, 0, turnInput, loads, watts, trace);
     return loads;
   }
@@ -289,7 +322,9 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
     const rudderDeg = state.rudderDeg ?? turnInput * profile.rudderLimitDeg;
     if (loads?.derivative && !trace && loads.rudderDeg === rudderDeg &&
         loads.elevatorDeg === state.elevatorDeg && loads.watts === watts) return loads.derivative;
-    const result = solve(state, rudderDeg, loads ?? aeroLoads(state, time, false), watts, trace);
+    if (flaps && loads && loads.rudderDeg !== undefined && loads.rudderDeg !== rudderDeg)
+      Object.assign(loads, aeroLoads(state, time, !isolation.ground, rudderDeg));
+    const result = solve(state, rudderDeg, loads ?? aeroLoads(state, time, false, rudderDeg), watts, trace);
     if (loads && !isolation.ground) {
       loads.derivative = result;
       loads.rudderDeg = rudderDeg;
@@ -326,17 +361,22 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
     // Approximate the resultant drag line by the shaft line at trim.
     const axialDrag = loads.air.speed ? loads.drag * loads.axial / loads.air.speed : 0;
     const driveMoment = isolation.omitDriveMoment ? 0 : hubZ * (thrust - axialDrag);
-    const pitchMoment = loads.pitchMoment + driveMoment + (loads.disk?.pitch ?? 0)
+    // Transfer the resultant air and propeller loads to the shifted CG.
+    // Keep the small changes in inertia and local station speeds out of
+    // this quasi-static posture model, just as in the crank reaction.
+    const { sp, cp, sb, cb } = loads.axes;
+    const dragDown = dragScale * (loads.along * sp * cb - loads.across * sb - loads.up * cp * cb);
+    const dragSide = dragScale * (loads.across * cb + (loads.along * sp - loads.up * cp) * sb);
+    const shift = launch.trial ? trialCgShift(state.bodyShift, profile) : 0;
+    const pitchMoment = loads.pitchMoment - shift * (z - dragDown) + driveMoment + (loads.disk?.pitch ?? 0)
       + horizontal.arm * tail.normal + tailZ * tail.axial + finZ * fin.axial + fin.axialMoment;
-    const yawMoment = loads.yawMoment - tail.axialMoment - vertical.arm * fin.normal + (loads.disk?.yaw ?? 0);
+    const yawMoment = loads.yawMoment + shift * (y - dragSide) - tail.axialMoment - vertical.arm * fin.normal + (loads.disk?.yaw ?? 0);
     const motion = bodyMotion(state, loads.axes, plane.mass, {
       x, y, z, along: -dragScale * loads.along, across: -dragScale * loads.across, up: -dragScale * loads.up,
     });
     const pitchTorque = pitchMoment + (iz - ix) * r * p + (gyro?.pitch ?? 0);
-    const { sp, cp, sb, cb } = loads.axes;
     const normalGravity = GRAVITY * cp * cb;
-    const normalForce = -z + dragScale * (loads.along * sp * cb - loads.across * sb - loads.up * cp * cb)
-      - plane.mass * normalGravity;
+    const normalForce = -z + dragDown - plane.mass * normalGravity;
     const angular = inertia.solve(loads.structure, torque, normalForce, pitchTorque, approach * q,
       normalGravity, isolation.ground);
     const drive = shaft && shaft.accelerate(state, angular, shaftTorque, watts);
@@ -345,7 +385,7 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
     const twistRate = torsion?.couple(angular, state, loads.twistTorque);
     // Body-up acceleration projected back onto the heading and vertical axes.
     if (isolation.ground !== true) {
-      if (loads.left.forces) recoverRenLoads(loads, angular, normalGravity, approach * q, apparentDensity);
+      if (loads.left.forces) recoverRenLoads(loads, angular, normalGravity, approach * q, apparentDensity, spanScale, plane.cantilever);
       const correction = angular.normal - normalForce / plane.mass;
       motion.u -= correction * sp * cb;
       motion.v += correction * sb;
@@ -357,7 +397,7 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
       p: angular.p, q: angular.q, leftTipRate: angular.leftTipRate, rightTipRate: angular.rightTipRate,
       r: (yawMoment + (ix - iy) * p * q + (gyro?.yaw ?? 0)) / iz,
       leftTip: state.leftTipRate ?? 0, rightTip: state.rightTipRate ?? 0,
-      bodyShift: 0,
+      bodyShift: launch.trial ? sprintPostureRate(state.bodyShift, pedalPower(watts, state.inputOmega, state.activation), plane.power) : 0,
       omega: acceleration, propellerAngle: omega, shaftTorque, watts,
     };
   }

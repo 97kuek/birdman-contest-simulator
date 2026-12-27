@@ -106,6 +106,8 @@ export default defineConfig(async ({ command }) => {
           // Keep Three.js cacheable across flight-model and UI updates.
           // Keep the optional gzip fallback off the initial load path.
           manualChunks(id) {
+            // Menu and scenery changes can reuse the cached flight solver.
+            if (id.includes('/src/domain/')) return 'flight-model';
             if (id.endsWith('/presentation/menu-sound.js') || id.endsWith('/presentation/flight-sound.js')) return 'audio';
             // Cache the cast independently when only menus or physics change.
             if (id.endsWith('/rendering/course-fleet.js') || id.endsWith('/rendering/marine-gear.js') ||

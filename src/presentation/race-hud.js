@@ -9,13 +9,44 @@ function write(id, text) {
 }
 
 const lines=['start','return','finish'];
+const sound=(cue,pan)=>document.dispatchEvent(new CustomEvent('trial-cue',{detail:{cue,pan}}));
+
 export function raceHud(reference,captions) {
-  const clock = $('race-hud'), brief = $('course-brief');
-  let nextEvent, pulse;
+  const clock = $('race-hud'), brief = $('course-brief'), gap=$('race-gap');
+  let nextEvent, pulse, pace, chasing, lastPass, opponent;
+
+  function compare(s,elapsed) {
+    const lead=pace?.(s,elapsed);
+    if(lead==null || elapsed<2) {
+      if(gap.textContent)gap.textContent='';
+      return;
+    }
+    const diff=Math.abs(lead);
+    const text=diff<.1?'並走':diff.toFixed(1)+' 秒'+(lead<0?'先行':'遅れ');
+    const label=opponent?'':'ベスト比　';
+    if(gap.textContent!==label+text) {
+      gap.textContent=label+text;
+      gap.toggleAttribute('data-ahead',lead<-.1);
+    }
+    if(lead>.35)chasing=true;
+    if(lead<-.35 && chasing) {
+      chasing=false;
+      if(elapsed-lastPass>6) {
+        lastPass=elapsed;
+        sound('overtake');
+        pulse.play(gap,false);
+      }
+    }
+  }
   return {
-    begin(route, category) {
+    begin(route, category, rival) {
       const best = reference.load(category);
       nextEvent=trialEvents();
+      opponent=!!rival;
+      pace=rival?rival.pace:reference.pace;
+      chasing=false;
+      lastPass=-Infinity;
+      gap.textContent='';
       pulse??=coursePulse();
       write('course-name',route.name);
       clock.title=best==null?'':'自己ベスト '+best.toFixed(2)+' 秒';
@@ -33,7 +64,7 @@ export function raceHud(reference,captions) {
       if(event) {
         const skill=['split','last'].includes(event.cue) ? '' : event.cue==='steady' ? 'steady' :
           lines.includes(event.cue) ? 'best' : 'guide';
-        if (event.cue==='land') captions.clear();
+        if(event.cue==='land') captions.clear();
         if(event.title)captions.show(event.title,event.detail?1900:1750,'',skill,event.detail);
         if(event.cue==='split' || event.cue==='steady') {
           const detail=event.cue==='steady'?'clean':event.title.match(/\d+/)[0];
@@ -41,14 +72,20 @@ export function raceHud(reference,captions) {
         }
         if(lines.includes(event.cue) || event.cue==='land')
           pulse.play($('race-time'),event.cue==='finish');
-        document.dispatchEvent(new CustomEvent('trial-cue',{detail:event}));
+        sound(event.cue,event.pan);
       }
+      const elapsed=trialClock(sample);
       clock.hidden=!!courseMiss || !leg;
-      write('race-time',trialClock(sample).toFixed(2));
+      if(clock.hidden)return;
+      write('race-time',elapsed.toFixed(2));
+      compare(sample,elapsed);
       const straight=target && !target.rounding;
       const metres=straight ? Math.ceil(target.metres) : 0;
       const landing=leg===3 && !courseMiss && sample.courseTime==null;
-      write('race-metres',landing ? '着水まで '+Math.ceil(landingSeconds-(sample.t-sample.splits[2].elapsed))+' 秒' : metres ? (leg===1?'往路 ':'残り ')+metres+' m' : '');
+      const offTrack=straight && Math.cos(sample.track)*(leg===1?1:-1)<.45;
+      write('race-metres',landing ? '着水まで '+Math.max(0,Math.ceil(landingSeconds-(sample.t-sample.splits[2].elapsed)))+' 秒'
+        : target?.rounding ? '旋回' : offTrack && target.turn ? (target.turn<0?'← 左へ':'右へ →')
+        : metres ? (leg===1?'往路 ':'残り ')+metres+' m' : '');
       clock.toggleAttribute('data-stopped',landing);
     },
   };

@@ -1,5 +1,6 @@
+import { isPowered } from '../domain/aircraft-kind.js';
 import { dailyCourse } from '../domain/glide-rings.js';
-import { packTrial, ghostTrack, publicRate } from '../application/trial-ghost.js';
+import { packTrial, ghostTrack, ghostPace, publicRate } from '../application/trial-ghost.js';
 import { raceSplits } from '../application/race-splits.js';
 import { raceHud } from './race-hud.js';
 import { leaderboard, RANKED_WIND, compareScores, rankingMark, rankingRules, formatMark, scoreValue } from '../application/competition.js';
@@ -17,10 +18,10 @@ export function setupCompetition(captions,challenge) {
   let rival;
   let category, rules, course, timed, powered, glide, submission, revision = 0;
   function configure(session,daily) {
-    glide = session.activity === 'rings' && session.aircraftId !== 'ren';
+    glide = session.activity === 'rings' && !isPowered(session.aircraftId);
     category = { activity:session.activity, aircraftId: session.aircraftId, weather: session.weather, rotorMode: session.launch.rotorMode };
     if (glide) setDay(daily ?? dailyCourse(session.weather));
-    powered = session.aircraftId === 'ren';
+    powered = isPowered(session.aircraftId);
     course=trialFor(session.weather);
     if (powered) category.courseId = course.id;
     rules = rankingRules(category);
@@ -35,7 +36,7 @@ export function setupCompetition(captions,challenge) {
   function updateHeading() {
     const level = {easy:'初級',normal:'中級',hard:'上級'}[category.weather.split('-')[1]];
     const name = glide ? category.date.slice(5).replace('-','/')+'　輪くぐり' : '距離飛行';
-    $('ranking-class').textContent = powered ? aircraftCards.ren.name+'・'+course.name+'　'+WEATHER[category.weather].label :
+    $('ranking-class').textContent = powered ? aircraftCards[category.aircraftId].name+'・'+course.name+'　'+WEATHER[category.weather].label :
       (category.aircraftId === 'custom' ? '自作機　' : '') + name + '　' + level;
   }
   function display(rows, online, race) {
@@ -129,7 +130,7 @@ export function setupCompetition(captions,challenge) {
         const data=await res.json(),at=ghostTrack(data,publicRate);
         if(!at || Math.round(data.score*100)!==row.cs)throw Error();
         if(current!==revision || !$('ranking').open)return;
-        rival={at,name:row.nickname,score:data.score};
+        rival={at,name:row.nickname,score:data.score,pace:ghostPace(at,course,data.score,publicRate)};
         $('ranking').close();
         challenge();
       } catch {
@@ -208,7 +209,7 @@ export function setupCompetition(captions,challenge) {
     begin(session, wind = RANKED_WIND) {
       timed = powered;
       submission = null;
-      if (timed) hud.begin(course, category);
+      if (timed) hud.begin(course, category, rival);
       session.prepareAttempt(wind);
     },
     get timed() { return timed; },
@@ -224,6 +225,7 @@ export function setupCompetition(captions,challenge) {
       if (timed && sample.courseLeg && sample.courseLeg<3 && sample.courseTime == null && !sample.courseMiss)
         return rival ? rival.at(trialClock(sample)) : splits.ghostAt(trialClock(sample));
     },
+    get previousTrial() {return splits.previous;},
     finish(sample, samples) {
       const delta = splits.delta(sample.courseLeg, sample.courseTime);
       splits.save(sample, samples);

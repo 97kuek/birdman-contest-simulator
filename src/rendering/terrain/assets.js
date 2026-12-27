@@ -37,6 +37,7 @@ export function terrainLighting(landscape, nightTint) {
   // and reflection passes. Keep flat terrain at the photograph's exposure.
   const light = { value: new THREE.Vector4() };
   const litWindows = materials.filter(m => m.userData.warmWindows);
+  const lodgeLights = materials.map(m => m.userData.lodgeLight).filter(Boolean);
   for (const material of materials) {
     if (material.userData.sourceImage === 'terrain/facades.jpg') {
       // The survey walls share vertices across corners. Derivatives give a
@@ -99,6 +100,7 @@ export function terrainLighting(landscape, nightTint) {
     for (const [color, daylight] of colours) {
       color.copy(daylight).multiply(exposure);
     }
+    for (const glow of lodgeLights) glow.value=night ? 1.24 : 0;
     if (night) for (const material of litWindows) material.color.setRGB(19, 6.3, 1.6);
   };
 }

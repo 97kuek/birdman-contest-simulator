@@ -125,38 +125,25 @@ export function shadeLakeRelief(shader) {
     .replace('#include <map_fragment>', `#include <map_fragment>
       vec2 groundXZ = groundXYZ.xz;
       // Flat summer fields on the plain, deeper greens under the forest.
-      float forest = smoothstep(14.,96.,groundXYZ.y);
+      float forest = smoothstep(10.,52.,groundXYZ.y);
       diffuseColor.rgb = parkGround(diffuseColor.rgb, .62 - .14 * forest, forest);
       float distanceToGround = distance(groundXYZ, cameraPosition);
       float distant = smoothstep(500.,3800.,distanceToGround);
-      // Retain the surveyed skyline. Let colour follow broad masses of
-      // trees instead of individual bright pixels from the aerial photo.
-      vec3 mass = vec3(.065,.196,.105) * clamp(.8 + 1.3*parkLuma(diffuseColor.rgb),.85,1.21);
-      diffuseColor.rgb = mix(diffuseColor.rgb,mass,forest*(.29+.42*distant)*parkDay);
-      float cloud = hillNoise(groundXZ / 1170.) * .74 + hillNoise(groundXZ / 435.) * .26;
-      float shade = smoothstep(.28, .72, cloud);
-      vec3 canopy = mix(vec3(.69,.79,.92),vec3(1.21,1.12,1.01), shade);
-      // Fade every noise octave before it reaches half a cycle per pixel,
-      // so the canopy no longer shimmers while the camera moves.
-      float spacing = length(fwidth(groundXZ));
-      float textureWeight = (1. - smoothstep(1., 5., spacing)) * smoothstep(6., 20., groundXYZ.y)
-        * (1.-smoothstep(340.,1400.,distanceToGround));
-      // Sample across height as well as the plan so steep slopes retain
-      // individual sunlit treetops instead of long vertical streaks.
-      vec2 grove = groundXZ + groundXYZ.y * vec2(.61,-.47);
-      float groveStep = length(fwidth(grove));
-      float crown = hillNoise(grove*.093);
-      float clusters = hillNoise(grove*.032);
-      vec3 pine = mix(vec3(.855,1.02,.765), mix(vec3(.51,.80,.75), vec3(1.20,1.24,.78),clusters),
-        1. - smoothstep(.18, .45, groveStep * .032));
-      float volume = 1. + .32*(crown-.5)*(1. - smoothstep(.18, .45, groveStep * .093));
-      // Beyond individual trees, read alternating spurs and gullies
-      // through the forest. Filter the smaller scale on the far shore.
-      vec2 contour = (groundXZ + vec2(.31,-.72)*groundXYZ.y)/345.;
-      float stand = hillNoise(contour) + .23*(hillNoise(2.7*contour)-.5)*(1.-smoothstep(19.,61.,spacing));
-      vec3 wooded = mix(vec3(.66,.82,.95),vec3(1.18,1.14,.85),smoothstep(.21,.79,stand));
-      diffuseColor.rgb *= slopeTint * canopy * mix(vec3(1.),pine*volume,textureWeight)
-        * mix(vec3(1.),wooded,forest);
+      // Use soft folds of cool evergreen and sunlit broadleaf forest. Keep the
+      // canopy and DEM in the same coordinates so their seam is invisible.
+      vec2 contour = groundXZ + vec2(.31,-.72)*groundXYZ.y;
+      float spacing = length(fwidth(contour));
+      float cloud = hillNoise(groundXZ / 930.);
+      float spur = hillNoise(contour / 239.);
+      float grove = hillNoise(contour / 78.);
+      float clumps = .25*(grove-.5)*(1.-smoothstep(13.,46.,spacing));
+      float stand = smoothstep(.19,.84,spur + clumps);
+      vec3 woods = mix(vec3(.042,.152,.116),vec3(.151,.313,.101),stand);
+      woods *= clamp(.84 + parkLuma(diffuseColor.rgb),.88,1.13);
+      woods = mix(woods,vec3(.068,.188,.133),.42*distant);
+      diffuseColor.rgb = mix(diffuseColor.rgb,woods,forest*(.69+.21*parkDay));
+      vec3 canopy = mix(vec3(.77,.84,.97),vec3(1.17,1.11,.99),smoothstep(.22,.77,cloud));
+      diffuseColor.rgb *= slopeTint*canopy;
       // Aerial perspective by day: farther ranges lose contrast toward a
       // pale blue-green, so overlapping ridges separate before the fog.
       float range = smoothstep(1800., 15000., distanceToGround) * parkDay;

@@ -30,7 +30,7 @@
   <section id="startup" aria-label="飛行準備">
     <div class="startup-info">
       <div class="start-lockup">
-        <img src="./src/presentation/biwa-glide.webp" alt="びわ湖グライド" width="1232" height="252" fetchpriority="high">
+        <strong class="lake-name">びわ湖グライド</strong>
       </div>
       <div class="start-route" aria-hidden="true">
         <div class="start-trail"></div>
@@ -45,7 +45,7 @@
   <header class="topbar" inert>
     <div class="shot-tag" aria-hidden="true"><span>リプレイ</span><i></i></div>
     <div class="brand">
-      <img class="flight-mark" src="./src/presentation/biwa-glide.webp" alt="" width="1232" height="252"><div><h1>びわ湖グライド</h1><span class="broadcast-class"><span id="broadcast-division">滑空機部門</span> <b>／</b> <span id="broadcast-team">東京理科大学・鳥科</span></span></div></div>
+      <div><h1 class="lake-name">びわ湖グライド</h1><span class="broadcast-class"><span id="broadcast-division">滑空機部門</span> <b>／</b> <span id="broadcast-team">東京理科大学・鳥科</span></span></div></div>
   </header>
   <div id="sound-options" popover aria-label="設定">
     <h2>設定 <small id="pause-note">一時停止中</small><button popovertarget="sound-options" popovertargetaction="hide" aria-label="設定を閉じる">×</button></h2>
@@ -63,7 +63,7 @@
         <dt>左・右に旋回</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
         <dt>リプレイで1秒戻る・進む</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
         <dt>リプレイを閉じる</dt><dd><kbd>Esc</kbd></dd>
-        <dt>漕ぐ強さ（聯）</dt><dd><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dd>
+        <dt>漕ぐ強さ</dt><dd><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dd>
       </dl>
     </details>
     <div id="mobile-input-settings" hidden>
@@ -72,7 +72,7 @@
     </div>
     <details class="notice">
       <summary>プライバシーポリシー</summary>
-      <p>設定、機体の設計、スタンプと飛行履歴はこのブラウザに保存されます。聯では自己ベストの飛行経路も端末に保存します。対戦の名前と結果はその場限りです。</p>
+      <p>設定、機体の設計、スタンプと飛行履歴はこのブラウザに保存されます。タイムトライアルでは自己ベストの飛行経路も端末に保存します。対戦の名前と結果はその場限りです。</p>
       <p>ランキングで公開すると、ニックネーム、記録、機体、飛行条件、日時をサーバーに保存します。名前と記録、日時は他の人にも表示されます。タイムトライアルで「ゴーストも公開」を選ぶと、青旗間の位置と姿勢を保存し、ほかの人が対戦に使えます。記録の照合には1年間有効な識別用Cookieを使います。</p>
       <p>サイトデータの消去で端末の記録とCookieが消えます。公開済みの記録は残ります。配信とランキングの保存には<a href="https://www.cloudflare.com/ja-jp/privacypolicy/" target="_blank" rel="noreferrer">Cloudflare</a>を利用しています。</p>
     </details>
@@ -183,7 +183,7 @@
           <span>↓ 機首上げ　↑ 機首下げ　← → 旋回</span>
           <span>下に引くと機首上げ　左右で旋回</span>
         </div>
-        <button id="confirm-heading" aria-keyshortcuts="Space"><span class="keyboard-launch"><kbd>Space</kbd> で発進</span><span class="swipe-launch">発進</span><i aria-hidden="true"></i></button>
+        <button id="confirm-heading" aria-keyshortcuts="Space"><span class="keyboard-launch"><kbd>Space</kbd> で発進</span><span class="swipe-launch">発進</span></button>
       </div>
       <button id="skip-transport" aria-keyshortcuts="Space" aria-label="搬入をスキップしてプラットホームへ" hidden><kbd>Space</kbd>プラットホームへ<i aria-hidden="true"></i></button>
       <div id="drag-stick" hidden aria-hidden="true"><i></i></div>
@@ -214,12 +214,12 @@
           <button type="button" data-pedal="sprint" aria-keyshortcuts="3" aria-pressed="false"><kbd>3</kbd>加速</button>
         </div>
       </div>
-      <div id="course-pins" aria-hidden="true" hidden><i></i></div>
-      <div id="race-hud" role="group" aria-label="タイムトライアル" hidden><div class="trial-clock"><b id="race-time"></b><small>秒</small><span id="race-metres"></span></div></div>
+      <div id="course-pins" aria-hidden="true" hidden><i><b></b></i></div>
+      <div id="race-hud" role="group" aria-label="タイムトライアル" hidden><div class="trial-clock"><b id="race-time"></b><small>秒</small><span id="race-metres"></span></div><output id="race-gap" aria-live="off"></output></div>
 
       <div id="turn-name" hidden></div>
       <div id="launch-call" role="status" hidden><small id="call-speaker" hidden></small><strong id="call-text"></strong></div>
-      <div id="commentary" role="status" hidden><canvas id="coach-face" width="256" height="256" aria-hidden="true"></canvas><span id="coach-role">ボートマン</span><span id="commentary-text"></span><small id="commentary-detail" hidden></small></div>
+      <div id="commentary" role="status" hidden><img id="coach-face" data-ready src="./src/presentation/boatman.webp" width="64" height="64" alt="" decoding="async"><span id="coach-role">ボートマン</span><span id="commentary-text"></span><small id="commentary-detail" hidden></small></div>
       <div id="loading" role="status" hidden></div>
       <div class="scene-foot"><div class="place"><i data-icon="pin"></i><span id="venue-caption">彦根・松原湖岸</span></div><button type="button" id="map-credit" class="map-credit" aria-haspopup="dialog">地形・写真・水域：国土地理院／国土数値情報</button></div>
 
@@ -328,12 +328,16 @@
       <p>2023年機。翼幅32.2 m、設計巡航速度7.2 m/s、必要出力203 W。GPS表示、スタミナ、ボートマンの助言はゲーム独自の設定です。</p>
       <div><a href="https://www.ifs.tohoku.ac.jp/~Boeing/ppt/20231214/5_Windnauts_2022-23.pdf#page=20" target="_blank" rel="noreferrer">Windnautsの三面図と巡航設計値 ↗</a></div>
     </section>
+    <section><h3>名大TT · 名古屋大学 AirCraft</h3>
+      <p>2016年のタイムトライアル優勝機を参考にしたゲーム用の機体です。外翼のフラッペロンは低速で左右とも下がり、旋回では左右に差がつきます。名称、寸法、張線のない主翼、舵の連動と速度設定はゲーム用の推定です。</p>
+      <div><a href="https://aircraftact.blog53.fc2.com/blog-entry-210.html" target="_blank" rel="noreferrer">試験飛行と機体写真 ↗</a><a href="https://www.nual.nagoya-u.ac.jp/english/data/newsletter/NUAL_No25.pdf#page=3" target="_blank" rel="noreferrer">AirCraftの機体開発 ↗</a></div>
+    </section>
     <section><h3>自作滑空機</h3>
       <p>翼の寸法と搭乗位置で、重さや重心、翼のたわみが変わる架空の練習機です。</p>
       <div><a href="https://github.com/97kuek/birdman-contest-simulator/blob/main/docs/trainer.md" target="_blank" rel="noreferrer">設計方法と計算の根拠 ↗</a></div>
     </section>
     <section><h3>松原湖岸 · 滋賀県彦根市</h3>
-      <p>地形・航空写真は国土地理院、水域は国土数値情報を使用。樹木や波は推定し、遠くの山は高さを強調しました。陸地の上空に入ると失格です。</p>
+      <p>地形・航空写真は国土地理院、水域は国土数値情報を使用。樹木や波は推定し、遠くの山は高さを強調しました。湖畔の観覧席・カフェ・艇庫・見張り櫓はゲーム内の施設です。陸地の上空に入ると失格です。</p>
       <div><a href="https://maps.gsi.go.jp/#16/35.294222/136.254333/" target="_blank" rel="noreferrer">松原湖岸の地理院地図 ↗</a><a href="./terrain/source.md" target="_blank">使用データの詳細 ↗</a></div>
     </section>
     <section><h3>プラットホーム</h3>

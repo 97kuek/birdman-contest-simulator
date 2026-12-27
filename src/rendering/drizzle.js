@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { fieldWind } from '../domain/weather.js';
 
 // A world-anchored volume follows the observer. Wrap complete drops rather
 // than individual endpoints, so a streak cannot bridge opposite sides.
@@ -16,21 +17,25 @@ export function createDrizzle(scene,compact) {
   const geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.BufferAttribute(pos,3));
   geometry.setAttribute('tip',new T.BufferAttribute(ends,1));
-  const time={value:0},drift={value:new T.Vector3()},observer={value:new T.Vector3()};
+  const time={value:0},drift={value:new T.Vector3()},gust={value:new T.Vector3()},observer={value:new T.Vector3()};
   const material=new T.ShaderMaterial({
     transparent:true,depthWrite:false,
-    uniforms:{time,drift,observer},
+    uniforms:{time,drift,gust,observer},
     vertexShader:`
       #include <common>
       #include <logdepthbuf_pars_vertex>
       attribute float tip;
       uniform float time;
-      uniform vec3 drift,observer;
+      uniform vec3 drift,gust,observer;
       varying float opacity;
       void main(){
-        vec3 velocity=drift+vec3(0.,-1.8-1.1*position.x,0.);
+        float fall=1.8+1.1*position.x;
+        vec3 velocity=drift+vec3(0.,-fall,0.);
         vec3 centre=mod(position*18.+time*velocity-cameraPosition+9.,18.)-9.;
-        vec3 streak=centre+(tip-.5)*(velocity-observer)*.015;
+        // A gust shears only the local 18 m volume. Applying it to the
+        // entire elapsed time would teleport all drops as the wind veers.
+        centre-=gust*(centre.y/fall);
+        vec3 streak=centre+(tip-.5)*(velocity+gust-observer)*.015;
         float d=length(centre);
         opacity=(.055+.135*position.y)*(1.-.72*tip)*smoothstep(1.1,2.,d)
           *(1.-smoothstep(4.,9.,d))*step(0.,cameraPosition.y+streak.y);
@@ -51,7 +56,7 @@ export function createDrizzle(scene,compact) {
   drops.frustumCulled=false;
   scene.add(drops);
   const last=new T.Vector3(),eye=new T.Vector3();
-  return (camera,clock,weather,yaw)=>{
+  return (camera,clock,weather,yaw,windTime=clock,gustOffset=0)=>{
     const dt=clock-time.value;
     time.value=clock;
     const active=!!weather.rain && clock>0;
@@ -62,7 +67,10 @@ export function createDrizzle(scene,compact) {
       else observer.value.setScalar(0);
       last.copy(eye);
       const {cross,head}=weather.field;
-      drift.value.set(-cross,0,head).applyAxisAngle(T.Object3D.DEFAULT_UP,yaw);
+      const c=Math.cos(yaw), s=Math.sin(yaw);
+      const local=fieldWind(weather.field,{right:c*eye.x-s*eye.z,forward:-s*eye.x-c*eye.z,height:eye.y,gustOffset},windTime);
+      drift.value.set(s*head-c*cross,0,c*head+s*cross);
+      gust.value.set(s*local.headwind-c*local.crosswind,local.updraft,c*local.headwind+s*local.crosswind).sub(drift.value);
     }
     drops.visible=active;
   };

@@ -1,3 +1,4 @@
+import { isPowered } from '../domain/aircraft-kind.js';
 import {
   CG_HEIGHT,
   LAUNCH,
@@ -22,7 +23,7 @@ import { wheelFrame, wheelPose } from '../domain/ren-wheels.js';
 import { driveSnapshot } from '../domain/ren-drive.js';
 import { reserveCapacityJ } from '../domain/ren-practice.js';
 import { prelaunchPedalSeconds } from './launch-sequence.js';
-import { WEATHER, windAt } from '../domain/weather.js';
+import { WEATHER, windAt, windInHeading } from '../domain/weather.js';
 
 // The absence of a mode in old records identifies the axial calculation.
 export function flightRotorMode(requested) {
@@ -52,7 +53,7 @@ export function rampSample(launch, weather, elapsed, gustOffset, profile, windTi
       ...(ramp.frontWheelAngle == null ? wheelPose(ramp.travel, ramp.speed) : wheelFrame(ramp)) }),
     ...(launch.rotorMode && { rotorMode: launch.rotorMode }),
     wing, bottomHeight, height,
-    right, forward, windTime, gustOffset, windSurface,
+    right, forward, windTime, gustOffset, windSurface, ...(launch.waveFlow && { waveAir:true }),
     heading: launch.heading,
     rampTravel: ramp.travel, releaseTravel: launch.releaseTravel ?? launch.length ?? RAMP_LENGTH,
     ...(profile.trainer && {boardingTime:ramp.boardingTime}),
@@ -61,8 +62,7 @@ export function rampSample(launch, weather, elapsed, gustOffset, profile, windTi
     track: launch.heading,
     groundSpeed: ramp.speed * Math.hypot(launch.forwardStep, launch.rightStep),
     verticalSpeed: -ramp.speed * launch.dropStep,
-    headwind: wind.headwind * Math.cos(launch.heading) + (wind.crosswind ?? 0) * Math.sin(launch.heading),
-    updraft: wind.updraft ?? 0,
+    ...windInHeading(wind, launch.heading),
     pitch: LAUNCH.pitchDeg * RADIANS_PER_DEGREE,
     ...(launch.releaseMotion && {pitch:ramp.pitch,pitchRate:ramp.q,bank:ramp.bank,rollRate:ramp.p,
       verticalSpeed:ramp.w,groundSpeed:ramp.u}),
@@ -209,7 +209,7 @@ export class FlightSession {
       if ((this.#history.get(key)?.number ?? 0) >= number) return;
       const { aircraftId, weather, distance, duration } = run;
       const summary = { aircraftId, weather, distance, duration, courseTime: run.samples.at(-1).courseTime };
-      if (aircraftId !== 'ren') {
+      if (!isPowered(aircraftId)) {
         const early = run.samples.find(s => s.t >= 2);
         if (early) summary.pitchAtTwoSeconds = early.pitch / RADIANS_PER_DEGREE;
         // Stock aircraft briefly cross CLmax at release. Require 0.2 s

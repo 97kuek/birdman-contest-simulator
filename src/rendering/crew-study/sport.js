@@ -13,16 +13,17 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 const white='#fffcf1', shorts='#163656', ink='#251c2c';
 const shirts={
   ryukai:['#12aebc','#096984','#ffbd22'], qx25:['#ffa325','#b64a19','#256aa8'],
+  nagoya:['#008373','#10554c','#ffcf43'],
   ren:['#ea4944','#952736','#ffd866'], custom:['#ee693e','#ad3826','#005574'],
 };
 const skinTones=['#edaa7d','#f5bf96','#cb7850','#ae6047','#f2ae85','#d88d5d'];
 const styles=['crop','bob','ponytail','band','curls','part','bun','spike','braid','fringe','pilot','driver'];
 // The rig defines limb lengths. Only vary the cross sections, not the grips.
 export function identity(slot,team='ryukai') {
-  const offset={ryukai:0,qx25:4,ren:7,custom:2}[team];
+  const offset={ryukai:0,qx25:4,ren:7,nagoya:9,custom:2}[team];
   const i=slot>=10 ? slot : (slot+offset)%10;
   const n=i+offset*3;
-  const face=slot===10 ? {ryukai:10,qx25:2,ren:0,custom:5}[team] : i;
+  const face=slot===10 ? {ryukai:10,qx25:2,ren:0,nagoya:3,custom:5}[team] : i;
   const [sea,deep,lemon]=shirts[team];
   const width=[1.15,.93,.9,1,1.08,.95,.86,1.13,.97,1.04,1,.98][i];
   return {sea,deep,lemon,style:styles[i],width,seed:n,

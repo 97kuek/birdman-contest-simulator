@@ -1,6 +1,6 @@
 import { rings } from './ren-swirl.js';
 import { modalMean, DEFAULT_MODES } from './lifting-line.js';
-import { renPanels, renSparHeight, renSparOutboardSlope } from './ren-wing.js';
+import { halfSpan, spanRatio, renPanels, renSparHeight, renSparOutboardSlope } from './ren-wing.js';
 import { REN_TAIL } from './ren-tail.js';
 
 // Keep wing circulation, gusts and rotor wash in separate regions.
@@ -68,14 +68,14 @@ export function gustResponse(state, rate, i, input, reducedRate) {
 // the trailing sheet of semi-infinite filaments of strength -dΓ/dy.
 // Evaluate the component normal to the receiving tail surface.
 export function modalWash(plane, tail, n, vertical, core, slices = 1024, samples = 32) {
-  const half = plane.span / 2, arm = tail.arm;
+  const half = plane.span / 2, arm = tail.arm, scale = spanRatio(plane);
   const step = Math.PI / slices;
   let result = 0;
   for (let j = 0; j < slices; j++) {
     const theta = (j + .5) * step;
     const y = half * Math.cos(theta);
-    const height = renSparHeight(y);
-    const dzdy = -Math.sign(y) * renSparOutboardSlope(y);
+    const height = renSparHeight(y / scale);
+    const dzdy = -Math.sign(y) * renSparOutboardSlope(y / scale) / scale;
     const bound = Math.sin(n * theta) * half * Math.sin(theta);
     const trailing = n * Math.cos(n * theta);
     for (let k = 0; k < samples; k++) {
@@ -104,7 +104,7 @@ function tailInfluence(plane, modes = DEFAULT_MODES, core = .15) {
     const tail = vertical ? REN_TAIL.vertical : REN_TAIL.horizontal;
     const gain = modalWash(plane, tail, n, vertical, core);
     const row = vertical ? side : down;
-    for (let i = 0; i < row.length; i++) row[i] += gain * modalMean(renPanels[i], plane.span / 2, n);
+    for (let i = 0; i < row.length; i++) row[i] += gain * modalMean(renPanels[i], halfSpan, n);
   }
   const elliptical = renPanels.reduce((sum, p, i) => sum + 2 * p.fraction * down[i], 0);
   const influence = { down, side, elliptical };

@@ -4,6 +4,7 @@ const uniforms={
   ryukai:['#00adaf','#122949','#5ef5d4','#067090'],
   qx25:['#ff9621','#152f56','#ffe070','#be471e'],
   custom:['#ff6449','#312943','#ffc53d','#b12a44'],
+  nagoya:['#008373','#123850','#ffd047','#075448'],
   ren:['#df4259','#2c213e','#ffcd60','#9f213c'],
 };
 
@@ -32,5 +33,6 @@ export function profile(slot,team='ryukai'){
   if(slot===10 && team==='qx25')Object.assign(person,{hair:'#5c2b21',skin:'#f3b082',iris:'#366689',jaw:.94,eyes:1.09,brow:.84,shoulder:.95,waist:.93,girth:.9});
   if(slot===10 && team==='ren')Object.assign(person,{hair:'#342138',skin:'#d98d62',iris:'#693b28',jaw:1.08,eyes:.96,brow:1.08,shoulder:1.04,waist:.96});
   if(slot===10 && team==='custom')Object.assign(person,{hair:'#1c2631',skin:'#ffbf90',iris:'#348680',jaw:1.04,eyes:.89,spacing:.058,lift:.002,shoulder:1.06,waist:1.02,girth:1.03});
+  if(slot===10 && team==='nagoya')Object.assign(person,{hair:'#252134',skin:'#eeb282',iris:'#624032',jaw:.97,eyes:1.06,brow:1.14,shoulder:.98});
   return person;
 }

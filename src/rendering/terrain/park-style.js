@@ -6,8 +6,8 @@ export const park = {
   grass: 0x86b64a, forest: 0x3f7c3e, earth: 0xad8f5f, paved: 0x8e928d,
   wall: 0xeee3cb, shadowLift: 0x1d2f4a,
   canopy: {
-    broad: ['#2c5638', '#3f7444', '#5f9a48', '#8dc254', '#c3e27a'],
-    pine: ['#22493a', '#2f5e48', '#477d52', '#6d9e5a', '#a3c672'],
+    broad: ['#32644e', '#41805a', '#5c9455', '#81ac5f', '#a9c677'],
+    pine: ['#225445', '#326e55', '#42875f', '#65a26a', '#99bc69'],
   },
   walls: [0xefe6d3, 0xe6d6b8, 0xd8dccb, 0xcfd8de, 0xe9cfb6, 0xf4efe4],
   roofs: [0x6f7c8a, 0x7a8590, 0x6d88a3, 0x66737f, 0xb8735a, 0x5e9592, 0x94705b, 0x6c8774],

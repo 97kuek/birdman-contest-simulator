@@ -23,36 +23,43 @@ function shorts(s,{sea,navy,mint,girth},far){
   return finish();
 }
 
-// One continuous Quaternius mesh across each flexing joint. Bind both halves
-// to the launch solver's joint transforms, including on cloned reaction shots.
-function limbGeometry(source,s,arm,person,far){
-  const {sea,navy,mint,girth,skin}=person;
+// Axial stations in mm. Closed hoops around the bend have matching vertex
+// counts and normals on both sides. The sleeve and wrist tape overlap the
+// tapered ends; there is no cut edge through the exposed forearm.
+const armSections=[
+  [608,14,13],[598,26,25],[578,33,31],[532,34,32],[512,36,34],
+  [474,40,37],[434,44,40],[395,46,42],[368,45,42],[345,44,41],
+  [329,43,41],[315,43,41],[301,44,42],[285,46,43],[262,49,46],
+  [233,52,48],[206,54,50],[175,54,51],[145,53,50],[107,49,46],
+];
+const distantSections=armSections.filter((_,i)=>[0,2,3,6,8,11,14,16,19].includes(i));
+function armSurface(s,girth,far) {
+  const rows=far?distantSections:armSections;
+  return grid(far?8:16,rows.length-1,(u,v,i,j)=>{
+    const [y,w,d]=rows[j],a=tau*u;
+    const fit=mix(girth,1,step(y,315,520))*.001;
+    const muscle=bell((y-402)/72);
+    return [-sin(a)*fit*w+s*.003*muscle,-y*.001,-cos(a)*fit*d];
+  });
+}
+
+function legSurface(source,s,girth) {
   const g=new T.BufferGeometry(),positions=[];
-  const length=arm?.315:.415, lower=arm?.285:.415;
   for(const [x,y,z] of source.vertices){
-    const along=arm ? x<.463?(x-.212)/.251*length:length+(x-.463)/.2435*lower :
-      y>.5424?(.9712-y)/.4288*length:length+(.5424-y)/.4559*lower;
-    if(arm) {
-      const center=1.443-.018*bell((x-.365)/.1);
-      positions.push(s*(y-center)*.78,-along,(z-.075)*.81);
-    } else {
-      positions.push(s*(x-.106-.017*step(along,.2,.45))*.80,-along,(z-.03-.058*step(along,.38,.665))*.81);
-    }
+    const along=y>.5424?(.9712-y)/.4288*.415:.415+(.5424-y)/.4559*.415;
+    const scale=mix(girth,1,step(along,.42,.65));
+    positions.push(s*(x-.106-.017*step(along,.2,.45))*.80*scale,-along,(z-.03-.058*step(along,.38,.665))*.81*scale);
   }
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   g.setIndex(s<0?[...source.indices].reverse():source.indices);
-  // Keep the wrist and ankle radii inside the cuffs.
-  const pos=g.attributes.position;
-  for(let i=0;i<pos.count;i++){
-    const y=-pos.getY(i);
-    const scale=mix(girth,1,step(y,arm?.31:.42,arm?.52:.65));
-    // The original hand was cut off across the thenar muscle. Round that
-    // open edge into the wrist pivot so it stays inside a rotated palm.
-    const wrist=arm?step(y,.56,.62):0;
-    pos.setXYZ(i,pos.getX(i)*scale*(1-.7*wrist),-mix(y,.60,wrist),
-      pos.getZ(i)*scale*(1-.7*wrist));
-  }
   g.computeVertexNormals();
+  return g;
+}
+
+function limbGeometry(source,s,arm,person,far){
+  const {sea,navy,mint,girth,skin}=person;
+  const length=arm?.315:.415;
+  const g=arm?armSurface(s,girth,far):legSurface(source,s,girth);
   const {add,finish}=batch();
   add(g,(x,y)=>color(skin).multiplyScalar(.87+.13*step(-y,arm?.195:.26,arm?.24:.32)),surface.skin);
   const wrap=(y0,y1,w,c)=>{
@@ -74,7 +81,17 @@ function limbGeometry(source,s,arm,person,far){
   const p=result.attributes.position;
   for(let i=0;i<p.count;i++){
     const offset=-p.getY(i)-length;
-    const radius=arm?.093:.123;
+    if(arm) {
+      // Ease out from the middle frame. A flat weight near the hinge
+      // pushes the whole bend into the biceps and folds its inside faces.
+      // The sleeve and wrist stay fully attached to their own bones.
+      const t=Math.min(1,Math.abs(offset)/.14);
+      const rigid=t*(1.4-.4*t);
+      weights.push(offset<0?rigid:0,offset>=0?rigid:0,1-rigid,0);
+      bones.push(0,1,2,0);
+      continue;
+    }
+    const radius=.123;
     const mid=.88*(1-step(Math.abs(offset),0,radius));
     const w=step(offset,-radius,radius);
     weights.push((1-w)*(1-mid),w*(1-mid),mid,0);bones.push(0,1,2,0);
@@ -164,7 +181,7 @@ export function athlete(base,person=profile(2),far=false,head=portrait(base,pers
   for(const [prefix,s] of [['L_',-1],['R_',1]])for(const part of ['Arm','Leg']){
     const arm=part==='Arm';
     kit.set(prefix+part+'Upper',arm?(s<0?left:right):shorts(s,person,far));
-    kit.set(prefix+part+'Lower',limbGeometry(arm?source.arm:source.leg,s,arm,person,far));
+    kit.set(prefix+part+'Lower',limbGeometry(source.leg,s,arm,person,far));
     kit.set(prefix+part+'End',arm?hand(s,person,far):shoe(s,person,far));
   }
   const bindWide=far?wideBody(kit):null;

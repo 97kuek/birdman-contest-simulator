@@ -12,7 +12,9 @@ function renTrestles(model) {
   const bounds=beam.geometry.boundingBox.clone().applyMatrix4(beam.matrix);
   const bottom=model.position.y+bounds.min.y;
   const radius=(bounds.max.y-bounds.min.y)/2;
-  for (const z of [-1.80,1.76]) {
+  // The long TT nose leaves 37 cm between the shell and the propeller's
+  // swept volume. Centre a 32 cm foot in that gap for both airframes.
+  for (const z of [-1.915,1.82]) {
     const base=bottom-.12;
     // Padded V jaws. Each sloping face is tangent to the round tube
     // with two millimetres of compression at the contact patches.
@@ -22,8 +24,8 @@ function renTrestles(model) {
     box(wood,0,.54,z,.62,.067,.042);
     for(const side of [-1,1]) {
       const x=.37*side;
-      box(wood,x,.054,z,.094,.073,.37,.006);
-      for(const dz of [-.132,.132]) box(pad,x,.014,z+dz,.103,.028,.083,.004);
+      box(wood,x,.054,z,.094,.073,.32,.006);
+      for(const dz of [-.111,.111]) box(pad,x,.014,z+dz,.103,.028,.083,.004);
       const span=base-.084;
       const rake=Math.atan2(.274,span);
       paint(new BoxGeometry(.069,Math.hypot(.274,span),.075).rotateZ(side*rake),wood,
@@ -93,14 +95,17 @@ function supportPoints(model,bay) {
   const wingFrame=new Matrix4().multiplyMatrices(inverse,wing?.matrixWorld??model.matrixWorld);
   const pod=model.getObjectByName('pilot-pod');
   const bodyFrame=new Matrix4().multiplyMatrices(inverse,pod?.matrixWorld??model.matrixWorld);
-  const contact=(parts,frame,x,z,depth)=>{
+  const contact=(parts,frame,x,z,depth,centred=false)=>{
     const point=new Vector3(x,0,z).applyMatrix4(frame);
     const underside=seat(parts,inverse,point.x,point.z,depth);
-    return underside && {...underside,x:point.x};
+    return underside && {x:point.x,y:underside.y,z:centred ? point.z : underside.z};
   };
-  const station=model.userData.rollingClearance ? handlingStation+.85 : Math.min(5.4,(model.userData.wingSpan??26)*.28);
+  const powered=!!model.userData.rollingClearance;
+  const station=powered ? handlingStation+.85 : Math.min(5.4,(model.userData.wingSpan??26)*.28);
   return [
-    ...[-station,station].map(x=>contact(panels,wingFrame,x,0,1)),
+    // At the outer saddle the film's trailing edge can be the lowest
+    // point. Centre the 94 cm pad under the spar, not the trailing edge.
+    ...[-station,station].map(x=>contact(panels,wingFrame,x,0,powered ? .47 : 1,powered)),
     contact(belly,bodyFrame,0,pod?0:-.6,.42)
   ];
 }

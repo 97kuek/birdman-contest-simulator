@@ -246,9 +246,9 @@ export function setupMenuSound() {
 function buoyHorn(ctx,reply){
   if(!ctx.createOscillator)return;
   const start=ctx.currentTime;
-  for(const delay of reply?[0,.22]:[0]){
-    const end=start+delay+(reply?.15:.39);
-    for(const [freq,volume] of [[332,.067],[416,.04],[665,.017]]){
+  for(const delay of reply?[0,.26]:[0]){
+    const end=start+delay+(reply?.18:.43);
+    for(const [freq,volume] of [[332,.086],[416,.052],[665,.022]]){
       const tube=ctx.createOscillator(),amp=ctx.createGain();
       const t=start+delay;
       tube.type='triangle';

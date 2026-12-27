@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { EventDispatcher, Group, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { EventDispatcher, Group, PerspectiveCamera, Quaternion, Triangle, Vector3 } from 'three';
 import { crewCamera } from '../src/rendering/crew-camera.js';
 import { readModel } from '../analysis/model-fixture.js';
 import { launchProfile } from '../src/domain/launch.js';
@@ -69,6 +69,51 @@ test('試作の翼持ちは助走・手放し・制動で現行と同じ掌と�
 
 const bytes=await readFile(new URL('../study/carrier/squad.bin',import.meta.url));
 const compact=readAthlete(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length));
+
+test('組立場の手上げで肘を曲げても内側の面が折り返さず、伸ばしても太さが戻る',()=>{
+  const crew=createLaunchCrew(ground,'ryukai',dressTeam);
+  const actor=athlete(compact,profile(0,'ren'))(crew.members[0]);
+  for(const {upper,lower,sign} of actor.arms){
+    upper.position.set(0,0,0);
+    upper.quaternion.identity();
+    upper.scale.setScalar(1);
+    lower.position.set(0,-.315,0);
+    lower.scale.setScalar(1);
+    const {index,attributes:{position}}=lower.geometry;
+    // Group the skin by rest section, omitting both sleeve and wrist tape.
+    const loops=new Map();
+    for(let i=0;i<position.count;i++) {
+      const y=-position.getY(i);
+      if(y<.17||y>.48)continue;
+      if(!loops.has(y))loops.set(y,[]);
+      loops.get(y).push(i);
+    }
+    assert.ok(loops.size>5);
+    for(const angle of [0,90,120,145,0]){
+      lower.quaternion.setFromAxisAngle(new Vector3(.9,0,sign*.4).normalize(),angle*Math.PI/180);
+      actor.root.updateMatrixWorld(true);
+      const points=[],radial=[];
+      for(const ids of loops.values()){
+        const center=new Vector3();
+        for(const i of ids)center.add(points[i]=lower.getVertexPosition(i,new Vector3()));
+        center.divideScalar(ids.length);
+        for(const i of ids){
+          const rest=Math.hypot(position.getX(i),position.getZ(i));
+          radial[i]=points[i].clone().sub(center);
+          const ratio=radial[i].length()/rest;
+          assert.ok(ratio>(angle?.74:.92)&&ratio<1.09);
+        }
+      }
+      for(let j=0;j<index.count;j+=3) {
+        const a=index.getX(j),b=index.getX(j+1),c=index.getX(j+2);
+        if(!points[a]||!points[b]||!points[c])continue;
+        const normal=Triangle.getNormal(points[a],points[b],points[c],new Vector3());
+        const outward=radial[a].clone().add(radial[b]).add(radial[c]).normalize();
+        assert.ok(normal.dot(outward)>.25,angle+'°で肘の面がつぶれた');
+      }
+    }
+  }
+});
 
 test('12人で髪型と体格、目元を作り分ける',()=>{
   const people=Array.from({length:12},(_,i)=>profile(i));

@@ -1,4 +1,5 @@
 import { lakeRange, quantizeRange } from './ultrasonic.js';
+import { isPowered } from './aircraft-kind.js';
 import { CG_HEIGHT } from './aircraft-dynamics.js';
 import { LAUNCH, RAMP_LENGTH } from './launch.js';
 import { RADIANS_PER_DEGREE } from './units.js';
@@ -58,7 +59,7 @@ function instrumentAudio(silent, airspeed, range) {
 export function readFlightInstruments(sample, aircraftId = 'ryukai') {
   const onDeck = sample.t === undefined;
   const silent = onDeck || sample.bottomHeight <= 1e-8;
-  if (aircraftId === 'qx25' || aircraftId === 'ren') {
+  if (aircraftId === 'qx25' || isPowered(aircraftId)) {
     // No measured sensor calibration for these aircraft. Show simulated airspeed and lake clearance.
     const altitude = Math.max(0, sample.bottomHeight);
     return { airspeed: sample.speed, altitude, source: 'simulation', ...instrumentAudio(silent, sample.speed, altitude) };

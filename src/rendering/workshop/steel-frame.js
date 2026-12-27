@@ -2,7 +2,7 @@ import * as T from 'three';
 
 // Each bent spans the entire assembly floor. Web, flanges and connection
 // plates are separate so the light can catch the edge of the rolled sections.
-export function steelFrame(bay,box,panel,glass,light) {
+export function steelFrame(bay,box,glass,light,compact) {
   const steel=new T.Group(), deck=new T.Group(), ridge=11.55;
   bay.add(steel,deck);
   const web=0x38494e, edge=0x57686a, plate=0x44555a, black=0x19252c, zinc=0x879594;
@@ -20,11 +20,17 @@ export function steelFrame(bay,box,panel,glass,light) {
   function joint(x,y,z,w,h) {
     for (const face of [-1,1]) {
       box(steel,plate,x,y,z+face*.17,w,h,.034);
+      if(compact)continue;
       for (const i of [-1,1]) for (const j of [-1,1]) {
         bolts.push([x+i*(w/2-.064),y+j*(h/2-.072),z+face*.2]);
       }
     }
   }
+  // Batch the lit strips and the skylights separately.
+  const lamps=new T.InstancedMesh(new T.PlaneGeometry(2.54,.064),light,frames.length*8);
+  const lightPose=new T.Matrix4().makeRotationX(Math.PI/2);
+  let bulbs=0;
+  steel.add(lamps);
   for (const z of frames) {
     beam(-18.6,7.05,18.6,7.05,z,.37,.32);
     for (const s of [-1,1]) {
@@ -49,23 +55,27 @@ export function steelFrame(bay,box,panel,glass,light) {
       for(const d of [-1,1]) box(steel,black,x+d,6.66,z,.017,.48,.017);
       box(steel,zinc,x,6.425,z,2.63,.095,.31);
       for (const dz of [-.08,.08]) {
-        const lamp=panel(steel,2.54,.064,x,6.37,z+dz,light);
-        lamp.rotation.set(Math.PI/2,0,0);
+        lamps.setMatrixAt(bulbs++,lightPose.setPosition(x,6.37,z+dz));
       }
     }
   }
-  const boltsMesh=new T.InstancedMesh(new T.CylinderGeometry(.032,.032,.033,6),
-    new T.MeshStandardMaterial({color:0x9aabae,metalness:.62,roughness:.37}),bolts.length);
-  const transform=new T.Matrix4().makeRotationX(Math.PI/2);
-  bolts.forEach((p,i)=>boltsMesh.setMatrixAt(i,transform.setPosition(...p)));
-  steel.add(boltsMesh);
+  if(bolts.length){
+    const boltsMesh=new T.InstancedMesh(new T.CylinderGeometry(.032,.032,.033,6),
+      new T.MeshStandardMaterial({color:0x9aabae,metalness:.62,roughness:.37}),bolts.length);
+    const transform=new T.Matrix4().makeRotationX(Math.PI/2);
+    bolts.forEach((p,i)=>boltsMesh.setMatrixAt(i,transform.setPosition(...p)));
+    steel.add(boltsMesh);
+  }
+  const skylights=new T.InstancedMesh(new T.PlaneGeometry(1.02,28),glass,9);
+  const skyPose=new T.Matrix4(),flat=new T.Matrix4().makeRotationX(Math.PI/2);
+  let panes=0;
+  deck.add(skylights);
   for (let i=-19;i<19;i++) {
     const x=i+.5, angle=-Math.sign(x)*Math.atan(.15);
     const sky=(x>-12&&x<-6)||(x>2&&x<5);
     if(sky) {
-      const window=panel(deck,1.02,28,x,height(x),0,glass);
-      window.rotation.set(0,0,angle);
-      window.rotateX(Math.PI/2);
+      skyPose.makeRotationZ(angle).multiply(flat).setPosition(x,height(x),0);
+      skylights.setMatrixAt(panes++,skyPose);
       for(let z=-13.5;z<=13.5;z+=2.7) box(steel,web,x,height(x)-.07,z,1.03,.1,.08,angle);
     } else {
       box(deck,0x97a5a4,x,height(x),0,1.02,.09,28,angle);

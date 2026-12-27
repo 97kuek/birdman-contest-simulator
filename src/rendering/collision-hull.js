@@ -15,9 +15,11 @@ export function modelHull(model) {
     fin = [],
     elevator = [];
   const left = [], right = [], referenceWing = [], bodyPlanar = [];
+  let flaperons = false;
   // The Ren fairing and canopy share elliptical frames at fixed Z.
   // Join exported shell seams at millimetre precision before taking radii.
   const frames = new Map();
+  const stations = model.userData.waterStations;
   function includeFrame({ x, y, z }) {
     const aft = Math.round(1000 * z) / 1000;
     let frame = frames.get(aft);
@@ -37,12 +39,18 @@ export function modelHull(model) {
       const shell = part.name === 'foam-fairing' || part.name === 'windshield';
       for (let i = 0; i < attr.count; i++) {
         point.fromBufferAttribute(attr, i).applyMatrix4(transform);
-        if (shell) includeFrame(point);
+        if (shell && !stations) includeFrame(point);
         const side = part.userData.wingSide;
         if (side) {
-          const [bend, twist, foldUp, foldDown] = part.geometry.morphAttributes.position;
+          const [bend, twist, foldUp, foldDown, flapSin, flapCos] = part.geometry.morphAttributes.position;
           const vertex = [point.z, point.y - CG_HEIGHT, point.x, bend.getY(i),
-            twist.getZ(i), twist.getY(i), foldUp.getX(i), foldUp.getY(i), foldDown.getX(i), foldDown.getY(i)];
+            twist.getZ(i), twist.getY(i), foldUp.getX(i) * transform.elements[0], foldUp.getY(i), foldDown.getX(i) * transform.elements[0], foldDown.getY(i)];
+          if (flapSin && flapCos) {
+            flaperons = true;
+            const dy = flapSin.getY(i), dz = flapSin.getZ(i);
+            const cy = flapCos.getY(i), cz = flapCos.getZ(i);
+            if (dy || dz || cy || cz) vertex.push(dy, dz, cy, cz);
+          }
           (side < 0 ? left : right).push(vertex);
           point.y += part.userData.referenceTip * bend.getY(i);
           referenceWing.push(point.clone());
@@ -82,7 +90,8 @@ export function modelHull(model) {
     const tip = points => points.reduce((a, b) =>
       Math.abs(b[2]) > Math.abs(a[2]) || (b[2] === a[2] && b[0] < a[0]) ? b : a);
     hull.wingTips = { left: tip(left), right: tip(right) };
-    hull.wings = { left: wingContactTree(left), right: wingContactTree(right) };
+    hull.wings = { left: wingContactTree(left, flaperons), right: wingContactTree(right, flaperons) };
+    if (flaperons) hull.wings.flaperons = true;
   }
   hull.fin = corners(fin);
   hull.hingeZ = hinge.position.z;
@@ -110,7 +119,9 @@ export function modelHull(model) {
     const thickness = Math.max(...blades.map(([z]) => Math.abs(z)));
     const bodyPlanar = hull2D(bodySpatial.slice());
     const { fin, elevator, hingeZ, elevatorHingeZ, elevatorHingeUp, wings } = hull;
-    const fairing = [...frames.values()].sort((a, b) => a.aft - b.aft)
+    const fairing = stations ? stations.map(({ aft, width, low, high }) => ({
+      aft, width, up: (high + low) / 2 - CG_HEIGHT, radius: (high - low) / 2,
+    })) : [...frames.values()].sort((a, b) => a.aft - b.aft)
       .map(({ aft, width, low, high }) => ({ aft, width, up: (high + low) / 2, radius: (high - low) / 2 }));
     hull.water = { fairing, fin, elevator, hingeZ, elevatorHingeZ, elevatorHingeUp, wings,
       bodyFixed, bodySpatial, bodyPlanar, planar: bodyPlanar, spatial: bodySpatial, fixed: bodyFixed,

@@ -3,17 +3,18 @@ import { paintedParts } from './painted-parts.js';
 import { windAt } from '../domain/weather.js';
 
 const ivory=0xfffbee, sea=0x00b7be, ink=0x0a3554, mango=0xffbc20, red=0xfb5045;
+const pinHeight = 6.25;
 
 // The hoops, stripes and streamer all rotate around the same pin. The
 // opening stays on the mast even when the sleeve hangs in still air.
 function sleeve(){
   const {paint,line,finish}=paintedParts();
   for(let i=0;i<5;i++){
-    const r=.55-i*.067;
-    paint(new T.CylinderGeometry(r-.067,r,.86,12,1,true).rotateZ(-Math.PI/2),i%2?ivory:red,.43+.86*i);
+    const r=.74-i*.091;
+    paint(new T.CylinderGeometry(r-.091,r,.99,12,1,true).rotateZ(-Math.PI/2),i%2?ivory:0xff4324,.495+.99*i);
   }
-  paint(new T.TorusGeometry(.55,.042,5,16).rotateY(Math.PI/2),ink);
-  for(const sign of [-1,1])line(mango,.055,[[4.28,.17*sign,0],[4.7,.12*sign,.08],[5,.28*sign,.14]],4);
+  paint(new T.TorusGeometry(.74,.056,5,16).rotateY(Math.PI/2),ink);
+  for(const sign of [-1,1])line(mango,.066,[[4.92,.21*sign,0],[5.34,.15*sign,.08],[5.67,.3*sign,.14]],4);
   return finish();
 }
 
@@ -51,7 +52,8 @@ function windsurfer(accent){
 export function lakeClub(parent){
   const anchors=[[-35,100],[39,189],[-36,338],[47,525],[-52,706]];
   const deck=paintedParts();
-  const cloth=new T.InstancedMesh(sleeve(),new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),anchors.length);
+  const cloth=new T.InstancedMesh(sleeve(),new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false}),anchors.length);
+  cloth.name='湖上の吹き流し';
   cloth.frustumCulled=false;
   const group=new T.Group(),pin=new T.Object3D();
   parent.add(group);
@@ -59,31 +61,34 @@ export function lakeClub(parent){
   for(const [x,f] of anchors){
     deck.oval(sea,x,.09,-f,1,.53,1,12);
     deck.oval(ivory,x,.43,-f,.78,.34,.78,10);
-    deck.line(ink,.065,[[x,.5,-f],[x,3,-f],[x,5.6,-f]],2);
-    deck.oval(mango,x,5.66,-f,.15,.15,.15);
+    deck.line(ink,.083,[[x,.5,-f],[x,3,-f],[x,pinHeight+.26,-f]],2);
+    deck.oval(mango,x,pinHeight+.29,-f,.15,.15,.15);
   }
   group.add(new T.Mesh(deck.finish(),new T.MeshLambertMaterial({vertexColors:true})),cloth);
+  const sail=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   const racers=[mango,red].map(color=>{
-    const rider=new T.Mesh(windsurfer(color),cloth.material);
+    const rider=new T.Mesh(windsurfer(color),sail);
     group.add(rider);
     rider.layers.enable(1);
     return rider;
   });
-  let last,previous,phase;
-  return (mode,time,offset,reduced)=>{
-    const t=reduced?0:time;
-    const tick=Math.floor(time*20);
-    if(last===tick && previous===mode && phase===offset)return;
+  let last,previous,phase,animation;
+  return (mode,time,offset,t=time)=>{
+    const tick=Math.floor(time*20),frame=Math.floor(t*20);
+    if(last===tick && previous===mode && phase===offset && animation===frame)return;
+    animation=frame;
     last=tick;
+    if(previous!==mode)cloth.material.color.setHex(mode.startsWith('night')?0x96bfd9:0xffffff);
     previous=mode;
     phase=offset;
     for(let i=0;i<anchors.length;i++){
       const [x,f]=anchors[i];
-      const {crosswind=0,headwind}=windAt(mode,{forward:f,right:x,height:5.5,pathLength:f,gustOffset:offset},time);
+      const {crosswind=0,headwind}=windAt(mode,{forward:f,right:x,height:pinHeight,pathLength:f,gustOffset:offset},time);
       const s=Math.hypot(crosswind,headwind);
-      pin.position.set(x,5.35,-f);
-      pin.rotation.set(.05*Math.sin(t*5+i),Math.atan2(-headwind,-crosswind),
-        -Math.atan2(.66,s)+.045*Math.sin(t*6+i),'YZX');
+      pin.position.set(x,pinHeight,-f);
+      const flutter=.045*Math.min(1,s);
+      pin.rotation.set(flutter*Math.sin(t*5+i),Math.atan2(-headwind,-crosswind),
+        -Math.atan2(.66,s)+flutter*Math.sin(t*6+i),'YZX');
       pin.updateMatrix();
       cloth.setMatrixAt(i,pin.matrix);
     }

@@ -42,3 +42,41 @@ export function ghostTrack({ trace, score } = {},rate=5) {
     return pose;
   };
 }
+
+// Compare the same station on the same leg. A race from the other side of
+// the pole is valid too. A projected lead has no meaning during the turn.
+export function ghostPace(at, course, score, rate=5) {
+  if (!at || !course?.trial || !(score>0 && score<=900)) return;
+  const length=course.buoy-course.line;
+  const outward=new Float32Array(length+1).fill(NaN);
+  const home=new Float32Array(length+1).fill(NaN);
+  let previous=0, inbound=false;
+  outward[0]=0;
+  for(let i=1; i<=Math.ceil(score*rate); i++) {
+    const t=Math.min(score,i/rate);
+    const distance=t===score ? 0 : at(t).forward-course.line;
+    if(!inbound && previous>=length && distance<length) {
+      inbound=true;
+      home[0]=(i-1)/rate+(t-(i-1)/rate)*(previous-length)/(previous-distance);
+    }
+    const a=inbound ? length-previous : previous;
+    const b=inbound ? length-distance : distance;
+    const times=inbound ? home : outward;
+    const start=(i-1)/rate;
+    // Only keep the first passage if a pilot backtracks.
+    for(let j=Math.max(0,Math.floor(a)+1);j<=Math.min(length,b);j++)
+      if(!Number.isFinite(times[j]))times[j]=start+(t-start)*(j-a)/(b-a);
+    previous=distance;
+  }
+  if(!inbound)return;
+  return (sample,elapsed)=>{
+    const leg=sample.courseLeg;
+    if(leg!==2 && (leg!==1 || sample.turnSide))return;
+    const d=leg===1 ? sample.forward-course.line : course.buoy-sample.forward;
+    if(d<0 || d>length)return;
+    const times=leg===1 ? outward : home;
+    const j=Math.min(Math.floor(d),length-1);
+    const gap=elapsed-(times[j]+(times[j+1]-times[j])*(d-j));
+    if(Number.isFinite(gap))return gap;
+  };
+}

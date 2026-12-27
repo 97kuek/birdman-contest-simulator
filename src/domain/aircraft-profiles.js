@@ -1,11 +1,13 @@
 import { trainerProfile } from './trainer.js';
 import { renRollInertia } from './ren-wing.js';
+import { flaperon } from './flaperon.js';
 import { CRUISE_AIRCRAFT } from './powered-cruise.js';
 import { LAUNCH } from './launch.js';
 
 export const BASE_DESIGN = Object.freeze({ span: 25.1, incidence: 3.2 });
 export const QX25_DESIGN = Object.freeze({ aircraftId: 'qx25', span: 26.2, incidence: 4.2 });
 export const REN_DESIGN = Object.freeze({ aircraftId: 'ren', span: CRUISE_AIRCRAFT.ren.span, incidence: 0 });
+export const NAGOYA_DESIGN = Object.freeze({ aircraftId: 'nagoya', span: CRUISE_AIRCRAFT.nagoya.span, incidence: 0 });
 export const RUDDER_LIMIT_DEG = 10;
 
 // TORICA Tatsumi.csv and FlightModel/isoSim1.cs, revision 3bddd010.
@@ -53,29 +55,31 @@ const qx25 = Object.freeze({
 // The design point fixes the polar. Tail limits come from the three-view. Inertias, stick rates and
 // release conditions are estimates for a seated pilot operating the tail.
 const renWheelStations = Object.freeze([-1.04, .29]); // metres aft of CG, front then rear
-const renPitchInertia = CRUISE_AIRCRAFT.ren.mass * 1.1 ** 2;
-const ren = Object.freeze({
-  design: REN_DESIGN, propulsion: CRUISE_AIRCRAFT.ren, fixedPilot: true,
-  mass: CRUISE_AIRCRAFT.ren.mass, emptyMass: 33.2, area: CRUISE_AIRCRAFT.ren.area, span: REN_DESIGN.span,
-  // Match the tapered spanwise mass used for wing bending.
-  rollInertia: renRollInertia,
-  // Mass radius of gyration about the lateral axis, estimated at 1.1 m.
-  pitchInertia: renPitchInertia,
-  // Planar mass approximation. In the absence of a measured tensor,
-  // use the same yaw inertia in flight, rider reactions and contact.
-  yawInertia: renRollInertia + renPitchInertia,
-  cruiseSpeed: CRUISE_AIRCRAFT.ren.speed, deckClearance: 0.40, wheelStations: renWheelStations, releaseWheelAft: renWheelStations[1],
-  releasePathDeg: null, releaseCgShift: 0, releasePitchRateDeg: 0,
-  rudderLimitDeg: 12.5, elevatorLimitDeg: 10,
-  // Estimated hand travel: 167 ms from neutral to full rudder, 83 ms back.
-  rudderControl: Object.freeze({ pressDegPerSecond: 75, returnDegPerSecond: 150 }),
-  elevatorControl: Object.freeze({ pressDegPerSecond: 18, returnDegPerSecond: 36 }),
-});
+function poweredProfile(design, flaps) {
+  const propulsion = CRUISE_AIRCRAFT[design.aircraftId];
+  const { mass, area, span, speed } = propulsion;
+  // Same tapered spar mass per metre. Roll inertia scales as length cubed.
+  const rollInertia = renRollInertia * (span / REN_DESIGN.span) ** 3;
+  const pitchInertia = mass * 1.1 ** 2;
+  return Object.freeze({
+    design, propulsion, fixedPilot: true, mass, emptyMass: mass - 54.5, area, span,
+    rollInertia, pitchInertia, yawInertia: rollInertia + pitchInertia,
+    cruiseSpeed: speed, deckClearance: 0.40, wheelStations: renWheelStations, releaseWheelAft: renWheelStations[1],
+    releasePathDeg: null, releaseCgShift: 0, releasePitchRateDeg: 0,
+    flaperon: flaps, rudderLimitDeg: flaps?.rudderLimitDeg ?? 12.5, elevatorLimitDeg: 10,
+    // Estimated hand travel: 167 ms from neutral to full rudder, 83 ms back.
+    rudderControl: Object.freeze({ pressDegPerSecond: 75, returnDegPerSecond: 150 }),
+    elevatorControl: Object.freeze({ pressDegPerSecond: 18, returnDegPerSecond: 36 }),
+  });
+}
+const ren = poweredProfile(REN_DESIGN);
+const nagoya = poweredProfile(NAGOYA_DESIGN, flaperon);
 
 export function aircraftProfile(aircraftId = 'ryukai', design) {
   if (aircraftId === 'custom') return trainerProfile(ryukai,design);
   if (aircraftId === 'ryukai') return ryukai;
   if (aircraftId === 'qx25') return qx25;
   if (aircraftId === 'ren') return ren;
+  if (aircraftId === 'nagoya') return nagoya;
   throw new RangeError('Unknown aircraft: ' + aircraftId);
 }

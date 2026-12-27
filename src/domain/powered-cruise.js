@@ -1,4 +1,6 @@
 import { renPropeller } from './ren-propeller.js';
+import { isPowered } from './aircraft-kind.js';
+import { halfSpan, NAGOYA_SPAR } from './ren-wing.js';
 import { STEPS_PER_SECOND as HZ } from './simulation.js';
 import { liftCoefficient, POWERED_SPAN_EFFICIENCY as SPAN_EFFICIENCY } from './aerodynamic-lift.js';
 import { AIR_DENSITY } from './atmosphere.js';
@@ -7,9 +9,15 @@ import { lockedInertia, renDriveRating } from './ren-drive.js';
 import { GRAVITY, RAD_PER_RPM } from './units.js';
 
 // Design points, not telemetry. Sources and off-design assumptions are in docs/powered-cruise.md.
+const ren = Object.freeze({ id: 'ren', name: '聯', mass: 87.7, span: 2 * halfSpan, area: 28.25, speed: 7.2,
+  ...renDriveRating, thrust: 22, radius: 1.55, shaftHeight: 1.375, shaftForward: 2.18 });
+// A game estimate inspired by the 2016 Nagoya TT winner. No measured
+// dimensions. Keep the same chords, section polars, pilot and hub geometry.
+const sprintSpan = NAGOYA_SPAR.span;
 export const CRUISE_AIRCRAFT = Object.freeze({
-  ren: Object.freeze({ id: 'ren', name: '聯', mass: 87.7, span: 32.2, area: 28.25, speed: 7.2,
-    ...renDriveRating, thrust: 22, radius: 1.55, shaftHeight: 1.375, shaftForward: 2.18 }),
+  ren,
+  nagoya: Object.freeze({ ...ren, id: 'nagoya', name: '名大TT', mass: 83.5, span: sprintSpan, cantilever: true,
+    area: ren.area * sprintSpan / ren.span, speed: 8.5, power: 230, thrust: 21.3 }),
   skyron: Object.freeze({ id: 'skyron', name: 'Skyron', mass: 100.6, span: 34, area: 29.01, speed: 7.4,
     power: 216, rpm: 135, thrust: 24, radius: 1.5 }),
 });
@@ -36,7 +44,7 @@ export function propellerThrust(diskArea, speed, power, density = AIR_DENSITY) {
 }
 
 export function wingPolar(plane, density = AIR_DENSITY) {
-  if (plane.id === 'ren') return renAerodynamics(plane, density).polar;
+  if (isPowered(plane.id)) return renAerodynamics(plane, density).polar;
   const weight = plane.mass * GRAVITY;
   const pressureArea = 0.5 * AIR_DENSITY * plane.speed ** 2 * plane.area;
   const trimLift = weight / pressureArea;
@@ -53,7 +61,7 @@ export function wingPolar(plane, density = AIR_DENSITY) {
 }
 
 export function propellerModel(plane, density = AIR_DENSITY) {
-  if (plane.id === 'ren') return renPropeller(plane, density);
+  if (isPowered(plane.id)) return renPropeller(plane, density);
   const diskArea = Math.PI * plane.radius ** 2;
   const inducedAtTrim = (Math.sqrt(plane.speed ** 2 + 2 * plane.thrust / (AIR_DENSITY * diskArea)) - plane.speed) / 2;
   const trimDiskPower = plane.thrust * (plane.speed + inducedAtTrim);

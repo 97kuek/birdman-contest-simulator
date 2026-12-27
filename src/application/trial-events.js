@@ -6,9 +6,9 @@ import { stamina, recoveryFraction } from '../domain/ren-practice.js';
 export function trialEvents() {
   let leg=0, segment=0, rounding=false, half=false, exit=false, prepared=false;
   let steadySince, praised=false, lastHint=-Infinity;
-  let boundary=false, landed=false, lastSteer=0, lastLevel=-Infinity;
+  let boundary=false, lastBoundary=-Infinity, landed=false, lastSteer=0, lastLevel=-Infinity;
   let lastLanding=-Infinity;
-  let approach=false, sprint=false, low=false, missed=false;
+  let attack=false, approach=false, sprint=false, low=false, missed=false;
   return (s,target,delta,effort) => {
     const side=s.turnSide || target?.side;
     const turn=side<0?'右':'左';
@@ -57,16 +57,24 @@ export function trialEvents() {
     }
     // A wide but safe return already heading back in needs no warning.
     const course=trialById(s.courseId);
-    const sideways=Math.abs(s.right)>courseMargin-65 && s.right*Math.sin(s.track)>=0;
+    const drift=Math.sin(s.track);
+    const sideways=Math.abs(s.right)>courseMargin-80 && s.right*drift>=0;
     const deep=s.forward>(course?.buoy??Infinity)+courseMargin-65 && Math.cos(s.track)>0;
     if(!sideways && !deep)boundary=false;
-    if((sideways || deep) && !boundary) {
+    if((sideways || deep) && (!boundary || s.t-lastBoundary>3.8)) {
       boundary=true;
-      const steer=target.rounding ? target.turn : sideways ? -Math.sign(s.right)*Math.sign(Math.cos(s.track)) : target.turn;
-      if(steer) {
-        lastHint=s.t;
+      // Near perpendicular flight, steering by the sign of cos(track)
+      // alone would reverse the instruction at 90 degrees.
+      const steer=target.turn || Math.sign(target.correction);
+      if(steer && bank*steer<4) {
+        lastBoundary=lastHint=s.t;
         return event('prepare',(steer>0?'右':'左')+'へ！ コースの内側に','',steer*.55);
       }
+    }
+    if(leg===1 && !target.rounding && target.turn && s.t-lastHint>3.8 &&
+       bank*target.turn<3 && (Math.abs(target.correction)>.48 ||
+       (Math.abs(s.right)>100 && s.right*drift>0))) {
+      return hint(target.turn);
     }
     if(leg!==1) {
       const error=target.correction;
@@ -82,7 +90,7 @@ export function trialEvents() {
         return hint(target.turn,Math.abs(error)>.22 || target.metres<65);
       }
     }
-    if(effort==='empty') return event('empty','');
+    if(effort==='empty') { low=false; return event('empty',''); }
     if(effort==='recharged') return event('recharged','また漕げるよ！');
     if(target.rounding) {
       if(!rounding) {
@@ -100,9 +108,9 @@ export function trialEvents() {
       }
       if(angle>=5 && angle<=8 && !target.widen && !target.recover) steadySince??=s.t;
       else steadySince=undefined;
-      if(!exit && !praised && s.t-steadySince>=1.35 && target.degrees<145) {
+      if(!exit && !praised && s.t-steadySince>=1.35 && target.degrees>=120 && target.degrees<165) {
         praised=true;
-        return event('steady','ナイスターン！');
+        return event('steady','いい傾き！');
       }
       if(!half && !exit && Math.sin(s.track)*side<0 && target.degrees>=90) {
         half=true;
@@ -137,6 +145,14 @@ export function trialEvents() {
     }
     if(leg===1 && !prepared && target.metres<125 && Math.abs(s.right)<20 && target.turn && s.t-lastHint>5)
       return hint(target.turn);
+    // Offer a sprint window when the stored effort covers the last leg.
+    // Defer to corrections and don't ask for an acceleration in a low bank.
+    if(leg===2 && !sprint && target.through && Math.abs(bank)<4 && s.bottomHeight>1.3 &&
+        s.effort<300 && !s.recovering && target.metres<145 && target.metres>55 &&
+        stamina(s.reserve)>.82 && !attack) {
+      attack=true;
+      return event('attack','ゴールまで加速できるよ！');
+    }
     if(!prepared && !sprint && !low && stamina(s.reserve)<recoveryFraction && s.effort>s.criticalPower+30) {
       low=true;
       return event('low','温存に切り替えよう！');

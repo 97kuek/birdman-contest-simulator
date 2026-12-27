@@ -1,3 +1,5 @@
+import { isPowered } from '../domain/aircraft-kind.js';
+import { bindWorkbenches } from './workshop/clearance.js';
 import { workshopTeam } from './workshop/inspection.js';
 import * as T from 'three';
 import { crewStyle } from './crew-style.js';
@@ -36,7 +38,7 @@ export function hangarView(surface) {
   scene.add(sun,fill,ambient);
   let dirty=true, ducts;
   let lighting;
-  const { bay,glass,setWeather,update } = createHangar(()=>{dirty=true;});
+  const { bay,glass,view,setWeather,breeze,update } = createHangar(()=>{dirty=true;});
 
   const inspectTeam=workshopTeam(bay,phone);
   bay.visible=false;
@@ -59,6 +61,7 @@ export function hangarView(surface) {
     fixtures.traverse(part=>{
       if (part.isMesh && (phone || part.parent.name==='Ventilation')) part.castShadow=false;
     });
+    bindWorkbenches(fixtures,view,phone);
     bay.add(fixtures);
     sun.shadow.needsUpdate=true;
     dirty=true;
@@ -393,9 +396,11 @@ export function hangarView(surface) {
       const pilot=model.getObjectByName('pilot');
       const visible=pilot.visible;
       pilot.visible=editing && focus==='body';
-      if(!editing && current.session.aircraftId!=='ren') model.userData.poseMechanisms({t:1,wing:{leftTip:0,rightTip:0}});
+      if(!editing && !isPowered(current.session.aircraftId)) model.userData.poseMechanisms({t:1,wing:{leftTip:0,rightTip:0}});
       // Don't let the overhead ducts fill the view while orbiting near the roof.
       if (ducts) ducts.visible=camera.position.y<=4.8 && Math.hypot(Math.abs(camera.position.x)-13,camera.position.y-6.29)>2.3;
+      if(!reducedMotion.matches)breeze(now*.001);
+      if(view.update(camera.position,controls.target))sun.shadow.needsUpdate=true;
       bay.visible=true;
       bay.add(model);
       model.position.y=model.userData.rollingClearance ?? .865;

@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Box3,Raycaster,Vector3} from 'three';
-import {createRenAircraft} from '../src/rendering/aircraft/ren.js';
+import {createRenAircraft} from '../src/rendering/aircraft/ren-model.js';
+import {loadAircraftTemplate} from '../src/rendering/aircraft/model.js';
+import {fitNagoya} from '../src/rendering/aircraft/nagoya.js';
 import {parkedWing} from '../src/domain/powered-launch.js';
-import {REN_STRUCTURE} from '../src/domain/ren-wing.js';
+import {handlingStation,spanRatio} from '../src/domain/ren-wing.js';
 import {createAircraft} from '../src/rendering/aircraft.js';
 import {createQx25Aircraft} from '../src/rendering/aircraft/qx25.js';
 import {inspectionTools,workshopEquipment} from '../src/rendering/workshop/tools.js';
@@ -69,12 +71,14 @@ test('工具台は点検ごとに形状を共有し、作業中の機材は床�
   assert.ok(max.x<-3.5 && min.z<-1 && max.z>4.8);
 });
 
-test('聯の前後の台は外装とプロペラの回転面を避けて桁を支え、翼台は張線の外に置く',()=>{
+for(const id of ['ren','nagoya'])test(id+'の前後の台は外装と回転面を避け、翼台は翼紐の外で桁を支える',async()=>{
   const bay=new Group(), stands=[new Group(),new Group(),new Group()];
-  const model=createRenAircraft();
+  const model=createRenAircraft(await loadAircraftTemplate('ren'),id);
+  if(id==='nagoya')fitNagoya(model);
+  const profile=aircraftProfile(id);
   bay.add(model);
   model.position.y=model.userData.rollingClearance;
-  model.userData.poseMechanisms({t:1,wing:parkedWing(aircraftProfile('ren'))});
+  model.userData.poseMechanisms({t:1,wing:parkedWing(profile)});
   fitStands(bay,stands)(model,0);
   assert.ok(!stands[2].visible);
   const trestles=bay.getObjectByName('ren-beam-stands');
@@ -88,13 +92,16 @@ test('聯の前後の台は外装とプロペラの回転面を避けて桁を�
   const v=new Vector3(), points=trestles.geometry.attributes.position;
   for(let i=0;i<points.count;i++) assert.ok(!shell.containsPoint(v.fromBufferAttribute(points,i)));
   const spar=model.getObjectByName('drive-shaft-carbon');
-  for(const z of [-1.80,1.76]) for(const x of [-.039,.039]){
+  for(const z of [-1.915,1.82]) for(const x of [-.039,.039]){
     const foot=new Raycaster(new Vector3(x,0,z),new Vector3(0,1,0)).intersectObject(spar)[0];
     const top=new Raycaster(new Vector3(x,2,z),new Vector3(0,-1,0)).intersectObject(trestles)[0];
     assert.ok(Math.abs(top.point.y-foot.point.y)<.005);
   }
   for (const stand of stands.slice(0,2)){
-    assert.ok(stand.visible && Math.abs(stand.position.x)>REN_STRUCTURE.wireStation);
-    assert.ok(stand.scale.y>1.8);
+    assert.ok(stand.visible && Math.abs(stand.position.x)>handlingStation*spanRatio(profile));
+    const [underside]=new Raycaster(stand.position,new Vector3(0,1,0))
+      .intersectObject(model.getObjectByName('main-wing'),true);
+    assert.ok(Math.abs(stand.position.z)<.01);
+    assert.ok(Math.abs(stand.scale.y*1.015-underside.point.y)<.01);
   }
 });

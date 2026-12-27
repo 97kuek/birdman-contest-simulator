@@ -5,6 +5,15 @@ import { aircraftCards } from './aircraft-picker.js';
 import { byId } from './dom.js';
 import { momentLines, replayFeedback } from './replay-note.js';
 
+// Race time starts at the blue flags. The scrubber still covers the
+// approach and the landing so the pilot can inspect either one.
+export function replayClock(splits,time) {
+  const start=splits[0]?.elapsed, end=splits[2];
+  if(start==null || time<start)return '離台後 '+time.toFixed(1)+' 秒';
+  if(end && time>=end.elapsed)return '青旗 '+end.score.toFixed(2)+' 秒';
+  return '計時 '+(time-start).toFixed(1)+' 秒';
+}
+
 export function setupReplay({ showPose, onClose, playSplash, readTime }) {
   const panel = byId('replay-panel'),
     play = byId('replay-play'),
@@ -33,6 +42,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
         const note=byId('chart-note');
         const feedback=replayFeedback(lines);
         note.textContent=feedback.text;
+        note.hidden=!feedback.text;
         note.setAttribute('aria-label',feedback.aria);
         placeMoment();
         jumpToMoment();
@@ -56,7 +66,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
       if (!mark.hidden) mark.style.left = 100 * Math.min(1, moment.t / run.duration) + '%';
     }
     if (!chip) return;
-    chip.hidden = at == null;
+    chip.hidden = at == null || (!graph.hidden && gates && !gates.hidden);
     if (chip.hidden) {
       chip.textContent = '';
       delete chip.dataset.active;
@@ -112,8 +122,14 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     if (!graph?.hidden) chart.update(time);
     if (progress) progress.style.transform = 'scaleX(' + (endTime ? time/endTime : 0) + ')';
     seek.value = String(time);
-    seek.setAttribute('aria-valuetext', time.toFixed(2) + '秒 / ' + endTime.toFixed(2) + '秒');
-    byId('replay-time').textContent = time.toFixed(1) + ' / ' + endTime.toFixed(1) + ' s';
+    const racing=moment?.kind==='trial';
+    const splits=racing && run.samples.at(-1).splits;
+    const clock=racing ? replayClock(splits,time) : time.toFixed(1) + ' / ' + endTime.toFixed(1) + ' s';
+    const label=byId('replay-time');
+    if(label.textContent!==clock) {
+      seek.setAttribute('aria-valuetext',racing ? clock : time.toFixed(2)+'秒 / '+endTime.toFixed(2)+'秒');
+      label.textContent=clock;
+    }
     showPose(poseAt(run, Math.min(run.duration, time)), Math.max(0, time - run.duration));
     play.dataset.state = playing ? 'pause' : time >= endTime ? 'restart' : 'play';
     play.title = playing ? '一時停止' : time >= endTime ? '最初から再生' : '再生';

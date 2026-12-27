@@ -77,12 +77,12 @@ function scoredBoard(run, score) {
 function resultBoard({ kind, run, score, frame, side }) {
   if (kind === 'scored') return scoredBoard(run, score);
   if (frame?.course?.trial) {
-    if (kind==='miss') return {title:frame.side?'タイムトライアル':'着水',value:frame.side?'失格':'記録なし',detail:frame.side || ['計時前','往路','復路'][frame.count]};
+    if (kind==='miss') return {title:frame.side?'タイムトライアル':'着水',value:frame.side?'失格':'記録なし',detail:frame.advice || frame.side || ['計時前','往路','復路'][frame.count]};
     const gap=frame.rival && Math.round(frame.seconds*100)-Math.round(frame.rival.score*100);
     const duel=frame.rival && (gap===0?'同タイム':(Math.abs(gap)/100).toFixed(2)+' 秒差で'+(gap<0?'勝利！':'惜敗'));
     return {
       title:frame.course.name+'　完走！',value:frame.seconds.toFixed(2),
-      detail:'',
+      detail:duel ? '' : frame.section ?? '',
       target:duel || (frame.delta==null ? '' : frame.delta<-.005 ? '自己ベスト更新！' :
         frame.delta<.005 ? '自己ベストタイ' : '自己ベストまで '+frame.delta.toFixed(2)+' 秒'),
       highlight:frame.delta==null || frame.delta<0?'personal':'',
@@ -130,7 +130,7 @@ export function showRecordBoard(outcome) {
   if (share.hidden) return;
   const result = scored
     ? aircraftCards[outcome.run.aircraftId ?? 'ryukai'].name + 'で ' + board.value + ' m 飛びました！'
-    : '聯で「' + outcome.frame.course.name + '」を完走！ 記録 ' + board.value + ' 秒';
+    : aircraftCards[outcome.aircraftId ?? 'ren'].name + 'で「' + outcome.frame.course.name + '」を完走！ 記録 ' + board.value + ' 秒';
   share.dataset.text = result + ' #びわ湖グライド';
   share.onclick = () => shareFlight(share.dataset.text);
 }

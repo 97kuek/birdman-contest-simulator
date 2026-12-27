@@ -1,3 +1,4 @@
+import { isPowered } from '../domain/aircraft-kind.js';
 import { bindButtonShortcuts, byId } from './dom.js';
 
 const gliders = {
@@ -12,6 +13,10 @@ const gliders = {
 };
 
 const powered = {
+  nagoya: {
+    name: '名大TT', shortTeam: '名古屋大学 AirCraft',
+    year: 2016, category: '人力プロペラ機', pitchLabel: '水平尾翼',
+  },
   ren: {
     name: '聯', shortTeam: '東北大学 Windnauts',
     year: 2023, category: '人力プロペラ機', pitchLabel: '水平尾翼',
@@ -38,7 +43,7 @@ function showAircraft(id) {
 }
 
 export function bindAircraftPicker(initialId, isPreparing, select, glideOnly = false) {
-  const available = only => Object.keys(aircraftCards).filter(id => id !== 'custom' && (!only || id !== 'ren'));
+  const available = only => Object.keys(aircraftCards).filter(id => id !== 'custom' && (!only || !isPowered(id)));
   let ids = available(glideOnly);
   let current = initialId;
   const previous = byId('aircraft-prev'), following = byId('aircraft-next');
@@ -52,7 +57,7 @@ export function bindAircraftPicker(initialId, isPreparing, select, glideOnly = f
   }
   function show() {
     showAircraft(current);
-    byId('create-glider').hidden = current === 'ren';
+    byId('create-glider').hidden = isPowered(current);
     previous.hidden = ids.length===2 && current!=='custom';
     previous.title = aircraftCards[neighbour(-1)].name;
     following.title = aircraftCards[neighbour(1)].name;

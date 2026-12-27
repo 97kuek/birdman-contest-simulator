@@ -1,3 +1,4 @@
+import { isPowered } from '../domain/aircraft-kind.js';
 import { rankingClasses } from './ranking-classes.js';
 import { toCm } from './marks.js';
 import { trialById, trialVersion } from '../domain/time-trial.js';
@@ -13,7 +14,7 @@ const units = {
 export function rankingRules(category) {
   const key=unitFor(category);
   const version = key==='cs' ? (trialById(category.courseId) ? trialVersion : courseVersion) :
-    key==='points' ? glideVersion : 'v1';
+    key==='points' ? glideVersion(category.weather) : 'v1';
   return {...units[key],version};
 }
 export function formatMark(rules, mark) {
@@ -21,11 +22,11 @@ export function formatMark(rules, mark) {
 }
 
 function unitFor(category) {
-  return category.aircraftId === 'ren' ? 'cs' : category.activity === 'rings' ? 'points' : 'cm';
+  return isPowered(category.aircraftId) ? 'cs' : category.activity === 'rings' ? 'points' : 'cm';
 }
 export function rankingMark(category, score) {
   if (unitFor(category) === 'points') return score;
-  return category.aircraftId === 'ren' ? Math.round(score * 100) : toCm(score);
+  return isPowered(category.aircraftId) ? Math.round(score * 100) : toCm(score);
 }
 export function scoreValue(row) { return row.points ?? row.cs ?? row.cm; }
 export function compareScores(a, b) {
@@ -37,8 +38,8 @@ export function compareScores(a, b) {
 export function leaderboard(getStorage) {
   const local = new Map();
   function key({ aircraftId, weather, rotorMode, activity, wind, date, courseId = 1 }) {
-    if (aircraftId==='ren' && trialById(courseId)) return ['birdman',trialVersion,courseId,weather].join('.');
-    const version = aircraftId === 'ren' ? 'rings.' + courseVersion + (courseId > 1 ? '.' + courseId : '') : activity === 'rings' ? glideVersion + '.' + date + '.wind' + wind : 'v1';
+    if (isPowered(aircraftId) && trialById(courseId)) return ['birdman',trialVersion,aircraftId,courseId,weather].join('.');
+    const version = isPowered(aircraftId) ? 'rings.' + courseVersion + (courseId > 1 ? '.' + courseId : '') : activity === 'rings' ? glideVersion(weather) + '.' + date + '.wind' + wind : 'v1';
     return ['birdman.ranking', version, aircraftId, weather, rotorMode || 'standard'].join('.');
   }
   function read(category) {

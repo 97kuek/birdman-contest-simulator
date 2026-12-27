@@ -18,14 +18,12 @@
 }
 .flight-lab,.flight-lab button,.flight-lab select,.flight-lab .brand h1 {font-family:var(--title-face)}
 .flight-lab .brand h1 {letter-spacing:.01em;transform:none;font-weight:700;filter:none}
-.flight-lab .brand .flight-mark {display:none}
 body.flight-lab[data-stage=setup] .topbar {background:none;align-items:start;padding:calc(13px + var(--edge-top)) 0 0}
 body[data-stage=setup] .brand {
   padding:10px 26px 10px max(20px,var(--edge-left));background:white;
   border-radius:0 8px 52px 0;gap:8px;box-shadow:0 3px 0 #00adad,0 6px 12px #10344129;
 }
-body[data-stage=setup] .brand .flight-mark {display:block;width:clamp(198px,24vw,286px);height:auto}
-body[data-stage=setup] .brand h1 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+body.flight-lab[data-stage=setup] .brand h1.lake-name {display:flex;font-weight:900;font-size:clamp(20px,2.4vw,30px);letter-spacing:-.055em;color:#0b466c;text-shadow:none}
 body.flight-lab[data-stage=setup] .camera-hud #camera-hud-toggle {
   background:#fff;color:var(--deep);box-shadow:var(--rim);margin:9px;
 }
@@ -138,7 +136,8 @@ body #designer .edit-number button,body dialog.workshop-sheet :is(.plan-save,[da
   color:var(--deep);background:var(--action);letter-spacing:.035em;font-weight:800;
   text-shadow:none;box-shadow:var(--key-shadow);
 }
-body #flight-settings #launch:enabled::after {
+body #flight-settings #launch:enabled::after,body.flight-lab #align-panel #confirm-heading::after {
+  content:"";display:block;flex-shrink:0;
   border:0;width:27px;height:27px;margin:0;transform:none;
   background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='14' fill='%2316374d'/%3E%3Cpath stroke='%23ffdd50' d='m11 8 6 6-6 6' fill='none' stroke-width='3'/%3E%3C/svg%3E");
 }
@@ -153,7 +152,7 @@ body #launch:disabled::before {
 @media (prefers-reduced-motion:no-preference) {
   body #launch:disabled::before {animation:load-spin .8s linear infinite}
 }
-#align-panel #confirm-heading i,#align-panel #confirm-heading i::before {border-color:var(--deep)}
+body.flight-lab #align-panel #confirm-heading {display:flex;align-items:center;justify-content:center;bottom:max(calc(var(--edge-bottom) + 16px),3dvh);line-height:1.25;padding-block:8px}
 body.flight-lab #align-panel #confirm-heading kbd {background:var(--deep);color:white;border:0;text-shadow:none}
 body #comparison {overflow:visible}
 body #comparison .result-actions {margin-top:12px;gap:6px}
@@ -276,7 +275,7 @@ body #comparison .result-actions {flex-wrap:wrap}
 @media (max-width:740px) {
   body.flight-lab[data-stage=setup] .topbar {padding-top:calc(12px + var(--edge-top))}
   body[data-stage=setup] .brand {gap:6px;padding:8px 16px 8px var(--edge-left)}
-  body[data-stage=setup] .brand .flight-mark {width:min(53vw,215px)}
+  body.flight-lab[data-stage=setup] .brand h1.lake-name {font-size:clamp(17px,5.4vw,22px)}
   body.flight-lab[data-stage=setup] .camera-hud #camera-hud-toggle {margin:1px}
   body #flight-settings {
     grid-template-columns:minmax(0,1fr);grid-template-areas:"craft" "weather" "fly" "tools";
@@ -331,7 +330,8 @@ body #comparison .result-actions {flex-wrap:wrap}
   body.flight-lab:has(#startup[inert]) #flight-settings {animation:bank-in .38s ease-out}
   body :is(#flight-settings,#comparison,.lake-sheet,#ranking) button:enabled {transition:scale .15s ease-out,background-color .15s,box-shadow .16s}
   body #flight-settings #setup-summary button::before {transition:transform .16s ease-out}
-  body #flight-settings #launch:enabled::after {animation:ready-chevron 1.65s ease-in-out infinite}
+  body #flight-settings #launch:enabled::after,body.flight-lab #align-panel #confirm-heading::after {
+  content:"";display:block;flex-shrink:0;animation:ready-chevron 1.65s ease-in-out infinite}
   @keyframes ready-chevron {0%,45%,100% {translate:0} 19% {translate:4px}}
   body #comparison:not([hidden]) .record-board {animation:score-reveal .35s cubic-bezier(.22,.72,.25,1) both}
   body #comparison:not([hidden]) .result-actions {animation:bank-in .24s .08s ease-out both}

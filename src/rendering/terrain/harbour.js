@@ -8,7 +8,7 @@ import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeo
 // The temporary regatta camp and vehicles are a plausible summer layout.
 export function addHarbour(group, foliage, phone) {
   const height = groundHeight(group);
-  const fleet = vehicles(group);
+  const fleet = vehicles(group,phone);
   let seed = 417;
   const random = () => (seed = Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
   const parts = [], crowns = [], shade = [];
@@ -91,7 +91,7 @@ export function addHarbour(group, foliage, phone) {
   line(238,-293,242,-244,3.3,van);
   line(184,-277,186,-236,3.2,van);
   line(126,-201,166,-185,3.4,van);
-  line(166,-182,216,-161,3.5,van);
+  line(178,-212,228,-191,3.5,van);
   line(132,-401,188,-426,3.6,van);
   fleet.finish();
   function pavilion(x,z,a,i) {
@@ -132,7 +132,8 @@ export function addHarbour(group, foliage, phone) {
     const width=.85+random()*.56;
     const put=frame(x,z,angle);
     put(0,base+h*.32,0,.23,h*.75,.23,0x58473a);
-    for(let j=0;j<(phone?2:4);j++) {
+    const distant=x*x+z*z>460*460;
+    for(let j=0;j<(distant?1:phone?2:4);j++) {
       const size=j<2?h*(.72+random()*.28):1.2+random()*1.95;
       const y=base+(j<2?h*.79:size*.29);
       const m=new Matrix4().makeRotationY(Math.atan2(-x,-z)+(j%2?1:-1)*.46).scale({x:size*width,y:size*(1.1+random()*.37),z:1});

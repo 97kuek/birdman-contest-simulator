@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const uniforms = {
   ryukai: { cloth: '#4eacb6', hem: '#42949f', trim: '#dbefeb' },
+  nagoya: { cloth: '#058574', hem: '#115445', trim: '#fff6d5' },
   ren: { cloth: '#db3e32', hem: '#bc362e', trim: '#f1e3cb' },
   qx25: { cloth: '#efa522', hem: '#d58b23', trim: '#b6761c' },
 };

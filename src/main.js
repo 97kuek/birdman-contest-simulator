@@ -1,3 +1,4 @@
+import { isPowered } from './domain/aircraft-kind.js';
 import * as THREE from 'three';
 import { waterImpact } from './domain/water-entry.js';
 import { PLATFORM_YAW } from './domain/lake-waves.js';
@@ -311,8 +312,14 @@ async function start() {
     const exposure = .5 * frameSeconds * trials.motionRate;
     const visualTime = reduceMotion.matches ? 0 : trials.waveTime();
     // Bake the single opponent mesh before launch, away from the timing line.
-    if (!ghost && trials.hasGhost) {
+    if (trials.hasGhost && ghost?.aircraft !== current.model) {
+      if (ghost) {
+        ghost.mesh.removeFromParent();
+        ghost.mesh.geometry.dispose();
+        ghost.mesh.material.dispose();
+      }
       ghost = createTrialGhost(current.model);
+      ghost.aircraft = current.model;
       facility.add(ghost.mesh);
     }
     ghost?.update(sample, trials.gliding ? sample.ghost : null, view() !== 'pilot');
@@ -338,19 +345,21 @@ async function start() {
     sails.position.x=52*Math.sin(visualTime*.019);
     const windTime = sample?.windTime ?? sample?.t ?? 0;
     const offset = sample?.gustOffset ?? 0;
+    const fluctuation = !weather.field && weather.gustSpeed ? windAt(weatherMode, 150, windTime).headwind - weather.lakeWindSpeed : 0;
+    const angle = Math.atan2(weather.field?.cross ?? weather.crosswind ?? 0, weather.field?.head ?? weather.headwind ?? 1);
     // Reduced motion freezes decorative ripples, but the physical contact plane still follows the sample.
     const waveClock = reduceMotion.matches ? windTime : trials.surfaceTime(windTime);
     crewStyle?.setRain(weather.rain);
     if (trials.transportTime != null) sound.update(trials.soundPhase,sample,instruments,view(),Infinity,0,0,0,weather.rain);
-    club?.(weatherMode,windTime,offset,reduceMotion.matches);
-    flag.update(weatherMode, offset, windTime, visualTime);
+    club?.(weatherMode,waveClock,offset,visualTime);
+    flag.update(weatherMode, offset, waveClock, visualTime);
     if (trials.transportTime != null) {
       const night = weather.period === 'night';
       const render = (lens, focus) => {
         lens.updateWorldMatrix(true,false);
         focus.getWorldPosition(wheelPosition);
         setNight(night,landscape,wheelPosition,weather.rain,weather.period);
-        lake.update(lens,wheelPosition,{ visualTime,waveClock,weather,fluctuation:0,angle:0,offset,age:-1,
+        lake.update(lens,wheelPosition,{ visualTime,waveClock,weather,fluctuation,angle,offset,age:-1,
           platformYaw:facility.rotation.y,heading:0 });
         renderer.shadowMap.autoUpdate = true;
         lake.refreshReflection(true);
@@ -373,7 +382,7 @@ async function start() {
     current.crew.idle?.(!reduceMotion.matches && !shot && document.body.dataset.stage==='align' ? visualTime : null);
     crewStyle?.watchCourse(current.pilot,driver,visualTime,sample?.bank ?? 0,shot?.wing);
     const restoreCrew = cameraRig.showCrew(current.crew, shot);
-    if(marks?.group.visible)marks.project(camera,byId('course-pins'),trials.ringLeg);
+    if(marks?.group.visible)marks.project(camera,byId('course-pins'),trials.ringLeg,view()==='pilot');
     current.model.userData.exposeRotor?.(camera, sample?.rpm, exposure);
     const range = camera.position.distanceTo(boat.engineOrigin.getWorldPosition(motorPosition));
     listenerRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -396,11 +405,9 @@ async function start() {
       });
       lastImpactRun = run;
     }
-    const fluctuation = !weather.field && weather.gustSpeed ? windAt(weatherMode, 150, windTime).headwind - weather.lakeWindSpeed : 0;
-    const angle = Math.atan2(weather.field?.cross ?? weather.crosswind ?? 0, weather.field?.head ?? weather.headwind ?? 1);
     lake.update(camera, wheelPosition, {
       flight: !reduceMotion.matches && cues ? sample : null,
-      courseWind: trials.inGlideCourse, visualTime, waveClock, weather, fluctuation, angle, offset, age, splashes: sample?.splashes,
+      courseWind: trials.inGlideCourse || sample?.rampTravel != null, visualTime, waveClock, weather, fluctuation, angle, offset, age, splashes: sample?.splashes,
       platformYaw: facility.rotation.y, heading: sample?.heading ?? 0,
       semiSpan: cues ? (current.model.userData.wingSpan??25.1)*.5*Math.cos(sample.bank??0) : 0,
       skim: reduceMotion.matches ? 0 : cues?.skim ?? 0,
@@ -426,15 +433,18 @@ async function start() {
     } else if (id === 'qx25') {
       const [builder, template] = await Promise.all([import('./rendering/aircraft/qx25-model.js'), loadAircraftTemplate(id)]);
       model = builder.createQx25Aircraft(template);
-    } else if (id === 'ren') {
-      const [builder, template, {coachPortrait}] = await Promise.all([
-        import('./rendering/aircraft/ren-model.js'), loadAircraftTemplate(id), import('./rendering/crew-study/coach-portrait.js'),
+    } else if (isPowered(id)) {
+      const [builder, template, variant] = await Promise.all([
+        import('./rendering/aircraft/ren-model.js'), loadAircraftTemplate('ren'),
+        id === 'nagoya' && import('./rendering/aircraft/nagoya.js'),
       ]);
-      model = builder.createRenAircraft(template);
-      coachPortrait(renderer,driver,byId('coach-face'));
-      marks = createTrialBuoys();
-      enableReflection(marks.group);
-      facility.add(marks.group);
+      model = builder.createRenAircraft(template, id);
+      if (variant) variant.fitNagoya(model);
+      if (!marks) {
+        marks = createTrialBuoys();
+        enableReflection(marks.group);
+        facility.add(marks.group);
+      }
     }
     const previous = fleet.get(id);
     if (!previous) {

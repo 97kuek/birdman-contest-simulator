@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Matrix4, MeshBasicMaterial, Vector3 } from 'three';
+import { Matrix4, MeshBasicMaterial, PerspectiveCamera, ShaderLib, Vector3 } from 'three';
 import { terrainLighting } from '../src/rendering/terrain/assets.js';
 import { readHeadlessModel } from '../src/rendering/authored-models.js';
 import { addHarbour } from '../src/rendering/terrain/harbour.js';
-import { addLakefrontBuildings } from '../src/rendering/terrain/lakeside-architecture.js';
+import { addLakefrontBuildings, paintLakefrontFacades } from '../src/rendering/terrain/lakeside-architecture.js';
 
 test('松原の岸壁・田畑・建具を実際の地形メッシュ上に配置する', async () => {
   const group = await readHeadlessModel('biwa-scenery.glb.gz');
   addHarbour(group,new MeshBasicMaterial(),false);
   addLakefrontBuildings(group,false);
+  checkClub(group,false);
   for (const name of ['松原浜の低木と救助ボード','Matsubara inhabited windows','Matsubara architectural details',
     'Matsubara rice fields and tunnels','Matsubara regatta quay','Matsubara parked cars and launches',
     'Matsubara harbour trees','Matsubara teams on the beach']) {
@@ -31,6 +32,8 @@ test('松原の岸壁・田畑・建具を実際の地形メッシュ上に配�
 test('松原浜の天幕は一つの描画にまとめ、搬入路には張り出さない',async()=>{
   const scene=await readHeadlessModel('biwa-scenery.glb.gz');
   addHarbour(scene,new MeshBasicMaterial(),true);
+  addLakefrontBuildings(scene,true);
+  checkClub(scene,true);
   const cloth=scene.getObjectByName('松原浜の天幕と日よけ');
   const crowd=scene.getObjectByName('Matsubara teams on the beach');
   const shore=scene.getObjectByName('松原浜の低木と救助ボード');
@@ -58,3 +61,63 @@ test('松原浜の天幕は一つの描画にまとめ、搬入路には張り�
     assert.ok(Math.abs(v.getZ(i)-71)>10);
   }
 });
+
+
+// Compare both profiles on the same surveyed shoreline, before frustum culling.
+// The dedicated colour batches handle all public venues. Decks and pillars
+// are ordinary instances in the existing quay batch.
+function checkClub(scene,compact) {
+  const canopy=scene.getObjectByName('松原の翼屋根と湖畔テラス');
+  const glass=scene.getObjectByName('艇庫とカフェの灯り');
+  const lodges=scene.getObjectByName('ビワフロント_|_客室テラス・切妻の展望ラウンジ');
+  assert.ok(glass.material.userData.warmWindows);
+  for (const mesh of [canopy,glass]) {
+    const {position,color}=mesh.geometry.attributes;
+    assert.equal(position.count,color.count);
+    assert.ok(color.normalized);
+    assert.ok(position.array.every(Number.isFinite));
+    for (let i=0;i<position.count;i++) {
+      assert.ok(position.getY(i)>0);
+      assert.ok(Math.abs(position.getZ(i)-71)>12,'搬入路にかからない');
+    }
+    assert.ok(mesh.geometry.index.array.every(i=>i<position.count));
+  }
+  const clubFaces=(canopy.geometry.index.count+glass.geometry.index.count)/3;
+  assert.ok(clubFaces<(compact?1500:2200));
+  const faces=name=>{
+    const mesh=scene.getObjectByName(name);
+    return (mesh.geometry.index.count/3)*(mesh.isInstancedMesh?mesh.count:1);
+  };
+  const frontage=faces('Matsubara architectural details')+faces('Matsubara inhabited windows');
+  assert.ok(frontage<(compact?31000:78000));
+  const crowd=scene.getObjectByName('Matsubara teams on the beach');
+  assert.ok(crowd.count>=90 && faces(crowd.name)<(compact?13000:30000));
+  // The same crowd is visible from the platform, culled in the low-res
+  // reflection and recovered by a close-up. No copy of the crowd is needed.
+  const camera=new PerspectiveCamera(68,1.2,.1,5000);
+  camera.position.set(0,10,0);
+  camera.lookAt(174,2,71);
+  camera.updateMatrixWorld();
+  scene.updateMatrixWorld();
+  for (const [height,visible] of [[1440,true],[96,false],[900,true]]) {
+    camera.userData.renderHeight=height;
+    crowd.parent.update(camera);
+    assert.equal(crowd.visible,visible);
+  }
+  const people={...ShaderLib.basic,uniforms:{}};
+  crowd.material.onBeforeCompile(people);
+  assert.ok(people.uniforms.cheerPhase);
+  assert.match(people.vertexShader,/sin\(cheerPhase/);
+
+  paintLakefrontFacades(scene);
+  const hotel={...ShaderLib.standard,uniforms:{}};
+  lodges.material.onBeforeCompile(hotel);
+  assert.match(hotel.fragmentShader,/litRoom\*lodgeLight/);
+  const light=terrainLighting(scene,'#617a99');
+  const sun=new Vector3(-.87,.395,-.214).normalize();
+  light(true,sun);
+  assert.ok(glass.material.color.r>1 && hotel.uniforms.lodgeLight.value>0);
+  light(false,sun);
+  assert.equal(glass.material.color.r,1);
+  assert.equal(hotel.uniforms.lodgeLight.value,0);
+}

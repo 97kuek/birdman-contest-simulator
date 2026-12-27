@@ -1,3 +1,4 @@
+import { isPowered } from '../domain/aircraft-kind.js';
 import { grasp, turnPalm } from './crew-study/hands.js';
 import { drape } from './crew-study/fabric.js';
 import * as THREE from 'three';
@@ -23,17 +24,18 @@ export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
   const idle = waitingFaces(members);
 
   const releaseWheelAft = aircraftProfile(team).releaseWheelAft ?? 0;
-  const parkedTip = team === 'ren' ? parkedWing(aircraftProfile(team)).leftTip : 0;
+  const parkedTip = isPowered(team) ? parkedWing(aircraftProfile(team)).leftTip : 0;
   const fuselageCrew = team === 'qx25';
-  if (team === 'ren') {
+  if (isPowered(team)) {
     for (const member of members.filter(m => m.side)) member.line = createWingHandlingLine(model, member);
   }
   const stations = {
     ryukai: [{ lateral: 3.12, aft: 1.15, y: .535, z: .565 }, { lateral: .29, aft: 1.79, y: .34, z: 1.32 }],
     qx25: [{ lateral: .58, aft: 1.31, y: .38, z: .93, grip: .23 }, { lateral: .18, aft: 1.96, y: .43, z: 1.43 }],
-    ren: [{ lateral: 5.15, aft: .38, y: .84, z: .03 }, { lateral: .21, aft: 1.85, y: .62, z: 1.31 }],
+    ren: [{ lateral: 5.24, aft: 1.03, y: .84, z: .03 }, { lateral: .21, aft: 1.85, y: .62, z: 1.31 }],
   };
-  const [sideStation, rearStation] = stations[team];
+  const [sideStation, rearStation] = stations[isPowered(team) ? 'ren' : team];
+  const spanRatio = isPowered(team) ? aircraftProfile(team).span / aircraftProfile('ren').span : 1;
 
   function update(launch, elapsed, onFootfall) {
     const time = Math.min(elapsed, launch.duration + 1.1);
@@ -45,9 +47,10 @@ export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
     previousLaunch = launch;
     const cos = Math.cos(launch.heading), sin = Math.sin(launch.heading);
     for (const member of members) {
-      // At oblique headings the outside wing runner moves inboard onto the fan.
+      // The rope crew stay aft of the wires. On an angled run the outside
+      // runner must let go earlier instead of moving under a loaded wire.
       const station = member.side ? sideStation : rearStation;
-      const inboard = member.side && !fuselageCrew ? 1.65 * Math.abs(sin) + (member.line ? .24 : 0) : 0;
+      const inboard = member.side && !fuselageCrew && !member.line ? 1.65 * Math.abs(sin) : 0;
       const runner = launch.crew?.[member.side+1];
       const lateral = runner?.x ?? (member.side || 1) * (station.lateral - inboard);
       const aft = runner?.behind ?? station.aft - releaseWheelAft;
@@ -86,7 +89,7 @@ export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
           const back=runner.z*Math.cos(rolling.pitch)+high*Math.sin(rolling.pitch);
           arm.grip.set(across-lateral,rolling.height+lift-member.root.position.y,back-aft+.056).divideScalar(member.scale);
         }
-        if (member.line) holdLine(arm,member.side*.13);
+        if (member.line) holdLine(arm,member.side*.19);
       }
       // Ryukai's aft skin rises roughly 20 mm over the last 60 mm.
       // Centre the pads above it. The design rig supports the underside.
@@ -145,9 +148,13 @@ export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
       member.head.rotation.x+=.116*watch;
       expression(member.head, -glance*(1-watch), -.25*load+.42*watch,undefined,.28*unweight);
       if (member.line) {
-        // A removable handling line stays with the runner after release.
+        // On the Nagoya TT the loose end leaves with the wing.
+        if (team === 'nagoya') {
+          member.line.mesh.visible = time <= handoff.at;
+          if (!member.line.mesh.visible) continue;
+        }
         const tip = (member.side < 0 ? rolling.leftTip : rolling.rightTip) ?? parkedTip;
-        target.set((member.side * handlingStation - lateral) / member.scale,
+        target.set((member.side * handlingStation * spanRatio - lateral) / member.scale,
           (aircraftY + sparAt(handlingStation, tip) - member.root.position.y) / member.scale, -station.aft / member.scale);
         member.line.pose(target, relax, speed);
       }

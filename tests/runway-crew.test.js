@@ -15,7 +15,7 @@ import { createRunwayCrew, wingLineAnchor } from '../src/rendering/runway-crew.j
 import { rampSample } from '../src/application/flight-session.js';
 import { aircraftProfile } from '../src/domain/aircraft-profiles.js';
 import { poweredLaunch } from '../src/domain/powered-launch.js';
-import { sparAt, handlingStation, REN_STRUCTURE } from '../src/domain/ren-wing.js';
+import { sparAt, handlingStation, REN_STRUCTURE, spanRatio } from '../src/domain/ren-wing.js';
 import { catcherStations, waitingTeam, wingGripSpan, rearCatchPoints } from '../src/domain/runway-support.js';
 const [groundCrewModel, vanModel] = await Promise.all([readModel('ground-crew.glb'), readModel('chase-van.glb.gz')]);
 const cord = groundCrewModel.getObjectByName('WingHandlingLine');
@@ -314,6 +314,39 @@ test('聯の台上の索は斜め発進でも翼と両手につながり、離�
   assert.equal(crew.group.children[1].getObjectByName('翼の保持索'), undefined);
   crew.update(launch, 0);
   assert.ok(cordSection(crew.group.children[0], 0).y > cordSection(crew.group.children[0], .5).y);
+});
+
+test('斜めに走っても翼紐と両手は同じ高さの張線より外、翼係の足は台上に残る', () => {
+  const base=new Group(), v=new Vector3();
+  for (const id of ['ren','nagoya']) {
+    const profile=aircraftProfile(id);
+    const crew=createLaunchCrew(groundCrewModel,id);
+    for (const degrees of [-30,0,30]) {
+      const launch=poweredLaunch(profile,launchProfile(1,0,degrees,profile.deckClearance),'calm',0);
+      for (let t=0; t<launch.duration+1; t+=.1) {
+        crew.update(launch,t);
+        const pose=rampSample(launch,'calm',t,0,profile);
+        placeAircraft(base,pose);
+        for (const actor of crew.members) {
+          if(!actor.line)continue;
+          assert.ok(Math.abs(actor.root.position.x)<5.62);
+          if(t>actor.handoff.at)continue;
+          const tip=pose.wing[actor.side<0 ? 'leftTip' : 'rightTip'];
+          const top=sparAt(REN_STRUCTURE.wireStation,tip);
+          const mesh=actor.line.mesh, points=mesh.geometry.attributes.position;
+          // The flying wire goes from the frame at y=-.27 to the spar.
+          const outside=world=>{
+            const p=base.worldToLocal(world);
+            const fraction=Math.min(1,(p.y+.27)/(top+.27));
+            const x=.05+(REN_STRUCTURE.wireStation-.05)*fraction;
+            assert.ok(actor.side*p.x > x*spanRatio(profile)+.3);
+          };
+          for(const arm of actor.arms) outside(arm.end.getWorldPosition(v));
+          for(let j=0; j<points.count; j++)outside(mesh.localToWorld(v.fromBufferAttribute(points,j)));
+        }
+      }
+    }
+  }
 });
 
 test('右翼を擦って旋回しても走者の保持点と両手が一致し、刻み幅で制動が変わらない', () => {

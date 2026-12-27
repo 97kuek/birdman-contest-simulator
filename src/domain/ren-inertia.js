@@ -1,5 +1,5 @@
 import { AIR_DENSITY } from './atmosphere.js';
-import { dryWing, renBend, renLiftArm, renWingChord, rollAndBend, wingStations } from './ren-wing.js';
+import { dryWing, renBend, renLiftArm, renWingChord, rollAndBend, spanRatio, wingStations } from './ren-wing.js';
 
 // Thin-airfoil noncirculatory forces (Theodorsen). Per strip the virtual
 // mass acts at midchord. It changes acceleration, never weight or trim.
@@ -36,13 +36,18 @@ function airMoments() {
 const air = airMoments();
 
 export function renInertia(profile, density = AIR_DENSITY) {
+  // Integrate in reference-span coordinates: every strip is narrower by
+  // spanRatio and each factor of its lateral arm scales once more.
+  const span = spanRatio(profile);
+  density *= span;
   const added = density * air.mass;
-  const roll = density * air.roll;
+  const roll = density * air.roll * span ** 2;
+  const modal = dryWing.modalMass * span, heave = dryWing.heave * span;
   const wing = {
-    modalMass: dryWing.modalMass + density * air.modalMass,
-    coupling: dryWing.coupling + density * air.coupling,
+    modalMass: modal + density * air.modalMass,
+    coupling: (dryWing.coupling * span + density * air.coupling) * span,
   };
-  const h = dryWing.heave + density * air.heave, t = density * air.pitchBend;
+  const h = heave + density * air.heave, t = density * air.pitchBend;
   // Eliminate both bending accelerations. Symmetric bending couples to
   // heave and pitch; antisymmetric bending couples only to roll.
   const a = profile.mass + added - 2 * h * h / wing.modalMass;
@@ -50,7 +55,7 @@ export function renInertia(profile, density = AIR_DENSITY) {
   const d = profile.pitchInertia + density * air.pitch - 2 * t * t / wing.modalMass;
   const det = a * d - b * b;
   function rollResponse(torque, inertia, structure) {
-    const scale = dryWing.modalMass / wing.modalMass;
+    const scale = modal / wing.modalMass;
     return rollAndBend(torque, inertia + roll, {
       leftTipAcceleration: scale * structure.leftTipAcceleration,
       rightTipAcceleration: scale * structure.rightTipAcceleration,
@@ -76,13 +81,13 @@ export function renInertia(profile, density = AIR_DENSITY) {
     // The platform prescribes heave and pitch. Runway starters only
     // constrain the lateral motion, leaving the axle reactions to set pitch.
     const motion = ground ? { p: 0,
-      leftTipRate: dryWing.modalMass / wing.modalMass * structure.leftTipAcceleration,
-      rightTipRate: dryWing.modalMass / wing.modalMass * structure.rightTipAcceleration,
+      leftTipRate: modal / wing.modalMass * structure.leftTipAcceleration,
+      rightTipRate: modal / wing.modalMass * structure.rightTipAcceleration,
     } : rollResponse(torque, profile.rollInertia, structure);
     if (ground === true) return { ...motion, q: moment / profile.pitchInertia };
     // Undo the load model's prescribed base acceleration before solving
     // for actual common acceleration, including thrust, tail and drag.
-    const base = (dryWing.heave * (structure.normal - gravity)
+    const base = (heave * (structure.normal - gravity)
       + density * air.heave * speedTimesQ) / wing.modalMass;
     const sum = motion.leftTipRate + motion.rightTipRate + 2 * base;
     const f = force + added * speedTimesQ - h * sum;

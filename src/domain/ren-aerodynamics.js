@@ -3,7 +3,7 @@ import { liftingLine } from './lifting-line.js';
 import { airViscosity, AIR_DENSITY, REFERENCE_CELSIUS } from './atmosphere.js';
 import { POWERED_SPAN_EFFICIENCY as SPAN_EFFICIENCY } from './aerodynamic-lift.js';
 import { dae21, dae31, dae41, firstAngleDeg, reynolds } from './ren-section-data.js';
-import { renPanels, renWingChord, renLiftArm } from './ren-wing.js';
+import { halfSpan, spanRatio, renPanels, renWingChord, renLiftArm } from './ren-wing.js';
 import { clamp } from './simulation.js';
 import { GRAVITY, RADIANS_PER_DEGREE } from './units.js';
 
@@ -78,7 +78,10 @@ export function renAerodynamics(plane, density = AIR_DENSITY, celsius = REFERENC
   const rePerSpeed = density / airViscosity(celsius);
   const aspect = plane.span ** 2 / plane.area;
   const inducedFactor = 1 / (Math.PI * SPAN_EFFICIENCY * aspect);
-  const downwash = liftingLine(geometry, plane.span, inducedFactor, modes);
+  // Modal coordinates are span fractions on the reference outline. The
+  // actual moment arms and gust sampling positions need physical metres.
+  const scale = spanRatio(plane);
+  const downwash = liftingLine(geometry, 2 * halfSpan, inducedFactor, modes);
   const designPressure = .5 * AIR_DENSITY * plane.speed ** 2;
   const designCL = plane.mass * GRAVITY / (designPressure * plane.area);
   const referenceInduction = designCL * inducedFactor;
@@ -171,7 +174,9 @@ export function renAerodynamics(plane, density = AIR_DENSITY, celsius = REFERENC
         coefficients(angle, rePerSpeed * speed * chord, cell);
       return cell.cl + cell.slope * (pos - cell.index) - reference.cl;
     }
-    return { ...panel, area, forces, circulation };
+    return { ...panel, area, forces, circulation,
+      start: panel.start * scale, end: panel.end * scale, arm: panel.arm * scale,
+      beyondWire: panel.beyondWire * scale, slope: panel.slope / scale, bendSlope: panel.bendSlope / scale };
   });
   if (residualArea < 0) throw new RangeError('Wing drag exceeds the documented cruise thrust');
   const bodyDrag = speed => .5 * density * speed ** 2 * residualArea;
@@ -181,7 +186,7 @@ export function renAerodynamics(plane, density = AIR_DENSITY, celsius = REFERENC
   // Approximate dCL/dα by 2π with the initial 1/2 Jones response.
   // Solve (I + K D) w_next = K (g(w) + D w). D cancels at convergence.
   const slopes = panels.map(p => Math.PI * p.area / plane.area);
-  const precondition = liftingLine(geometry, plane.span, inducedFactor, modes, slopes);
+  const precondition = liftingLine(geometry, 2 * halfSpan, inducedFactor, modes, slopes);
   const cell = () => ({ index: -2, cl: 0, slope: 0 });
   const stations = panels.flatMap(panel => [-1, 1].map(sign => ({
     panel, sign, wash: 0, lower: 0, upper: 0, slope: 0, intercept: 0, cell: cell(), motionCell: cell(), speed: 0, alpha: 0,

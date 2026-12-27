@@ -1,3 +1,4 @@
+import { isPowered } from '../domain/aircraft-kind.js';
 import { toCm } from './marks.js';
 import { openingGain } from './glide-skills.js';
 import { flyingSkills, glideNote, glideTrace, readTrace } from './glide-review.js';
@@ -59,12 +60,12 @@ export class FlightRecords {
     const best = Math.max(prior ?? 0, cm);
     const personal = prior === null ? 'first' : cm > prior ? 'improved' : cm === prior ? 'tied' : 'below';
     let official = null;
-    if (run.aircraftId !== 'ren' && run.aircraftId !== 'custom') {
+    if (!isPowered(run.aircraftId) && run.aircraftId !== 'custom') {
       if (cm > GLIDER_RECORDS.allTime) official = 'allTime';
       else if (cm > GLIDER_RECORDS.winner2026) official = 'winner2026';
     }
     const score = { metres, personal, best, official };
-    if (run.aircraftId !== 'ren') {
+    if (!isPowered(run.aircraftId)) {
       if (personal === 'improved') score.gain = cm-prior;
       const lastKey = key + '.last';
       const previous = this.#read(lastKey, this.#last);

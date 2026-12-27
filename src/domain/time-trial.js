@@ -11,7 +11,7 @@ function route(id,line,metres) {
 }
 export const timeTrial = route('tt',150,500);
 const short = route('tt200',65,200), middle = route('tt350',100,350);
-export const trialVersion = 'trial-v3';
+export const trialVersion = 'trial-v4';
 export const trialById = id => id==='tt200' ? short : id==='tt350' ? middle : id==='tt' ? timeTrial : null;
 export const trialFor = weather => weather.endsWith('-easy') ? short : weather.endsWith('-normal') ? middle : timeTrial;
 

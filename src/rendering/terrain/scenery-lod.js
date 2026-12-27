@@ -56,6 +56,19 @@ class SceneryCell extends LOD {
   }
 }
 
+// The shore furnishings are authored directly in venue space. Unlike the
+// survey fields they are already one batch per feature, so retain the buffers
+// and only choose visibility for each camera (including the smaller mirror).
+export function addShoreDetail(group, mesh, radius) {
+  const source=mesh.isInstancedMesh ? mesh : mesh.geometry;
+  source.computeBoundingBox();
+  const cell=new SceneryCell();
+  cell.bounds=cell.cullBounds=source.boundingBox;
+  cell.instanceRadius=radius;
+  cell.addLevel(mesh,0);
+  group.add(cell);
+}
+
 function inView(camera, localToView, bounds) {
   clip.multiplyMatrices(camera.projectionMatrix, localToView);
   return frustum.setFromProjectionMatrix(clip).intersectsBox(bounds);

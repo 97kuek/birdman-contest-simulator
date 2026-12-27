@@ -17,7 +17,9 @@ export function bindPedalControls(advanceToInputTime) {
     if (locked!==exhausted) display(exhausted ? null : cruise);
     for(const button of buttons)button.disabled=exhausted;
     meter.setAttribute('aria-valuenow',String(count));
-    meter.style.setProperty('--charge',count/100);
+    const fill=exhausted ? Math.min(1,fraction/recoveryFraction) : count/100;
+    meter.setAttribute('aria-valuetext',exhausted ? '回復中 '+Math.round(100*fill)+'%' : count+'%');
+    meter.style.setProperty('--charge',fill);
     panel.dataset.tired=count<recoveryFraction*100 ? 'yes' : 'no';
     meter.dataset.level=count<=5?'empty':count<=recoveryFraction*100?'low':'ready';
     byId('sprint-left').textContent=exhausted ? '回復中' : 'スタミナ　'+count+'%';
@@ -57,6 +59,6 @@ export function bindPedalControls(advanceToInputTime) {
       display(cruise);
       update(fraction);
     },
-    get watts() { return panel.hidden ? undefined : paceWatts[selected?.dataset.pedal ?? 'cruise']; },
+    get watts() { return !selected || panel.hidden || selected===cruise ? undefined : paceWatts[selected.dataset.pedal]; },
   };
 }

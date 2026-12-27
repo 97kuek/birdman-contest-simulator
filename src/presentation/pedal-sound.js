@@ -28,7 +28,7 @@ export function createPedalSound(context, destination) {
   const chain = voice(t => {
     // A short metallic contact at each roller, accented with alternating strokes.
     const tooth = (t * 44) % 1;
-    const stroke = .60 + .40 * Math.cos(4 * Math.PI * t);
+    const stroke = (.63+.37*Math.cos(4*Math.PI*t))*(.89+.11*Math.sin(Math.PI*t));
     const noise = Math.random() * 2 - 1;
     chainNoise += .055 * (noise - chainNoise);
     const click = Math.exp(-5 * tooth) * (.16 * Math.sin(2 * Math.PI * 8 * tooth) + .36 * chainNoise);
@@ -52,7 +52,11 @@ export function createPedalSound(context, destination) {
     const strength = Math.sqrt(Math.max(0, watts) / paceWatts.cruise);
     const fatigue=Math.max(0,1-stamina(reserve)/.3);
     set(breathing,.95+.46*fatigue, rpm>0 ? .095*fatigue*range*range : 0);
-    set(propeller, rate, Math.min(1.5, rate ** 1.5) * (.048+.028*strength) * range);
-    set(chain, cadence / 60, cadence > 0 ? .15 * Math.min(1.35, strength) * range : 0);
+    // Chain comes forward on the power stroke. Let the air take over on
+    // long cruise legs, even at the same pedal cadence.
+    const surge=Math.max(0,Math.min(1,(watts-paceWatts.cruise)/170));
+    const drift=1+.068*Math.sin(context.currentTime*1.63)+.044*Math.sin(context.currentTime*2.11);
+    set(propeller, rate, Math.min(1.5, rate ** 1.5) * (.037+.022*strength) * range * drift);
+    set(chain, cadence / 60, cadence > 0 ? (.074+.042*surge) * Math.min(1.35,strength) * range * drift : 0);
   };
 }

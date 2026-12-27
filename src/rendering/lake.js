@@ -245,35 +245,34 @@ export function addLakeAndSky(scene, compact = false, reflectionWidth = phone ? 
         }
         mist=mix(mist,vec3(.37,.46,.52),rainScene);
         water=mix(water,mist,1.-exp(-dist*mix(.00019,.00047,rainScene)));
-        // Advect irregular flecks on the mean wind, turning each one
-        // into the local flow. Using a cell-relative axis avoids shearing
-        // the entire lake when one patch of wind veers.
+        // Short streaks move with the local flow, even when a cross-gust
+        // reverses the mean drift. Reset each at zero opacity. Multiplying
+        // the full clock by local speed would make them jump in gusts.
         if(courseWind>0. && speed>.08 && dist<130. && across<.54) {
-          vec2 grid=(p-drift*(advection*meanWind))*.23;
+          vec2 grid=p*.13;
           vec2 cell=floor(grid);
           float seed=hash(cell);
-          vec2 centre=.5+.34*(vec2(seed,hash(cell+8.))-.5);
-          vec2 local=fract(grid)-centre;
+          float age=fract(clockTime*.4+seed);
+          float travel=min(.52,speed*.325);
+          vec2 centre=.5+.08*(vec2(seed,hash(cell+8.))-.5);
+          vec2 local=fract(grid)-centre-patchAxis*((age-.5)*travel);
           float along=dot(local,patchAxis);
-          float side=dot(local,vec2(-patchAxis.y,patchAxis.x))+.13*chop.y;
-          float head=smoothstep(-.29,.13,along)*(1.-smoothstep(.13,.24,along));
-          // The bright end points downwind. Small transverse crests peel
-          // off it, so even an oblique view can distinguish head and tail.
-          float width=(.013+.018*seed)*(.69+head*.62)+across*.08;
+          float side=dot(local,vec2(-patchAxis.y,patchAxis.x))+.06*chop.y;
+          float head=smoothstep(-.21,.11,along)*(1.-smoothstep(.11,.15,along));
+          // The bright, blunt end points downwind. A shorter companion
+          // breaks up the taper and keeps its direction visible side-on.
+          float width=(.007+.012*seed)*(.59+head*.98)+across*.056;
           float thread=1.-smoothstep(.0,width,abs(side));
-          float neighbour=1.-smoothstep(.0,width,abs(side-.053));
-          float fleck=head*(thread+.52*neighbour)*(1.-smoothstep(.26,.33,length(local)));
+          float neighbour=1.-smoothstep(.0,width,abs(side-.038));
+          float fleck=head*(thread+.65*neighbour*(1.-smoothstep(.012,.074,along)));
           float visible=(1.-smoothstep(55.,130.,dist))*(1.-smoothstep(.14,.54,across));
-          float strength=visible*breeze*(.33+.67*lanes+.62*gustLane)*(.48+.52*seed);
-          float phase=along*7.-advection*.54+seed;
-          float ridge=1.-smoothstep(.05,.28,abs(fract(phase)-.5));
-          float wake=head*(1.-smoothstep(.01,.129,abs(side)));
-          fleck+=.42*ridge*wake*(1.-smoothstep(.07,.23,across))*gustLane;
+          float life=smoothstep(0.,.22,age)*(1.-smoothstep(.78,1.,age));
+          float strength=visible*life*(.25+.75*breeze)*(.68+.54*lanes+.45*gustLane);
           // Match the panel chevrons. The vertical component is the
           // advected field ahead, before the airframe meets each patch.
           float lift=smoothstep(.035,.17,flow.z);
           float sink=smoothstep(.035,.17,-flow.z);
-          vec3 threadLight=mix(vec3(.32,.46,.49),vec3(.17,.86,.61),lift);
+          vec3 threadLight=mix(vec3(.47,.66,.71),vec3(.17,.86,.61),lift);
           threadLight=mix(threadLight,vec3(.73,.48,.19),sink);
           water+=threadLight*mix(1.,.25,nightScene)*fleck*strength;
           float current=visible*(.35+.65*lanes);
@@ -486,7 +485,7 @@ export function addLakeAndSky(scene, compact = false, reflectionWidth = phone ? 
       uniforms.skim.value=skim;
       const yaw=platformYaw-heading;
       uniforms.foil.value.set(Math.cos(yaw),-Math.sin(yaw),semiSpan,Math.max(0,focus.y));
-      drizzle(camera,visualTime,weather,platformYaw);
+      drizzle(camera,visualTime,weather,platformYaw,waveClock,offset);
       setWindField(uniforms, weather.field, waveClock, offset);
       uniforms.windPlatform.value.set(Math.cos(platformYaw),Math.sin(platformYaw));
       uniforms.waveClock.value = waveClock;

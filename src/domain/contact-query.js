@@ -42,10 +42,10 @@ function deflect([z, y, x], angle, fin) {
 export function createContactQuery(hull) {
   const fixed = shortlist(hull.bodyFixed);
   const fin = shortlist(hull.fin), elevator = shortlist(hull.elevator);
-  return (pitch, bank, rudderDeg, elevatorDeg, wing) => {
+  return (pitch, bank, rudderDeg, elevatorDeg, wing, speed) => {
     if (!wing || !hull.wings || !hull.bodySpatial || !hull.bodyFixed ||
         (!bank && !(rudderDeg && hull.fin) && !(elevatorDeg && hull.elevator))) {
-      return geometryAt(pitch, hullAtControls(hull, rudderDeg, elevatorDeg, wing), bank);
+      return geometryAt(pitch, hullAtControls(hull, rudderDeg, elevatorDeg, wing, speed), bank);
     }
     const sp = Math.sin(pitch), cp = Math.cos(pitch), sb = Math.sin(bank), cb = Math.cos(bank);
     const down = [sp, -cb*cp, sb*cp], aft = [cp, cb*sp, -sb*sp];
@@ -55,6 +55,6 @@ export function createContactQuery(hull) {
     const plane = e ? elevator(deflect(down, e, false), deflect(aft, e, false)) : elevator(down, aft);
     const parts = { bodyFixed, fin: tail, elevator: plane, wings: hull.wings,
       hingeZ: hull.hingeZ, elevatorHingeZ: hull.elevatorHingeZ, elevatorHingeUp: hull.elevatorHingeUp };
-    return geometryAt(pitch, hullAtControls(parts, rudderDeg, elevatorDeg, wing), bank);
+    return geometryAt(pitch, hullAtControls(parts, rudderDeg, elevatorDeg, wing, speed), bank);
   };
 }

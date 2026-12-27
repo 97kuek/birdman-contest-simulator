@@ -1,10 +1,9 @@
 import { clamp } from './simulation.js';
 // Reduced-order response of an outer panel still attached by film and wires.
 // Fold is signed and normalized to the angle shared by the mesh and contact hull.
-import { wingFoldDirection } from './wing-contact.js';
+import { wingFoldDirection, MAX_WING_FOLD as MAX_ANGLE } from './wing-contact.js';
 import { GRAVITY } from './units.js';
 
-const MAX_ANGLE = Math.PI / 3;
 const RESPONSE_SECONDS = .045;
 // Effective buoyant area and mass of a flooded outer panel are unmeasured.
 // At 0.10 m immersion the restoring acceleration balances its own weight.

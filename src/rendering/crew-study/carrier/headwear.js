@@ -46,6 +46,10 @@ export function headwear(add,person,far){
       const a=u*tau,t=.11+.14*cos(a);
       return [-.177*sin(a)*cos(t)*(1-.28*v),.017+.197*sin(t)-.012*v,-.184*cos(a)*cos(t)*(1-.28*v)];
     },true,true),navy,shell);
+    // Short flexible boom, foam windscreen and ear pad on the lake guide.
+    add(ellipsoid(-.163,-.048,-.012,.031,.048,.038,12),navy,shell);
+    add(piping([[-.17,-.058,-.031],[-.171,-.107,-.083],[-.134,-.128,-.136],[-.077,-.134,-.168]],.006,6),navy,shell);
+    add(ellipsoid(-.073,-.134,-.17,.025,.014,.015,10),'#303548',shell);
     add(ellipsoid(0,.128,-.153,.029,.025,.012,12),trim);
   }
   if(accent==='specs'||accent==='shades'){
@@ -55,7 +59,7 @@ export function headwear(add,person,far){
       const point=(u,v)=>[x+.043*cos(tau*u)*v,-.045+.037*sin(tau*u)*v,-.174+s*.013*cos(tau*u)*v];
       const ring=Array.from({length:25},(_,i)=>point(i/24,1));
       add(piping(ring,.0038,5),navy,shell);
-      if(shades)add(grid(24,3,point),(x,y)=>color('#14213c').lerp(color('#259ead'),Math.max(0,(y+.055)*16)),shell);
+      if(shades)add(grid(24,3,point),(x,y)=>color('#15418c').lerp(color('#4ea4f6'),Math.min(1,Math.max(0,(-y-.012)*15))),shell);
       add(piping([[s*.099,-.045,-.161],[s*.134,-.039,-.103],[s*.147,-.032,-.014]],.0045,5),navy,shell);
     }
     add(piping([[-.015,-.045,-.187],[0,-.041,-.184],[.015,-.045,-.187]],.004,5),navy,shell);

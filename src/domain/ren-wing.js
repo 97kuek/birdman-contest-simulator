@@ -2,6 +2,9 @@
 // from the centreline. Height and local slope describe the same curved wing.
 const rootSlope = Math.tan(4 * Math.PI / 180);
 export const halfSpan = 16.1;
+// Retain the ordinate, chord and mass per metre at each span fraction.
+// Only the lateral coordinate changes on the short-span trial aircraft.
+export const spanRatio = plane => plane.span / (2 * halfSpan);
 const tipBend = 1.43, bendExponent = 2.5;
 
 export const renBend = arm => (arm / halfSpan) ** bendExponent;
@@ -38,6 +41,12 @@ export const REN_STRUCTURE = Object.freeze({
   trimTip: tipBend, halfMass: .45 * 33.2 / 2, damping: .22,
 });
 
+// Game estimate for the unsupported TT wing. The inboard 40 cm on
+// each side is the rigid centre fitting. Dimensions are in metres.
+export const NAGOYA_SPAR = Object.freeze({ span: 26, root: .4 });
+export const cantileverCut = NAGOYA_SPAR.root / spanRatio(NAGOYA_SPAR);
+export const wingHinge = plane => plane.cantilever ? NAGOYA_SPAR.root : REN_STRUCTURE.wireStation * spanRatio(plane);
+
 // Outboard of the guy-wire eye. The runners stay on the 12 m deck.
 export const handlingStation = REN_STRUCTURE.wireStation + 1.2;
 
@@ -67,8 +76,23 @@ const liftBend = renPanels.reduce((sum, panel) => sum + 2 * panel.fraction * pan
 const liftArm = renPanels.reduce((sum, panel) => sum + 2 * panel.fraction * panel.beyondWire, 0);
 // Integral of the linearly tapered mass distribution (1 - .8*x)/.6
 // times the unsupported arm, from the wire to the tip.
-const outside = 1 - wire / halfSpan;
-const massArm = halfSpan * outside**2 * (.1 + .8 * outside / 6) / .6;
+function massLever(cut) {
+  const outside = 1 - cut / halfSpan;
+  return halfSpan * outside**2 * (.1 + .8 * outside / 6) / .6;
+}
+const massArm = massLever(wire);
+const freePanel = panelGeometry(cantileverCut,halfSpan);
+const rootLiftArm = 2 * freePanel.fraction * (freePanel.arm - cantileverCut);
+const rootMassArm = massLever(cantileverCut);
+
+// Only the fraction of the innermost strip outside the centre fitting
+// contributes to its bending moment and loses lift when it folds.
+export function cantileverSection(panel) {
+  const outer = panel.start < cantileverCut ? panelGeometry(cantileverCut,panel.end) : panel;
+  const fraction = outer.fraction / panel.fraction;
+  return { momentArm: fraction * (outer.arm - cantileverCut), fold: fraction };
+}
+export const cantileverFraction = freePanel.fraction;
 
 // Integrate the same mass taper against x^n (x = span fraction).
 const massIntegral = n => (1 / (n + 1) - .8 / (n + 2)) / .6;
@@ -89,8 +113,8 @@ export function rollAndBend(torque, inertia, structure, wing = dryWing) {
   return { p, leftTipRate: left - reaction, rightTipRate: right + reaction };
 }
 
-export function renBendStiffness(mass, gravity) {
-  return (mass * gravity / 2 * liftBend - REN_STRUCTURE.halfMass * gravity * massBend) / REN_STRUCTURE.trimTip;
+export function renBendStiffness(mass, gravity, scale = 1) {
+  return (mass * gravity / 2 * liftBend - REN_STRUCTURE.halfMass * scale * gravity * massBend) / REN_STRUCTURE.trimTip;
 }
 
 // The same load envelope applies to the static reference and resolved motion.
@@ -104,19 +128,21 @@ export function assessRenStrength(s) {
   return s;
 }
 
-export function createRenWingModel(mass, gravity) {
+export function createRenWingModel(mass, gravity, scale = 1, cantilever = false) {
   const halfWeight = mass * gravity / 2;
-  const reference = halfWeight * liftArm - REN_STRUCTURE.halfMass * gravity * massArm;
+  const wingMass = REN_STRUCTURE.halfMass * scale;
+  const dryArm = cantilever ? rootMassArm : massArm;
+  const reference = (halfWeight * (cantilever ? rootLiftArm : liftArm) - wingMass * gravity * dryArm) * scale;
   const ultimate = REN_STRUCTURE.limitLoad * REN_STRUCTURE.ultimateToLimit;
   const capacity = reference * ultimate;
   // Net positive load carried into the fuselage by the spar and wires
   // together. The reference load excludes the mass of the wing itself.
-  const supportCapacity = (halfWeight - REN_STRUCTURE.halfMass * gravity) * ultimate;
-  const stiffness = renBendStiffness(mass, gravity);
-  const omega = Math.sqrt(stiffness / modalMass);
+  const supportCapacity = (halfWeight - wingMass * gravity) * ultimate;
+  const stiffness = renBendStiffness(mass, gravity, scale);
+  const omega = Math.sqrt(stiffness / (modalMass * scale));
   function acceleration(mode, normal, tip = 0, velocity = 0) {
     // Tip displacement is relative to the published free-flight outline.
-    const target = (mode - REN_STRUCTURE.halfMass * normal * massBend) / stiffness - REN_STRUCTURE.trimTip;
+    const target = (mode - wingMass * normal * massBend) / stiffness - REN_STRUCTURE.trimTip;
     return omega * (omega * (target - tip) - 2 * REN_STRUCTURE.damping * velocity);
   }
   return (left, right, state, deferStrength = false) => {
@@ -125,9 +151,10 @@ export function createRenWingModel(mass, gravity) {
       rightTipAcceleration: acceleration(right.mode, normal, state.rightTip, state.rightTipRate),
       leftTwist: 0, rightTwist: 0, limitMoment: capacity, supportCapacity };
     if (deferStrength) return s;
-    const weight = REN_STRUCTURE.halfMass * normal;
-    s.leftMoment = left.bending - weight * massArm;
-    s.rightMoment = right.bending - weight * massArm;
+    const weight = wingMass * normal;
+    s.leftMoment = left.bending - weight * dryArm * scale;
+    s.rightMoment = right.bending - weight * dryArm * scale;
+    if (cantilever) s.leftTension = s.rightTension = 0;
     s.leftSupport = -left.z - weight;
     s.rightSupport = -right.z - weight;
     return assessRenStrength(s);

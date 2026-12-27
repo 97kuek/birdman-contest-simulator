@@ -2,7 +2,7 @@
 // the tip. The assumed material data affect diagnostics only.
 import { wingGripSpan } from './runway-support.js';
 import { wingStrips } from './ren-inertia.js';
-import { runwayLine, assessRenStrength, halfSpan, panelGeometry, renLiftArm, renPanels, REN_STRUCTURE,
+import { runwayLine, assessRenStrength, halfSpan, panelGeometry, renLiftArm, renPanels, REN_STRUCTURE, cantileverCut,
   renSparHeight, renSparOutboardSlope } from './ren-wing.js';
 
 const pickup = REN_STRUCTURE.wireStation;
@@ -29,7 +29,7 @@ for (let i = 1; stations[i] <= pickup; i++) {
 }
 
 function buildCuts() {
-  const locations = [...stations, ...integration.map(s => s.y)];
+  const locations = [...stations, cantileverCut, ...integration.map(s => s.y)];
   const strips = [];
   wingStrips((arm, chord, bend, width, volume) => {
     const dm = REN_STRUCTURE.halfMass * (1 - .8 * arm / halfSpan) * width / (.6 * halfSpan);
@@ -115,12 +115,16 @@ export function createRenSpar({ sparE = 70e9, thickness = .001, wireE = 100e9, s
 
 export const renSpar = createRenSpar();
 
-export function recoverRenLoads(loads, motion, gravity, speedTimesQ, density) {
+export function recoverRenLoads(loads, motion, gravity, speedTimesQ, density, scale = 1, cantilever = false) {
+  // Influence rows use the reference span. Scale distributed masses with
+  // their strip widths, and the roll acceleration with the physical arm.
+  density *= scale;
   function recover(f, roll, tip) {
+    roll *= scale;
     f[line] = -(loads.pull ?? 0);
-    f[dry] = -motion.normal - gravity;
-    f[dry + 1] = -roll;
-    f[dry + 2] = -tip;
+    f[dry] = (-motion.normal - gravity) * scale;
+    f[dry + 1] = -roll * scale;
+    f[dry + 2] = -tip * scale;
     f[air] = density * (speedTimesQ - motion.normal);
     f[air + 1] = -density * roll;
     f[air + 2] = -density * tip;
@@ -133,9 +137,10 @@ export function recoverRenLoads(loads, motion, gravity, speedTimesQ, density) {
   recover(r, -motion.p, motion.rightTipRate);
   s.leftSupport = dot(root.shear, l);
   s.rightSupport = dot(root.shear, r);
-  s.leftMoment = dot(outer.moment, l);
-  s.rightMoment = dot(outer.moment, r);
-  s.leftTension = renSpar.tension(l);
-  s.rightTension = renSpar.tension(r);
+  const cut = cantilever ? influences.get(cantileverCut) : outer;
+  s.leftMoment = dot(cut.moment, l) * scale;
+  s.rightMoment = dot(cut.moment, r) * scale;
+  s.leftTension = cantilever ? 0 : renSpar.tension(l);
+  s.rightTension = cantilever ? 0 : renSpar.tension(r);
   assessRenStrength(s);
 }

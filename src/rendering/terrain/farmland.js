@@ -115,7 +115,7 @@ export function addFarmland(group, height, frame, grove, phone) {
 
   // Continue the wooded slopes down the eastern ridge, around the roofs
   // where the higher resolution forest mesh ends.
-  const stride=phone?11:7;
+  const stride=phone?17:12;
   for(let x=790;x<1280;x+=stride) for(let z=790;z<1300;z+=stride) {
     const u=x+random()*stride,v=z+random()*stride;
     if(height(u,v)<8 || (u>965 && u<995 && v>1131 && v<1158)) continue;

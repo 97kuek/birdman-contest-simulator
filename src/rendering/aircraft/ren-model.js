@@ -8,6 +8,8 @@ import { matchingParts } from './model.js';
 import { bindTyre } from './tyre.js';
 import { paintedParts } from '../painted-parts.js';
 import { bindWingFlex } from './wing-flex.js';
+import { strutFairings } from './strut-fairing.js';
+import { cowlDetail } from './ren-shell.js';
 
 function bindPedals(root) {
   const crank = root.getObjectByName('pedal-crank');
@@ -60,11 +62,10 @@ function bindPedals(root) {
   };
 }
 
-function bindControls(root) {
+function bindControls(root, profile) {
   const bar = root.getObjectByName('ren-control-bar');
   const [shoulders, wrists, uppers, lowers] = ['ren-shoulder', 'ren-wrist', 'ren-upper-arm', 'ren-forearm']
     .map(name => matchingParts(root, name));
-  const profile = aircraftProfile('ren');
   const pitchRatio = bar.userData.pitchTravelDeg / profile.elevatorLimitDeg;
   const yawRatio = bar.userData.yawTravelDeg / profile.rudderLimitDeg;
   const poseArm = armSolver(new THREE.Vector3(0, 1, 0));
@@ -91,10 +92,11 @@ function bindControls(root) {
 
 // Continuous canopy edge with a padded brow and latch plates. Keep these
 // visual pieces out of both the collision hull and the wing load model.
-let sill;
+let sillTemplate;
 function cockpitFrame() {
-  if (sill) return sill.clone();
-  const {line,box,finish}=paintedParts();
+  if (sillTemplate) return sillTemplate.clone();
+  const {line,box,paint,finish}=paintedParts();
+  cowlDetail(paint);
   const rail=[[.257,.343,-1.03],[.29,.448,-.68],[.305,.567,-.30],
     [.308,.634,.05],[.286,.646,.45],[.254,.641,.71]];
   for(const side of [-1,1]) {
@@ -105,38 +107,29 @@ function cockpitFrame() {
       box(0x164564,x,y,z,.036,.034,.05,.006);
   }
   line(0x204562,.016,[[-.257,.343,-1.03],[0,.39,-1.03],[.257,.343,-1.03]]);
-  sill=new THREE.Mesh(finish(),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.61}));
+  const sill=new THREE.Mesh(finish(),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.61}));
   sill.name='ren-canopy-sill';
   sill.userData.excludeFromHull=true;
+  sillTemplate=sill;
   return sill.clone();
 }
 
-export function createRenAircraft(template) {
+export function createRenAircraft(template, id='ren') {
   const root = clone(template);
-  root.add(cockpitFrame());
-  const profile = aircraftProfile('ren');
+
+  const profile = aircraftProfile(id);
   root.userData.rollingClearance = profile.deckClearance;
   root.userData.wingSpan = profile.span;
-  // Cabin tape and canopy laminations are only millimetres wide.
-  const trim = root.getObjectByName('ren-cockpit-frame-laminates');
-  const cabin = new THREE.LOD();
-  trim.parent.add(cabin);
-  cabin.addLevel(trim, 0);
-  cabin.addLevel(new THREE.Group(), 16, .1);
-  // The upper hoops and their tape intersect the pilot's sightline. Hide
-  // the LOD parent so its automatic distance update cannot undo the cut.
-  // Keep the load-bearing carbon post between the nose and propeller shaft.
-  const upperFrame = ['ren-cockpit-frame-', 'ren-cockpit-frame-foam']
-    .map(name => root.getObjectByName(name));
-  root.userData.showCanopyFrame = visible => {
-    cabin.visible = visible;
-    for (const piece of upperFrame) piece.visible = visible;
-  };
+  if (id === 'nagoya') {
+    // Remove the stays before binding the flex rig and extracting the
+    // contact hull. Only the short handling lines remain.
+    for (const wire of root.getObjectsByProperty('name', '-wire')) wire.removeFromParent();
+  } else fitRenCabin(root);
   const poseWing = bindWingFlex(root), poseLegs = bindPedals(root);
   const [front, rear] = matchingParts(root, 'landing-wheel').map(bindTyre);
   const rotor = root.getObjectByName('propeller');
   root.userData.exposeRotor = bindPropellerExposure(rotor);
-  const poseControls = bindControls(root);
+  const poseControls = bindControls(root, profile);
   root.getObjectByName('pilot').userData.setBodyOffset = () => {};
   root.userData.poseMechanisms = sample => {
     poseWing(sample);
@@ -149,4 +142,26 @@ export function createRenAircraft(template) {
   };
   root.userData.poseMechanisms({});
   return root;
+}
+
+function fitRenCabin(root) {
+  root.add(cockpitFrame());
+  // Cabin tape and canopy laminations are only millimetres wide.
+  const trim = root.getObjectByName('ren-cockpit-frame-laminates');
+  const cabin = new THREE.LOD();
+  trim.parent.add(cabin);
+  cabin.addLevel(trim, 0);
+  cabin.addLevel(new THREE.Group(), 16, .1);
+  // Both strut fairings stay on in the cockpit. Replace the two original
+  // ellipsoids in the same draw, leaving the internal tubes in place.
+  const foam = root.getObjectByName('ren-cockpit-frame-foam');
+  foam.geometry = strutFairings();
+  foam.material = foam.material.clone();
+  foam.material.vertexColors = true;
+  // Hide the LOD parent so distance changes cannot bring the hoops back.
+  const upperFrame = root.getObjectByName('ren-cockpit-frame-');
+  root.userData.showCanopyFrame = visible => {
+    cabin.visible = visible;
+    upperFrame.visible = visible;
+  };
 }

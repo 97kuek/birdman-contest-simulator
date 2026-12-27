@@ -1,3 +1,4 @@
+import { isPowered } from '../domain/aircraft-kind.js';
 import { heldCommand } from '../domain/control-travel.js';
 import { RADIANS_PER_DEGREE as rad } from '../domain/units.js';
 import { flareWindow, pilotMarks } from './glide-skills.js';
@@ -41,7 +42,7 @@ function goodMoment(mark, s) {
 // same elapsed time. cruise: design speed for the pilot marks.
 export function decisiveMoment(run, { last, cruise } = {}) {
   const samples = run?.samples;
-  if (!Array.isArray(samples) || samples.length < 3 || run.aircraftId === 'ren' || !(run.duration > 1) ||
+  if (!Array.isArray(samples) || samples.length < 3 || isPowered(run.aircraftId) || !(run.duration > 1) ||
       !samples.every(s => Number.isFinite(s?.t) && Number.isFinite(s.height))) return null;
   const inputs = Array.isArray(run.inputs) ? run.inputs : [];
   const turns = Array.isArray(run.turnInputs) ? run.turnInputs : [];

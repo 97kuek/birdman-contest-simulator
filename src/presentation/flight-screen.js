@@ -1,3 +1,4 @@
+import { isPowered } from '../domain/aircraft-kind.js';
 import { toCm } from '../application/marks.js';
 import { MAX_LAUNCH_HEADING_DEGREES, WATER_RUNOUT_SECONDS } from '../domain/flight.js';
 import { cruiseBand } from '../domain/glide-state.js';
@@ -9,10 +10,10 @@ import { createRaceCommentary } from '../application/race-commentary.js';
 import { setupLakeGames } from './lake-games.js';
 import { glideSkills, flareWindow, skillQuiet } from '../application/glide-skills.js';
 import { landingBeat, landingClock } from '../application/lake-games.js';
-import { launchCue, retryStart, spinCue, wingShot } from '../application/launch-sequence.js';
+import { launchCue, retryStart, poweredRetryStart, wingShot } from '../application/launch-sequence.js';
 import { FlightRecords } from '../application/flight-records.js';
 import { decisiveMoment } from '../application/glide-moment.js';
-import { trialReview } from '../application/trial-review.js';
+import { trialReview, trialChart } from '../application/trial-review.js';
 import { replayNote } from './replay-note.js';
 import { showRecordBoard } from './record-board.js';
 import { byId as $ } from './dom.js';
@@ -80,7 +81,7 @@ export function setupTrials({
   const games = setupLakeGames(distanceRecords, () => {
     changeConditions(0);
     aim(true);
-  }, returnToSetup, () => ({ aircraftId:session.aircraftId, weather:session.weather, activity:session.aircraftId==='ren' ? 'trial' : session.activity }));
+  }, returnToSetup, () => ({ aircraftId:session.aircraftId, weather:session.weather, activity:isPowered(session.aircraftId) ? 'trial' : session.activity }));
   let reaction, distanceMarks, daily, turnNumber = 0;
   let screen = 'setup';
   let countdown, active, landing, ruling, review, quickRetry;
@@ -234,8 +235,8 @@ export function setupTrials({
     stage('replay');
     const score = records.forRun(resultRecord.summary);
     const mode = score?.mode ?? inputMode();
-    const trial=competition.timed ? trialReview(resultRecord.run) : null;
-    replay.open(resultRecord, trial ?? score?.review, trial ? {
+    const trial=competition.timed ? resultRecord.report : null;
+    replay.open(resultRecord, trial ? trialChart(resultRecord.run,trial) : score?.review, trial ? {
       moment:trial.moment,inspection:trial.sections,
     } : {
       moment: momentFor(resultRecord.run, score), inspection:glideCourse?.inspection(), mode, note: glideCourse ? '' : replayNote(score, mode),
@@ -334,7 +335,7 @@ export function setupTrials({
   }
   function beginCountdown() {
     if (!quickRetry) document.dispatchEvent(new Event('flight-confirm'));
-    countdown = { seconds: quickRetry ? (session.aircraftId === 'ren' ? spinCue : retryStart) : 0, last: flightClock.now() };
+    countdown = { seconds: quickRetry ? (isPowered(session.aircraftId) ? poweredRetryStart : retryStart) : 0, last: flightClock.now() };
     stage('countdown');
     displayCall(launchCue(countdown.seconds, session.aircraftId));
     $('launch-call').classList.remove('go');
@@ -424,12 +425,12 @@ export function setupTrials({
     const score = games.match ? {metres:run.distance,gates:resultRecord.gates} : records.forRun(resultRecord?.summary);
     landing = { start: flightClock.now(), outcome, official:score?.official, ...landingBeat(score, motion.matches, view() === 'pilot') };
     // Multiplayer standings are only decided when the turn is submitted.
-    if (outcome || games.match || session.aircraftId === 'ren') landing.lead = 0;
+    if (outcome || games.match || isPowered(session.aircraftId)) landing.lead = 0;
   }
   function stopAttempt(sample, now, reason) {
     trail?.extend([...active.attempt.samples, sample]);
     ruling = {
-      wreckAt: reason === 'structural-failure' && session.aircraftId === 'ren' ? active.attempt.wreckAt : null,
+      wreckAt: reason === 'structural-failure' && isPowered(session.aircraftId) ? active.attempt.wreckAt : null,
       outcome: { kind: reason, side: sample.wing?.failedSide },
       samples: active.attempt.samples, stopTime: sample.t, start: now, cameraMoved: false,
     };
@@ -493,7 +494,7 @@ export function setupTrials({
   }
   function advanceCountdown(now) {
     const cue = launchCue(advanceTimer(countdown, now), session.aircraftId);
-    if (session.aircraftId === 'ren') {
+    if (isPowered(session.aircraftId)) {
       const held = session.onDeckAt(cue.spinSeconds,competition.timed);
       aircraftPose.pose(held);
       crewTime(held.windTime);
@@ -556,7 +557,8 @@ export function setupTrials({
       if (frame.run || courseTime != null || courseMiss) {
         const run=frame.run ?? active.attempt.trialRun();
         if (courseTime != null) competition.record(courseTime, session.launch.direction);
-        const outcome = { kind: courseTime != null ? 'trial' : 'miss', replayAvailable:true, frame: {
+        const previousTrial=competition.previousTrial;
+        const outcome = { aircraftId:session.aircraftId, kind: courseTime != null ? 'trial' : 'miss', replayAvailable:true, frame: {
           count: courseLeg - sample.missed, total: competition.course.gates.length, seconds: courseTime, side: courseMiss,
           rounding: sample.splits[1]?.score-sample.turnAt,
           rival:competition.rival,
@@ -568,7 +570,10 @@ export function setupTrials({
             run.samples.some(s=>s.courseLeg===2 && s.effort>300);
           games.record(run,outcome.frame);
         }
-        resultRecord={run,number:active.attempt.number};
+        const report=trialReview(run,previousTrial);
+        resultRecord={run,number:active.attempt.number,report};
+        outcome.frame.section=report.highlight;
+        outcome.frame.advice=report.advice;
         releaseWaveTimes.set(run,active.releaseWaveTime);
         if (frame.run) return beginLanding(frame.run, outcome);
         aircraftPose.pose(sample);
@@ -649,12 +654,12 @@ export function setupTrials({
   function forecast() {
     daily = glideCourse ? dailyCourse(session.weather) : null;
     competition.configure(session,daily);
-    const trial = session.aircraftId==='ren';
+    const trial = isPowered(session.aircraftId);
     document.body.classList.toggle('trial',trial);
     $('flight-mode').hidden = trial;
     $('turn-help').hidden = $('trial-name').hidden = !trial;
     $('trial-name').textContent=competition.course.name+'　タイムトライアル';
-    $('play-together').hidden = session.aircraftId === 'ren';
+    $('play-together').hidden = isPowered(session.aircraftId);
     workshop?.show(session.aircraftId === 'custom', selectedWeather(),daily?.wind);
     for (const label of $('wind-summary').children) label.hidden = label.dataset.sky !== (daily ? 'daily' : sky());
   }
@@ -735,7 +740,7 @@ export function setupTrials({
     get gateShot() { return review && glideCourse?.shot(replay.time,replay.moment); },
     get approach() { return glideCourse?.approach ?? 0; },
     get showCourse() {
-      return !glideCourse && session.aircraftId !== 'ren' && screen !== 'transfer' && screen !== 'setup';
+      return !glideCourse && !isPowered(session.aircraftId) && screen !== 'transfer' && screen !== 'setup';
     },
     get selectedCourse() { return competition.courseSelected ? competition.course.id : null; },
     get courseId() { return competition.course.id; },
@@ -780,7 +785,9 @@ export function setupTrials({
       return { samples: run.samples, time, stopTime: run.duration, recovery, celebrate:reaction };
     },
     surfaceTime(windTime) {
-      if (active || review || ruling || (glideCourse && (screen === 'align' || screen === 'countdown'))) return windTime;
+      // Inspect the exact field that the aircraft will launch into. Waiting
+      // on deck must not move the gusts past the stationary wind instruments.
+      if (active || review || ruling || screen === 'align' || screen === 'countdown') return windTime;
       const run = waterRun ?? resultRecord?.run;
       if (!run) return sceneSeconds();
       const release = releaseWaveTimes.get(run);

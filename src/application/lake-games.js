@@ -1,3 +1,4 @@
+import { isPowered } from '../domain/aircraft-kind.js';
 import { ringOutcome } from '../domain/glide-rings.js';
 import { skies } from './forecast.js';
 import { metres, toCm } from './marks.js';
@@ -31,12 +32,12 @@ const distanceStamps = [
 ];
 
 const trialStamps = [
-  ['trial-easy','湖上デビュー','聯で初級を完走'],
-  ['trial-normal','沖までひとこぎ','聯で中級を完走'],
-  ['trial-hard','湖上の鉄人','聯で上級を完走'],
+  ['trial-easy','湖上デビュー','初級を完走'],
+  ['trial-normal','沖までひとこぎ','中級を完走'],
+  ['trial-hard','湖上の鉄人','上級を完走'],
   ['hairpin','小回り上手','旋回35秒以内で完走'],
   ['sprint','ラストスパート','復路で加速しスタミナ10%以下で完走'],
-  ['rival','昨日の自分へ','聯で自己ベスト更新'],
+  ['rival','昨日の自分へ','タイムトライアルで自己ベスト更新'],
 ];
 
 export const stamps = [...distanceStamps,...ringStamps,...trialStamps];
@@ -47,7 +48,7 @@ export function albumFor(activity) {
 // Prefer a goal that can actually be earned on the next flight.
 export function nextStamp(owned,{aircraftId,weather,activity}) {
   const [sky,difficulty]=weather.split('-');
-  if (aircraftId==='ren') {
+  if (isPowered(aircraftId)) {
     const id=['trial-'+difficulty,'hairpin','sprint','rival'].find(key=>!owned.has(key));
     return stamps.find(item=>item[0]===id);
   }
@@ -78,7 +79,7 @@ function skimming(samples) {
 }
 
 export function earnedStamps({ distance, weather, aircraftId, samples = [] },trial,skills,gates) {
-  if (aircraftId === 'ren') {
+  if (isPowered(aircraftId)) {
     if (!trial?.course?.trial || !(trial.seconds>0)) return [];
     const earned=['trial-'+weather.split('-')[1]];
     if (trial.rounding<=35) earned.push('hairpin');

@@ -27,14 +27,36 @@ test('全機の計器でCanvasの左上をGLB表示面の左上に写す', t => 
   }
 });
 
-test('聯の操縦席では太い外装と風防枠だけを隠し、前支柱と計器は残す',()=>{
+test('聯の操縦席では風防枠を隠し、両支柱の翼型外装と計器は残す',()=>{
   const plane=createRenAircraft();
   const visible=name=>plane.getObjectByName(name).visible;
   for (const external of [false,true]) {
     plane.userData.showCanopyFrame(external);
-    assert.equal(visible('ren-cockpit-frame-foam'),external);
+    assert.ok(visible('ren-cockpit-frame-foam'));
     assert.equal(visible('ren-cockpit-frame-'),external);
     assert.ok(visible('ren-cockpit-frame-carbon') && visible('cockpit-screen'));
+  }
+});
+
+test('前後の翼型フェアリングがカーボン支柱の全周を覆う',()=>{
+  const plane=createRenAircraft();
+  plane.userData.showCanopyFrame(false);
+  plane.updateMatrixWorld(true);
+  const skin=plane.getObjectByName('ren-cockpit-frame-foam');
+  const frame=plane.getObjectByName('ren-cockpit-frame-carbon');
+  for(const [foot,station,rake] of [[.59,-1.04,0],[1.05,.72,.43/1.6]]) {
+    for(let i=0; i<=8; i++) {
+      const y=foot+(1.32-foot)*i/8;
+      const centre=new Vector3(0,y,station+rake*(y-1.375));
+      for(let j=0; j<24; j++) {
+        const a=(j+.5)*Math.PI/12;
+        const direction=new Vector3(Math.cos(a),0,Math.sin(a));
+        const ray=new Raycaster(centre.clone().addScaledVector(direction,-.3),direction);
+        const shell=ray.intersectObject(skin)[0];
+        const post=ray.intersectObject(frame)[0];
+        assert.ok(shell && post && shell.distance+.002 < post.distance);
+      }
+    }
   }
 });
 
@@ -170,7 +192,7 @@ test('聯の湖上GPSは読み上げだけの変化では再描画せず、自�
     aircraftId:'ren', describe:value => descriptions.push(value),
   });
   const sample = { t:24, speed:7.2, bottomHeight:3.1, verticalSpeed:0, forward:185, right:0,
-    courseId:'tt', courseLeg:1, track:0, heading:0, crosswind:.1, headwind:1.049 };
+    courseId:'tt', courseLeg:1, track:0, heading:0, crosswind:.1, headwind:1.049, updraft:.09 };
   const draw = change => {
     Object.assign(sample,change);
     display.update({...sample});
@@ -179,6 +201,7 @@ test('聯の湖上GPSは読み上げだけの変化では再描画せず、自�
   };
   const first = draw({});
   assert.match(descriptions[0], /旋回ポール/);
+  assert.match(descriptions[0], /上昇気流/);
   assert.equal(draw({distance:190, updraft:.1, watts:220, headwind:1.051}), first);
   assert.equal(descriptions.length,1);
   assert.equal(draw({turnSide:-1}), first);
@@ -198,6 +221,13 @@ test('聯の湖上GPSは読み上げだけの変化では再描画せず、自�
   display.invalidate();
   assert.equal(draw({}), first+9);
   assert.equal(descriptions.length,count+1);
+  assert.equal(draw({t:24.05,updraft:.046}), first+9);
+  assert.equal(draw({t:24.1,updraft:.025}), first+10);
+  assert.doesNotMatch(descriptions.at(-1), /気流/);
+  assert.equal(draw({t:24.15,updraft:-.1}), first+11);
+  assert.match(descriptions.at(-1), /下降気流/);
+  assert.equal(draw({t:23,updraft:-.046}), first+12);
+  assert.doesNotMatch(descriptions.at(-1), /気流/);
 });
 
 test('聯の計器は次の輪への修正方向とペナルティ・中心通過を含む記録を表示する', () => {
@@ -259,6 +289,10 @@ test('滑空時は機体基準の風・鉛直風を読み、巻き戻しと着�
   assert.equal(arrow,-Math.PI/2);
   assert.ok(!labels.includes('水面効果'));
   assert.match(spoken,/上昇気流/);
+  const before=display.face.material.map.version;
+  draw({rudderDeg:-7,heading:.8});
+  assert.match(spoken,/ラダー 左7°/);
+  assert.equal(display.face.material.map.version,before);
   draw({updraft:-.1});
   assert.match(spoken,/下降気流/);
   draw({crosswind:-1.1,groundFactor:.65});

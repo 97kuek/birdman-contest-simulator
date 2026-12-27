@@ -15,7 +15,7 @@ export function setupCaptions() {
   }
   function show(line, duration = 3000, speaker = '', skill = '', subtitle = '') {
     if (document.hidden || dialog.open) return clear();
-    const rank=warning.test(line) ? 5 : skill==='best' ? 4 : skill==='guide' ? 3 : !skill || skill==='near' ? 2 : 1;
+    const rank=warning.test(line) ? 5 : skill==='guide' ? 4 : skill==='best' ? 3 : !skill || skill==='near' ? 2 : 1;
     if (rank<priority && !line.includes('進路が湖側に戻り')) return false;
     clear();
     priority=rank;

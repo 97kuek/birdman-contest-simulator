@@ -1,8 +1,9 @@
 import { lakeWaves, surfaceAt } from './lake-waves.js';
 import { lowerContact, includeVertex, projectHalfWing, wingFoldDirection } from './wing-contact.js';
 import { coastPedals } from './ren-drive.js';
-import { windAt } from './weather.js';
+import { windAt, windInHeading } from './weather.js';
 import { RADIANS_PER_DEGREE } from './units.js';
+import { flaperonDegrees } from './flaperon.js';
 
 // A convex hull of (aft, up) vertices is sufficient for straight, wings-level flight.
 export function hull2D(points) {
@@ -22,11 +23,11 @@ export function hull2D(points) {
   return [...chain(sorted), ...chain(sorted.reverse())];
 }
 
-export function hullAtControls(hull, rudderDeg, elevatorDeg = 0, wing) {
+export function hullAtControls(hull, rudderDeg, elevatorDeg = 0, wing, speed) {
   const turn = rudderDeg && hull.fin, pitch = elevatorDeg && hull.elevator;
   const flexible = !!wing && !!hull.wings;
   if (!turn && !pitch && (!flexible || hull.bodySpatial)) {
-    return flexible ? { planar: hull.bodyPlanar, spatial: hull.bodySpatial, wings: hull.wings, wing } : hull;
+    return flexible ? { planar: hull.bodyPlanar, spatial: hull.bodySpatial, wings: hull.wings, wing, rudderDeg, speed } : hull;
   }
   let fin = hull.fin ?? [], elevator = hull.elevator ?? [];
   if (turn) {
@@ -46,7 +47,7 @@ export function hullAtControls(hull, rudderDeg, elevatorDeg = 0, wing) {
   }
   if (flexible) {
     const spatial = hull.bodyFixed.concat(fin, elevator);
-    return { planar: spatial, spatial, wings: hull.wings, wing };
+    return { planar: spatial, spatial, wings: hull.wings, wing, rudderDeg, speed };
   }
   return hull.fixed.concat(fin, elevator);
 }
@@ -65,8 +66,11 @@ export function geometryAt(pitch, hull, bank = 0, surface) {
   }
   if (hull.wing) {
     const { leftTip, leftTwist, rightTip, rightTwist } = hull.wing;
-    projectHalfWing(hull.wings.left, leftTip, leftTwist, wingFoldDirection(hull.wing, 'left'), pitch, bank, shape);
-    projectHalfWing(hull.wings.right, rightTip, rightTwist, wingFoldDirection(hull.wing, 'right'), pitch, bank, shape);
+    const { wings, rudderDeg, speed } = hull;
+    const left = wings.flaperons ? flaperonDegrees(rudderDeg, -1, speed) * RADIANS_PER_DEGREE : 0;
+    const right = wings.flaperons ? flaperonDegrees(rudderDeg, 1, speed) * RADIANS_PER_DEGREE : 0;
+    projectHalfWing(wings.left, leftTip, leftTwist, wingFoldDirection(hull.wing, 'left'), pitch, bank, shape, left);
+    projectHalfWing(wings.right, rightTip, rightTwist, wingFoldDirection(hull.wing, 'right'), pitch, bank, shape, right);
   }
   return shape;
 }
@@ -142,15 +146,15 @@ export function waterRunoutPose(contact, seconds, hull, wind) {
   const body = hull.water ?? hull;
   const waves = contact.waveWeather && lakeWaves(contact.waveWeather, contact.gustOffset);
   const surface = waves && surfaceAt(waves, motion, windTime);
-  const shape = geometryAt(pitch, hullAtControls(body, rudderDeg, elevatorDeg, wing), bank, surface);
-  if (body.rotor) projectRotor(shape, body.rotor, motion);
-  const { bottom } = shape;
   if (typeof wind === 'string') wind = windAt(wind, { right, forward, height, pathLength: contact.pathLength, gustOffset: contact.gustOffset, waveFlow: contact.waveAir && waves?.airAt }, windTime);
   const crosswind = wind.crosswind ?? 0, updraft = wind.updraft ?? 0;
+  const speed = Math.hypot(Math.cos(track)*groundSpeed + wind.headwind, Math.sin(track)*groundSpeed + crosswind, verticalSpeed-updraft);
+  const shape = geometryAt(pitch, hullAtControls(body, rudderDeg, elevatorDeg, wing, speed), bank, surface);
+  if (body.rotor) projectRotor(shape, body.rotor, motion);
+  const { bottom } = shape;
   return { ...contact, ...motion, wing, windTime, rudderDeg, elevatorDeg, bottomHeight: height + bottom,
-    speed: Math.hypot(Math.cos(track)*groundSpeed + wind.headwind, Math.sin(track)*groundSpeed + crosswind, verticalSpeed-updraft),
-    headwind: wind.headwind * Math.cos(heading) + crosswind * Math.sin(heading), updraft,
-    crosswind: crosswind * Math.cos(heading) - wind.headwind * Math.sin(heading),
+    speed,
+    ...windInHeading(wind, heading),
     rollRate: bankRate - yaw * Math.sin(pitch), pitchRate: pitchVelocity*Math.cos(bank) + yaw*Math.sin(bank)*Math.cos(pitch),
     yawRate: yaw*Math.cos(bank)*Math.cos(pitch) - pitchVelocity*Math.sin(bank),
     bodyShift: contact.bodyShift === undefined ? undefined : contact.bodyShift * remaining, shift: contact.shift * remaining,

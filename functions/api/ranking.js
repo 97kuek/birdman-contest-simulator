@@ -1,7 +1,8 @@
+import { isPowered } from '../../src/domain/aircraft-kind.js';
 import { ghostTrack, publicRate } from '../../src/application/trial-ghost.js';
 import { rankingLimit, rankingRules } from '../../src/application/competition.js';
 import { rankingClasses } from '../../src/application/ranking-classes.js';
-import { glideVersion, validRingScore, dailyCourse } from '../../src/domain/glide-rings.js';
+import { validRingScore, dailyCourse } from '../../src/domain/glide-rings.js';
 import { publicName } from '../../src/domain/nickname.js';
 import { trialFor } from '../../src/domain/time-trial.js';
 import { courseById } from '../../src/domain/courses.js';
@@ -28,8 +29,8 @@ export async function onRequest({ request, env }) {
   const aircraft = searchParams.get('aircraft'), weather = searchParams.get('weather');
   const headers = new Headers({ 'Cache-Control': 'private, no-store' });
   const error = status => new Response(null, { status, headers });
-  if (!['ryukai','qx25','ren'].includes(aircraft) || !/^(day|rain|night|dawn|sunset)-(easy|normal|hard)$/.test(weather)) return error(400);
-  const powered = aircraft === 'ren';
+  if ((!isPowered(aircraft) && !['ryukai','qx25'].includes(aircraft)) || !/^(day|rain|night|dawn|sunset)-(easy|normal|hard)$/.test(weather)) return error(400);
+  const powered = isPowered(aircraft);
   const mode = searchParams.get('mode');
   const trial = powered && mode === 'trial';
   const glide = mode === 'rings';
@@ -73,7 +74,7 @@ export async function onRequest({ request, env }) {
     const body = await request.json().catch(() => null);
     const score = body?.score, nickname = publicName(body?.nickname);
     if (!nickname || (powered && body.version !== version)) return error(400);
-    if (glide ? body.version !== glideVersion || !validRingScore(weather,score) : !Number.isSafeInteger(score) || (powered ? score < Math.floor(route.length / 20 * 100) || score > 60000 : score < 1 || score > 200000)) return error(400);
+    if (glide ? body.version !== version || !validRingScore(weather,score) : !Number.isSafeInteger(score) || (powered ? score < Math.floor(route.length / 20 * 100) || score > 60000 : score < 1 || score > 200000)) return error(400);
     if (body.trace!==undefined && (!trial || !ghostTrack({trace:body.trace,score:score/100},publicRate) ||
         body.trace.some((n,i)=>Math.abs(n)>[24000,10000,90000,6500,40000,6500][i%6]))) return error(400);
     if (!pilot) {

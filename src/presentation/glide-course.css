@@ -1,8 +1,19 @@
-#trial-name:not([hidden]),#flight-mode:not([hidden]) {
+#flight-mode:not([hidden]) {
   display:flex; padding:3px; border-radius:30px; color:white; background:#06334ade;
   box-shadow:0 0 0 1px #ffffff6b inset;
 }
-#trial-name:not([hidden]) {align-items:center;justify-content:center;min-height:50px;padding-inline:14px;font-size:15px}
+#trial-name:not([hidden]) {
+  color:white;text-shadow:0 2px 5px #002b40;line-height:1.5;
+  text-align:center;font:800 clamp(16px,4.3vw,19px)/1.6 var(--title-face);
+}
+#race-gap:not(:empty) {display:block;margin-left:7px;font-size:clamp(14px,3.4vw,18px)}
+#race-gap[data-ahead] {color:#8dffde}
+#race-hud .trial-clock {font-variant-numeric:tabular-nums}
+@media(max-width:420px) {
+  #race-hud .trial-clock {gap:2px}
+  #race-hud span {margin-inline:5px}
+  #race-hud #race-time {font-size:clamp(29px,8.7vw,35px)}
+}
 #flight-mode label {position:relative;flex:1}
 #flight-mode input {position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:pointer}
 #flight-mode span {
@@ -85,3 +96,8 @@ body:not(.trial) #replay-gates:not([hidden]) ~ :is(.chart-key,#chart-pilot,#char
 #course-pins i::after {inset:5px;background:#ff6000}
 #course-pins i[data-edge=left] {transform:translate(-50%,-50%) rotate(90deg)}
 #course-pins i[data-edge=right] {transform:translate(-50%,-50%) rotate(-90deg)}
+#course-pins i[data-covered] b {
+  position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);
+  width:7px;height:clamp(13px,2.3vh,24px);border:1px solid white;border-radius:4px;
+  background:linear-gradient(#fe6000 40%,white 40% 56%,#fe6000 56%);
+}

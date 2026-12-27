@@ -1,3 +1,4 @@
+import { isPowered } from '../../domain/aircraft-kind.js';
 import * as T from 'three';
 import { crewMotion, expression } from './movement.js';
 import { identity, outfit } from './sport.js';
@@ -62,7 +63,7 @@ export function dressPilot(model,team,kit) {
   const torso=pilot.getObjectByName('pilot-eye').parent;
   if(torso.getObjectByName('sport-head'))return;
   const {skin,sea,deep}=kit??identity(10,team);
-  const seated=team==='ren',qx=team==='qx25';
+  const seated=isPowered(team),qx=team==='qx25';
   for(const node of torso.children){
     if(!node.isMesh)continue;
     const g=node.geometry;

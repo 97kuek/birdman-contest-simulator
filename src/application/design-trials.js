@@ -18,7 +18,7 @@ export function revision(current, prior) {
 
 // The last five distinct airframes per weather class, newest first.
 // No flight samples or design data leave the device.
-export const trialClass=(weather,wind)=>wind ? weather+'.'+glideVersion+'.'+wind : weather;
+export const trialClass=(weather,wind)=>wind ? weather+'.'+glideVersion(weather)+'.'+wind : weather;
 export const trialMark=row=>row.points!=null ? row.points+'点' : metres(row.cm);
 const limit=5;
 export function designTrials(storage) {

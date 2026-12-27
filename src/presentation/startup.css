@@ -26,7 +26,15 @@
   mask-image:linear-gradient(90deg,#000 18%,transparent 18.1% 19%,#000 19.1% 42%,transparent 42.1% 53%,#000 53.1% 63%,transparent 63.1% 64%,#000 64.1%);
 }
 .startup-info {width:min(84vw,102dvh,780px);text-align:center;position:relative}
-.start-lockup img {display:block;width:100%;height:auto}
+.lake-name {
+  display:inline-flex;align-items:center;gap:.23em;color:#0b466c;
+  font:900 clamp(23px,min(8.3vw,10dvh),73px)/1.3 var(--title-face);
+  letter-spacing:-.055em;white-space:nowrap;
+}
+.lake-name::before {
+  content:"";width:1.97em;height:1.32em;
+  background:center / contain no-repeat url('./lake-wing.svg');
+}
 .start-route {
   position:relative;width:min(68%,360px);height:5px;margin:clamp(24px,5dvh,44px) auto 0;
   border-radius:12px;background:#d7eaf0;

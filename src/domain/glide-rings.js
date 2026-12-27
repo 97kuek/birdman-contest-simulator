@@ -1,10 +1,10 @@
 // One visible circle for both rendering and judging. No hidden height band.
-export const glideVersion = 'glide-v2';
+export const glideVersion = weather => weather.endsWith('-easy') ? 'glide-v3' : 'glide-v2';
 const gate = (forward, right, height, width, yaw=0) => ({forward,right,height,width,yaw:yaw*Math.PI/180});
 export const glideRings = [
-  gate(65, 1, 6.5, 30),
-  gate(115, 3, 4.2, 30),
-  gate(195, 6, 4, 30),
+  gate(65, 3.5, 6.4, 30),
+  gate(115, 8.5, 5.2, 30, 4),
+  gate(195, 15.3, 4.6, 30, 5),
 ];
 const normal = [
   gate(42, 1, 7, 22),

@@ -6,7 +6,7 @@ import { runwayRoll } from './runway-roll.js';
 import { GRAVITY } from './units.js';
 import { gripBend, lineLength, weightPerMetre } from './recovery-line.js';
 import { wingGripSpan } from './runway-support.js';
-import { sparAt, lineBend, dryWing, renBendStiffness, REN_STRUCTURE } from './ren-wing.js';
+import { sparAt, spanRatio, lineBend, dryWing, renBendStiffness, REN_STRUCTURE } from './ren-wing.js';
 import { releaseState } from './aircraft-dynamics.js';
 import { RAMP_LENGTH } from './launch.js';
 import { advanceWake, createWake } from './ren-aerodynamics.js';
@@ -50,7 +50,8 @@ export function levelRunwayTrack(profile, right, forward, heading) {
 
 // Displacements are relative to the loaded flight outline, not a straight spar.
 export function parkedWing(profile, pullN = 0) {
-  const tip = -REN_STRUCTURE.trimTip - (dryWing.heave * GRAVITY + lineBend * pullN) / renBendStiffness(profile.mass, GRAVITY);
+  const scale = spanRatio(profile);
+  const tip = -REN_STRUCTURE.trimTip - (dryWing.heave * scale * GRAVITY + lineBend * pullN) / renBendStiffness(profile.mass, GRAVITY, scale);
   return { leftTip: tip, rightTip: tip, leftTipRate: 0, rightTipRate: 0 };
 }
 

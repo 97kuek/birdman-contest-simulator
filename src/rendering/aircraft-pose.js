@@ -12,6 +12,7 @@ export function placeAircraft(modelBase, sample) {
 }
 
 export function createAircraftPose({ modelBase, aircraft, crew, view, moveCamera, display }) {
+  aircraft.userData.bindCordRunners?.(crew.members);
   const rudder = aircraft.getObjectByName('rudder-hinge');
   const { setBodyOffset } = aircraft.getObjectByName('pilot').userData;
   const previousPosition = new THREE.Vector3(), cameraDelta = new THREE.Vector3();

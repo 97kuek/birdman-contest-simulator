@@ -247,7 +247,7 @@ test('復路の青旗は仮タイム。着水期限超過・大幅な逸脱は�
   }
 });
 
-test('タイムトライアルでは予回転、助走の加速、離台、巡航で出力と消費がつながる',()=>{
+test('予回転と助走の出力を離台に引き継ぎ、飛行用スタミナは満タンで渡す',()=>{
   const session=new FlightSession(modelHull(createRenAircraft()),'day-easy',()=>0,null,'ren');
   session.prepareAttempt(0);
   const held=session.onDeckAt(5,true);
@@ -257,7 +257,9 @@ test('タイムトライアルでは予回転、助走の加速、離台、巡�
   const last=run.advance(edge-.01,0,0,203).sample;
   assert.ok(last.watts>385 && last.reserve<held.reserve);
   const first=run.advance(edge,0,0,203).sample;
-  assert.ok(first.watts>385 && first.reserve<sprintBudget);
+  assert.ok(first.watts>385);
+  assert.equal(first.reserve,sprintBudget);
+  assert.ok(first.crankAngle>last.crankAngle && first.propellerAngle>last.propellerAngle);
   const cruise=run.advance(edge+3,0,0,203).sample;
   assert.ok(Math.abs(cruise.effort-203)<1);
 });

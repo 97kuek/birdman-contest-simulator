@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FlightSession } from '../src/application/flight-session.js';
-import { WEATHER, windAt, windReading } from '../src/domain/weather.js';
+import { WEATHER, windAt, windDial, windReading } from '../src/domain/weather.js';
 import { poseAt } from '../src/domain/flight.js';
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, actual + ' vs ' + expected);
@@ -117,6 +117,31 @@ test('斜めの助走中も、三次元の対地速度と風の差から対気�
   const wind = windAt(session.weather, s, s.windTime);
   close(s.speed, Math.hypot(s.groundSpeed * Math.cos(s.track) + wind.headwind,
     s.groundSpeed * Math.sin(s.track) + wind.crosswind, s.verticalSpeed - wind.updraft));
+});
+
+test('全機とも発進準備・斜めの助走・離台・飛行・再生で同じ風を機首基準に変換する', () => {
+  for (const id of ['ryukai','qx25','custom','ren','nagoya']) {
+    const weather='rain-hard', gustOffset=8;
+    const session=new FlightSession(hull,weather,()=>gustOffset,undefined,id);
+    session.select(weather,-10);
+    session.prepareAttempt();
+    const attempt=session.startAttempt({ringCourse:true,courseId:'tt200'});
+    const {launch}=session;
+    const frames=[session.onDeck];
+    for(const t of [launch.duration*.5,launch.duration,launch.duration+1.5])
+      frames.push(attempt.advance(t,0,0,203).sample);
+    const replay={aircraftId:id,launch,duration:1.5,samples:attempt.samples,inputs:[],powerInputs:[],gustOffset};
+    frames.push(poseAt(replay,.8));
+    for(const s of frames) {
+      const w=windAt(weather,s,s.windTime??s.t), dial=windDial(s);
+      const c=Math.cos(s.heading), a=Math.sin(s.heading);
+      close(s.headwind,w.headwind*c+w.crosswind*a);
+      close(s.crosswind,w.crosswind*c-w.headwind*a);
+      close(s.updraft,w.updraft);
+      close(dial.speed*Math.cos(dial.angle),-s.headwind);
+      close(dial.speed*Math.sin(dial.angle),-s.crosswind);
+    }
+  }
 });
 
 test('変動風は10 mの風向を保ち、低空では開けた草地の方が水面より減速する', () => {

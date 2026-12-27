@@ -55,7 +55,7 @@ export function createTrialBuoys() {
       b.position.y=reduced?0:.07*Math.sin(phase);
       b.rotation.z=reduced?0:.018*Math.sin(phase+.5);
     }
-  },project(camera,pins,leg) {
+  },project(camera,pins,leg,cockpit=false) {
     // Project in the same lake coordinates as the timing planes, even after
     // changing the launch heading or orbiting the camera. No layout reads.
     if(!group.visible || pins.hidden)return;
@@ -67,6 +67,10 @@ export function createTrialBuoys() {
     pin.hidden=anchor.z>1 || anchor.z< -1 || Math.abs(anchor.y)>.87;
     if(pin.hidden)return;
     const edge=Math.abs(anchor.x)>.86;
+    // Keep the turn colour visible when the centre strut masks the pole.
+    const covered=cockpit && Math.abs(anchor.x)*camera.aspect<.135;
+    if (pin.toggleAttribute && pin.hasAttribute('data-covered')!==covered)
+      pin.toggleAttribute('data-covered',covered);
     const direction=edge?(anchor.x<0?'left':'right'):'';
     if(pin.dataset.edge!==direction)pin.dataset.edge=direction;
     pin.style.left=(50+Math.min(43,Math.max(-43,anchor.x*50))).toFixed(2)+'%';

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { trialVersion } from '../src/domain/time-trial.js';
 import { dailyCourse, glideVersion } from '../src/domain/glide-rings.js';
 import { onRequest } from '../functions/api/ranking.js';
 
@@ -121,12 +122,13 @@ test('朝と夕方の記録は難易度ごとにまとめる',async t=>{
 
 test('輪くぐりの点数は距離と別集計。難易度を超えた点と版違いを棄却',async t=>{
   const send=fixture(t,false);
-  const post=(points,level='easy',version=glideVersion)=>{
+  const post=(points,level='easy',version=glideVersion('day-'+level))=>{
     const {wind,date}=dailyCourse('day-'+level);
     return send('qx25&mode=rings&wind='+wind+'&date='+date,points,'','day-'+level,undefined,undefined,version);
   };
   for(const invalid of [0,99,121,361,400,234.5]) assert.equal((await post(invalid)).status,400);
   assert.equal((await post(330,'easy','v1')).status,400);
+  assert.equal((await post(330,'easy','glide-v2')).status,400);
   assert.equal((await post(600,'hard')).status,200);
   await post(235);
   const result=await (await post(350)).json();
@@ -138,7 +140,7 @@ test('日替わりは日本時間で切り替え、直前の飛行は前日分�
   const send=fixture(t,false);
   const midnight=Date.parse('2026-01-01T00:00:00+09:00');
   const clock=t.mock.method(Date,'now',()=>midnight+1000);
-  const rank=(date,wind,points)=>send('qx25&mode=rings&date='+date+(wind==null?'':'&wind='+wind),points,'','day-hard',undefined,undefined,glideVersion);
+  const rank=(date,wind,points)=>send('qx25&mode=rings&date='+date+(wind==null?'':'&wind='+wind),points,'','day-hard',undefined,undefined,glideVersion('day-hard'));
   const today=dailyCourse('day-hard'), yesterday=dailyCourse('day-hard',midnight-1);
   for(const wind of [null,0,'',8,-1,1.5,'01',yesterday.wind]) assert.equal((await rank(today.date,wind,500)).status,400);
   assert.equal((await rank('2026-01-02',today.wind,500)).status,400);
@@ -157,7 +159,11 @@ test('日替わりは日本時間で切り替え、直前の飛行は前日分�
 test('聯の往復は旧コースと別集計し、同じ人の最短タイムを採用',async t=>{
   const send=fixture(t,false);
   const id='ren&mode=trial';
-  const post=(score,cookie='',weather='day-easy')=>send(id,score,cookie,weather,undefined,undefined,'trial-v3');
+  const post=(score,cookie='',weather='day-easy')=>send(id,score,cookie,weather,undefined,'飛行1',trialVersion);
+  assert.equal((await send(id,9150,'','day-easy',undefined,'旧記録','trial-v3')).status,400);
+  const nu='nagoya&mode=trial';
+  assert.equal((await send(nu,7850,'','day-easy',undefined,'名古屋',trialVersion)).status,200);
+  assert.deepEqual((await (await send(nu)).json()).rows.map(r=>r.cs),[7850]);
   const saved=await post(9210);
   assert.equal(saved.status,200);
   const cookie=saved.headers.get('Set-Cookie').split(';')[0];
@@ -173,7 +179,7 @@ test('聯の往復は旧コースと別集計し、同じ人の最短タイム�
 test('公開を選んだ聯のベストだけ対戦でき、別の天候や記録更新後のURLから取得できない',async t=>{
   const send=fixture(t,false),id='ren&mode=trial';
   const trace=new Array((90*2+1)*6).fill(0);
-  const publish=(score,samples,cookie)=>send(id,score,cookie,'day-easy',undefined,'試走','trial-v3',samples);
+  const publish=(score,samples,cookie)=>send(id,score,cookie,'day-easy',undefined,'試走',trialVersion,samples);
   assert.equal((await publish(9000,[1])).status,400);
   const response=await publish(9000,trace);
   const cookie=response.headers.get('Set-Cookie').split(';')[0];

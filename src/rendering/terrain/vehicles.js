@@ -1,9 +1,10 @@
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial, Vector3 } from 'three';
+import { addShoreDetail } from './scenery-lod.js';
 
 // Loft cross-sections along the bonnet, cabin and stern rather than scaling
 // the same box. Static geometry is combined into one draw for the whole quay.
-export function vehicles(group) {
-  const xyz=[], rgb=[], tint=new Color(), normal=new Vector3(), edge=new Vector3();
+export function vehicles(group, compact) {
+  const xyz=[], rgb=[], faces=[], tint=new Color(), normal=new Vector3(), edge=new Vector3();
   const sun=new Vector3(-.87,.395,-.214);
   function shape(x,y,z,a) {
     const c=Math.cos(a),s=Math.sin(a);
@@ -12,7 +13,9 @@ export function vehicles(group) {
       normal.subVectors(q,p).cross(edge.subVectors(t,p)).normalize();
       const exposure=.61+.48*Math.max(0,normal.dot(sun))+.32*normal.y;
       tint.setHex(color).multiplyScalar(exposure);
-      for(const v of [p,q,r,p,r,t]) {
+      const start=xyz.length/3;
+      faces.push(start,start+1,start+2,start,start+2,start+3);
+      for(const v of [p,q,r,t]) {
         xyz.push(v.x,v.y,v.z);
         rgb.push(tint.r,tint.g,tint.b);
       }
@@ -34,11 +37,15 @@ export function vehicles(group) {
     function wheels() {
       for(const side of [-1,1]) for(const v of [-1.36,1.39]) {
         const wheel=(u,r,angle)=>point(u*side,.32+r*Math.sin(angle),v+r*Math.cos(angle));
-        for(let i=0;i<12;i++) {
-          const a=i*Math.PI/6,b=a+Math.PI/6;
+        const steps=compact?6:8;
+        for(let i=0;i<steps;i++) {
+          const a=i*2*Math.PI/steps,b=a+2*Math.PI/steps;
           quad(wheel(.96,.32,a),wheel(.96,.32,b),wheel(.69,.32,b),wheel(.69,.32,a),0x171c23);
           quad(wheel(.96,.32,a),wheel(.96,.18,a),wheel(.96,.18,b),wheel(.96,.32,b),0x21242a);
-          quad(wheel(.96,.18,a),wheel(.96,.04,a),wheel(.96,.04,b),wheel(.96,.18,b),0xa1a6a6);
+          if(i%2===0){
+            const c=b+2*Math.PI/steps;
+            quad(wheel(.96,.18,a),wheel(.96,0,a),wheel(.96,.18,c),wheel(.96,.18,b),0xa1a6a6);
+          }
         }
       }
     }
@@ -66,11 +73,12 @@ export function vehicles(group) {
       const geometry=new BufferGeometry();
       geometry.setAttribute('position',new Float32BufferAttribute(xyz,3));
       geometry.setAttribute('color',new Float32BufferAttribute(rgb,3));
+      geometry.setIndex(faces);
       const surface=new MeshBasicMaterial({vertexColors:true,side:DoubleSide});
       surface.userData.lakeHaze=true;
       const mesh=new Mesh(geometry,surface);
       mesh.name='Matsubara parked cars and launches';
-      group.add(mesh);
+      addShoreDetail(group,mesh,2.61);
     },
   };
 }

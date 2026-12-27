@@ -11,7 +11,8 @@ import { waterRotor } from './water-rotor.js';
 import { GRAVITY, RAD_PER_RPM } from './units.js';
 import { wingRise } from './trainer.js';
 import { aircraftProfile } from './aircraft-profiles.js';
-import { REN_STRUCTURE, renSparHeight } from './ren-wing.js';
+import { isPowered } from './aircraft-kind.js';
+import { REN_STRUCTURE, spanRatio, renSparHeight, wingHinge } from './ren-wing.js';
 import { REN_TAIL, tailSection } from './ren-tail.js';
 import { WEATHER, windAt } from './weather.js';
 import { AIR_DENSITY, flightDensity } from './atmosphere.js';
@@ -70,12 +71,13 @@ function waterHistory(contact, hull, substeps, fairingOptions) {
   // Tail and rotor consume the buffer sequentially, without retaining it.
   const localAir = powered && new Float64Array(7);
   const windAlong = contact.headwind ?? 0, windAcross = contact.crosswind ?? 0;
-  const hinge = powered ? REN_STRUCTURE.wireStation : profile.design.aircraftId === 'qx25' ? .80 : .60;
+  const scale = powered ? spanRatio(profile) : 1;
+  const hinge = powered ? wingHinge(profile.propulsion) : profile.design.aircraftId === 'qx25' ? .80 : .60;
   const panels = [-1, 1].map(sign => waterWing(contact.wing, sign, half, hinge));
   const panelIndex = x => Number(x > 0);
   const impactArea = .65; // effective area after 12 cm immersion, not at first contact
   const wingAft = profile.wingAft ?? 0;
-  const wingUp = x => powered ? renSparHeight(x) - CG_HEIGHT : profile.trainer ? profile.wingHeight - CG_HEIGHT + wingRise(profile.trainer,x) : profile.wingHeight + (x / half) ** 2 * 1.05;
+  const wingUp = x => powered ? renSparHeight(x / scale) - CG_HEIGHT : profile.trainer ? profile.wingHeight - CG_HEIGHT + wingRise(profile.trainer,x) : profile.wingHeight + (x / half) ** 2 * 1.05;
   const unloadedTip = powered ? -REN_STRUCTURE.trimTip : 0;
   const tipAt = (x, t) => {
     const initial = contact.wing?.[x > 0 ? 'rightTip' : 'leftTip'] ?? 0;
@@ -307,7 +309,7 @@ export function simulateWaterEntry(contact, hull, substeps, fairingOptions) {
 export function waterEntry(contact, hull, time) {
   let record = cached.get(contact);
   if (!record || record.hull !== hull) {
-    record = waterHistory(contact, hull, contact.aircraftId === 'ren' ? 8 : 1);
+    record = waterHistory(contact, hull, isPowered(contact.aircraftId) ? 8 : 1);
     cached.set(contact,record);
   }
   const pos = time * HZ, index = Math.floor(pos), fraction = pos - index;

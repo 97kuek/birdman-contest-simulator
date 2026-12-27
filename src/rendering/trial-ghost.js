@@ -8,15 +8,16 @@ export function createTrialGhost(model) {
   model.updateWorldMatrix(true, true);
   const inverse = new Matrix4().copy(model.matrixWorld).invert();
   const parts = paintedParts();
+  const span = model.userData.wingSpan || 32.2;
   model.traverse(node => {
-    if (!node.isMesh || !/^(wing-panel|tail-skin|windshield|foam-fairing|drive-shaft-carbon|ren-cockpit-frame-foam|propeller-blade)$/.test(node.name)) return;
+    if (!node.isMesh || !/^(wing-panel|tail-skin|windshield|foam-fairing|drive-shaft-carbon|ren-cockpit-frame-foam|ren-cockpit-frame-carbon|propeller-blade)$/.test(node.name)) return;
     const shape = new BufferGeometry();
     for (const key of ['position', 'normal']) shape.setAttribute(key, node.geometry.attributes[key].clone());
     if (node.geometry.index) shape.setIndex(node.geometry.index.clone());
     shape.applyMatrix4(new Matrix4().multiplyMatrices(inverse, node.matrixWorld));
     // The dark inner panel reads against sky, the light tips against the lake.
     parts.paint(shape, node.name==='wing-panel'
-      ? x => Math.abs(x)>14.2 ? 0x8dffed : Math.abs(x)>13.5 ? 0xffffff : 0x513bbd
+      ? x => Math.abs(x)>span*.44 ? 0x8dffed : Math.abs(x)>span*.415 ? 0xffffff : 0x5430b9
       : node.name==='windshield' ? 0x202456 : 0xacfff2);
   });
   const material = new ShaderMaterial({
@@ -32,7 +33,7 @@ export function createTrialGhost(model) {
         eye = -p.xyz;
         tint = color;
         // Keep thin wing skins legible edge-on at long range.
-        p.xy += facing.xy * clamp((-p.z - 32.) * .0016,0.,.34);
+        p.xy += facing.xy * clamp((-p.z - 32.) * .0022,0.,.42);
         gl_Position = projectionMatrix * p;
         #include <logdepthbuf_vertex>
       }`,
@@ -58,7 +59,7 @@ export function createTrialGhost(model) {
     const gap = Math.hypot(pose.right-player.right, pose.forward-player.forward, pose.height-player.height);
     material.uniforms.cockpit.value = external ? 0 : 1;
     material.uniforms.visibility.value = (external ? .32 : .16) +
-      (external ? .46 : .62) * MathUtils.smoothstep(gap, 0, external ? 5 : 10);
+      (external ? .5 : .72) * MathUtils.smoothstep(gap, 0, external ? 5 : 10);
     placeAircraft(mesh, pose);
     mesh.visible = true;
   }};

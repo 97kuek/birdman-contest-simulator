@@ -33,8 +33,10 @@ export function addTreeCrowns(group, phone) {
   material.name = 'Matsubara forest canopy';
   material.userData.lakeHaze = true;
   const {index,attributes:{position:p,normal}} = forest.geometry;
-  const step = phone ? 9 : 3;
-  const capacity = Math.ceil((p.count + Math.ceil(index.count/step))/4);
+  // The solid canopy supplies the distant slopes. Scatter small groves
+  // within triangles, never one bright stamp at every DEM grid point.
+  const step = phone ? 24 : 12;
+  const capacity = Math.ceil(index.count / (step*4));
   const instances = Array.from({length:4}, (_,type)=>{
     const shape = new PlaneGeometry(1,1);
     const uv=shape.attributes.uv;
@@ -47,31 +49,27 @@ export function addTreeCrowns(group, phone) {
     return mesh;
   });
   let cursor=0;
-  const matrix=new Matrix4(), tint=new Color(), neutral=new Color();
+  const matrix=new Matrix4(), tint=new Color();
   function plant(i,j,k) {
-    const mix = axis => (p[axis](i)+p[axis](j)+p[axis](k))/3;
+    const u = Math.sqrt(random()), v = random();
+    const mix = axis => p[axis](i)*(1-u) + u*(p[axis](j)*(1-v) + p[axis](k)*v);
     const x=mix('getX'), y=mix('getY'), z=mix('getZ');
-    if (y<14) return;
-    // Beyond the first ridge the solid canopy carries the colour.
-    // Fade out individual cut-outs in favour of broad overlapping clumps.
-    const range=Math.min(1,Math.max(0,(Math.hypot(x,z)-440)/1350));
-    if(random()<range*(i===j?.57:.94))return;
+    if (y<16) return;
+    const range=Math.min(1,Math.max(0,(Math.hypot(x,z)-480)/1140));
+    const grove=Math.sin(x*.032+z*.021)*Math.cos(z*.046);
+    if(random()> (.72+.31*grove)*(1-range*range))return;
     const species=cursor++ % 4;
-    const radius=((phone?5:4)+random()*3.7)*(1+.63*range);
-    const height=radius*(species===2?1.52:1.12)*(1-.36*range);
+    const radius=(6+random()*4.8)*(1+.45*range);
+    const height=radius*(species===2?1.07:.77)*(1-.32*range);
     const yaw=Math.atan2(-x,-z)+(random()-.5)*.96;
     matrix.makeRotationY(yaw).scale({x:radius*2,y:height*2,z:1});
-    matrix.setPosition(x,y-height*.24,z);
-    const sun=Math.max(0,normal.getY(i)*.55 - normal.getX(i)*.87 - normal.getZ(i)*.2);
-    // Cool shade and warm sun, without the old blue cast on every crown.
-    const lit=Math.min(1,sun), light=.95+random()*.1;
-    tint.setRGB((.8+.3*lit)*light,(.88+.17*lit)*light,(1-.08*lit)*light);
-    tint.lerp(neutral,range*.56);
+    matrix.setPosition(x,y-height*.15,z);
+    const lit=Math.max(0,normal.getY(i)*.55 - normal.getX(i)*.87 - normal.getZ(i)*.2);
+    tint.setRGB(.71+.27*lit,.79+.21*lit,1.13-.13*lit);
     const trees = instances[species];
     trees.setMatrixAt(trees.count,matrix);
     trees.setColorAt(trees.count++,tint);
   }
-  for (let i=0;i<p.count;i++) plant(i,i,i);
   for (let i=0;i<index.count;i+=step) plant(index.getX(i),index.getX(i+1),index.getX(i+2));
   return material;
 }

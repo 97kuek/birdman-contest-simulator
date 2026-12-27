@@ -25,13 +25,39 @@ function streetFronts(mesh, range) {
   return floors;
 }
 
+// Both lakeside hotels share a vertex-painted material. Reuse the authored
+// silhouettes and glass instead of fitting an extra stack of lit boxes.
+function paintLodges(material) {
+  const glow={value:0};
+  material.userData.lodgeLight=glow;
+  material.customProgramCacheKey=()=>'lake-terraces';
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.lodgeLight=glow;
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nvarying float litRoom;')
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        // Glass is blue, slatted screens are cedar and the rendered walls are warm grey.
+        bool glass=color.b>color.r+.025;
+        float screen=smoothstep(.08,.15,color.r-color.g)*(1.-smoothstep(.29,.44,color.r));
+        vec3 plaster=mix(vec3(.07,.19,.23),vec3(.87,.83,.69),smoothstep(.05,.34,color.g));
+        vColor.rgb=glass?vec3(.098,.29,.38):mix(plaster,vec3(.67,.36,.14),screen);
+        float floorNo=floor(position.y/3.55);
+        litRoom=glass?.21+.76*step(.45,fract(floorNo*.691+position.z*.046)):0.;`);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nvarying float litRoom; uniform float lodgeLight;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += litRoom*lodgeLight*vec3(1.,.56,.2);`);
+  };
+}
+
 // The photographed facades share one material, also used by streamed town tiles.
 export function paintLakefrontFacades(group) {
   const done = new Set();
   group.traverse(({ material }) => {
-    if (material?.userData.sourceImage !== 'terrain/facades.jpg' || done.has(material)) return;
+    if (!material || done.has(material)) return;
     done.add(material);
-    paintFacades(material);
+    if (material.userData.sourceImage==='terrain/facades.jpg') paintFacades(material);
+    if (material.name==='松原湖岸 | 外壁・建具・屋根') paintLodges(material);
   });
 }
 
@@ -54,7 +80,9 @@ export function addLakefrontBuildings(group, phone) {
     for (const rows of streetFronts(mesh,phone ? 490 : 755).values()) {
       rows.sort((a,b)=>a.top-b.top);
       const { x,z,cos,sin,length } = rows[0];
-      const near = Math.hypot(x,z) < (phone ? 325 : 490);
+      const distance=Math.hypot(x,z);
+      const near = distance < (phone ? 325 : 490);
+      const close = distance < (phone ? 230 : 320);
       const modern = length>14 || rows.length>2;
       const cap = rows.at(-1).top;
       const frontage=parkTone(x,z,[0,1,2,3,4]);
@@ -140,7 +168,7 @@ export function addLakefrontBuildings(group, phone) {
           box(length/2,base+.15,.5,length,.18,1.22,stone);
           box(length/2,base+.64,1.06,length,.83,.09,0x86a9b4);
           box(length/2,base+1.12,1.06,length,.1,.14,slate);
-          for(let j=0;j<=bays*2;j++) box(j*unit*.5,base+.7,1.09,.09,.97,.14,slate);
+          if(close)for(let j=0;j<=bays*2;j++) box(j*unit*.5,base+.7,1.09,.09,.97,.14,slate);
         }
         const profiles = frontage===1 ? [[.5,.72]] : frontage===3 ? [[.5,.47]] :
           band===0 ? [[.33,.41],[.806,.16]] : [[.23,.34],[.77,.34]];
@@ -152,7 +180,7 @@ export function addLakefrontBuildings(group, phone) {
             const lit=random()<.24;
             const color=panes[Math.floor(random()*panes.length)];
             box(at,y,.058,w,paneHeight,.105,color,lit?windows:parts);
-            if (!near) continue;
+            if (!close) continue;
             box(at,y+paneHeight*.5+.08,.155,w+.25,.14,.39,modern?stone:slate);
             box(at,y-paneHeight*.5,.088,w+.12,.1,.21,fascia);
             box(at,y,.127,.078,paneHeight,.063,modern?fascia:sash);

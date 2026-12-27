@@ -75,11 +75,18 @@ export function windAt(mode, position, elapsed, riseLength = WIND_RISE_METRES.cu
   };
 }
 
+// Incoming components resolved along the nose and the right wing. Preserve
+// the sign when crossing the timing line in the opposite direction.
+export function windInHeading({ headwind, crosswind = 0, updraft = 0 }, heading) {
+  const c = Math.cos(heading), s = Math.sin(heading);
+  return { headwind: headwind*c + crosswind*s, crosswind: crosswind*c - headwind*s, updraft };
+}
+
 // Angles on the wind dial are clockwise from the aircraft nose, pointing downwind.
+export function windDial({ headwind, crosswind }) {
+  return { speed: Math.hypot(headwind, crosswind), angle: Math.atan2(-crosswind, -headwind) };
+}
+
 export function windReading(mode, heading, position, elapsed) {
-  const { headwind, crosswind = 0 } = windAt(mode, position, elapsed);
-  return {
-    speed: Math.hypot(headwind, crosswind),
-    angle: Math.PI - heading - Math.atan2(-crosswind, headwind),
-  };
+  return windDial(windInHeading(windAt(mode, position, elapsed), heading));
 }

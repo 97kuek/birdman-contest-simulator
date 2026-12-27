@@ -1,14 +1,36 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three';
+import { Matrix4, PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three';
 import { lakeWaves, PLATFORM_YAW, surfaceAt } from '../src/domain/lake-waves.js';
-import { WEATHER } from '../src/domain/weather.js';
+import { WEATHER, windAt } from '../src/domain/weather.js';
+import { lakeClub } from '../src/rendering/lake-club.js';
 import { BASE_DESIGN, QX25_DESIGN, createFlight, poseAt } from '../src/domain/flight.js';
 import { addLakeAndSky } from '../src/rendering/lake.js';
 import { createChaseBoat } from '../src/rendering/chase-boat.js';
 import { readModel } from '../analysis/model-fixture.js';
 
 const up = new Vector3(0, 1, 0);
+test('湖上の吹き流しは昼夜とも設置地点の風下を向き、静穏時は垂れる',()=>{
+  const scene=new Scene(),update=lakeClub(scene);
+  const sleeves=scene.getObjectByName('湖上の吹き流し');
+  const matrix=new Matrix4(), position=new Vector3(), direction=new Vector3();
+  for(const weather of ['day-hard','night-hard','calm']){
+    const t=7.55, gustOffset=12;
+    update(weather,t,gustOffset,4);
+    for(let i=0;i<sleeves.count;i++){
+      sleeves.getMatrixAt(i,matrix);
+      position.setFromMatrixPosition(matrix);
+      direction.setFromMatrixColumn(matrix,0);
+      const {headwind,crosswind=0}=windAt(weather,{right:position.x,forward:-position.z,height:position.y,gustOffset},t);
+      const flow=new Vector3(-crosswind,0,headwind);
+      if(flow.length()){
+        direction.y=0;
+        assert.ok(direction.normalize().dot(flow.normalize())>.99999);
+      } else assert.ok(direction.y<-.9999);
+    }
+  }
+});
+
 for (const compact of [false, true]) {
   test(`湖面の機首・翼端の解像度がカメラに依存しない（${compact ? '軽量' : '通常'}）`, () => {
     const scene = new Scene(), camera = new PerspectiveCamera();

@@ -180,9 +180,9 @@
   padding:2px 9px;
   margin-right:2px;
 }
-:is(#confirm-heading,#skip-transport) i, :is(#confirm-heading,#skip-transport) i::before { width:10px; height:10px; border:solid var(--sunlit); border-width:2px 2px 0 0; }
-:is(#confirm-heading,#skip-transport) i { position:relative; transform:rotate(45deg); }
-:is(#confirm-heading,#skip-transport) i::before { content:""; position:absolute; top:4px; left:-6px; }
+#skip-transport i, #skip-transport i::before { width:10px; height:10px; border:solid var(--sunlit); border-width:2px 2px 0 0; }
+#skip-transport i { position:relative; transform:rotate(45deg); }
+#skip-transport i::before { content:""; position:absolute; top:4px; left:-6px; }
 #align-panel #confirm-heading:hover { background-color:#09293d66; }
 #align-panel #confirm-heading:active { background-color:#09293d99; }
 @media (any-pointer:coarse) {
@@ -248,7 +248,8 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   .heading-tape,#confirm-heading { animation:fade-in .24s ease-out; }
-  .axis-buttons button,.pedal-options button { transition:background-color .09s; }
+  .axis-buttons button,.pedal-options button { transition:background-color .09s, transform .1s; }
+  #pedal-controls button:active { transform:scale(.91) }
   @keyframes fade-in { from { opacity:0; } }
 }
 
@@ -270,7 +271,7 @@ body.trial #commentary {top:max(calc(var(--edge-top) + 116px),21dvh)}
   padding:3px;background:#f3fcff;border-radius:28px;box-shadow:0 3px 0 #00486f66;
 }
 #pedal-controls button {
-  min-width:0;min-height:46px;padding:0 5px;border:0;border-radius:25px;
+  min-width:0;min-height:50px;padding:0 5px;border:0;border-radius:25px;
   background:transparent;color:var(--deep);font:800 16px var(--title-face);touch-action:none;
 }
 #pedal-controls button[aria-pressed=true] {background:#006580;color:white}
@@ -314,7 +315,7 @@ body.trial #commentary {top:max(calc(var(--edge-top) + 116px),21dvh)}
 }
 @media (any-pointer:coarse) {
   .pedal-options kbd {display:none}
-  .pedal-options {width:min(226px,82vw)}
+  .pedal-options {width:min(248px,82vw)}
 }
 @media(max-height:540px) and (orientation:landscape){
   body.trial #commentary {top:calc(var(--edge-top) + 48px);max-width:52vw}

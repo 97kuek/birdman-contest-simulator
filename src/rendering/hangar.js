@@ -1,3 +1,5 @@
+import { draftingBay, flightGallery, wingJig } from './workshop/atelier.js';
+import { sightline } from './workshop/clearance.js';
 import { phone } from './phone-profile.js';
 import { fitStands } from './workshop/supports.js';
 import { courtyard, floorLight, birch, lobby } from './workshop/campus.js';
@@ -12,6 +14,7 @@ import wear from './workshop/concrete-rough.jpg';
 // Batch structural members, joinery and shelf contents by wall.
 export function createHangar(invalidate) {
   const bay = new T.Group();
+  const view=sightline();
   const timber = 0xeab974, frame = 0x34454d, steel = 0x819a9e, siding = 0xe2eae6;
   const sizes = new Map(), block = new T.BoxGeometry();
   const metal = new T.MeshStandardMaterial({ roughness:.68,metalness:.13 });
@@ -30,7 +33,7 @@ export function createHangar(invalidate) {
     draw(canvas.getContext('2d'));
     const texture = new T.CanvasTexture(canvas);
     texture.colorSpace = T.SRGBColorSpace;
-    texture.anisotropy = 8;
+    texture.anisotropy = phone ? 4 : 8;
     return texture;
   }
   const floorMap = canvasMap(phone ? 1024 : 2048,phone ? 768 : 1536,c => {
@@ -44,16 +47,20 @@ export function createHangar(invalidate) {
       c.fillStyle=random()<.5?'#fff8dd23':'#3157671e';
       c.fillRect(x,y,4,4);
     }
-    for(let i=0;i<190;i++){
+    const stains=phone?108:190;
+    for(let i=0;i<stains;i++){
       const x=random()*38,y=random()*28,r=.43+random()*2.8;
       const stain=c.createRadialGradient(x,y,0,x,y,r);
       stain.addColorStop(0,i%3?'#385a6a1f':'#ffedc539');
       stain.addColorStop(1,'#bbd4da00');
       c.fillStyle=stain;c.fillRect(x-r,y-r,2*r,2*r);
     }
-    for(let i=0;i<9000;i++) {
-      c.fillStyle=i%2?'#22353313':'#fffcf21a';
-      c.fillRect(random()*38,random()*28,random()**4*.12+.012,.02+random()**5*.11);
+    // Batch the flecks by colour so mobile browsers rasterise two paths.
+    for(const paint of ['#22353319','#fffcf21e']){
+      c.fillStyle=paint;
+      c.beginPath();
+      for(let i=0;i<2400;i++)c.rect(random()*38,random()*28,random()**4*.12+.018,.03+random()**5*.11);
+      c.fill();
     }
     c.fillStyle='#273330a6';
     for(let i=0;i<39;i+=4) c.fillRect(i+1,0,.021,28);
@@ -171,23 +178,33 @@ export function createHangar(invalidate) {
     texture.anisotropy=8;
     return texture;
   };
-  const map=tile(concrete);
-  map.colorSpace=T.SRGBColorSpace;
-  const finish = new T.MeshStandardMaterial({
-    map,normalMap:tile(surface),normalScale:new T.Vector2(.055,.055),
+  // The floor drawing already contains seams, grain, wheel marks and AO.
+  // Sample it directly on phones, retaining the analytic window reflections.
+  const finish = new T.MeshStandardMaterial(phone?{map:floorMap,roughness:.48}:{
+    map:tile(concrete),normalMap:tile(surface),normalScale:new T.Vector2(.055,.055),
     roughnessMap:tile(wear),roughness:1,metalness:0,
   });
+  finish.map.colorSpace=T.SRGBColorSpace;
   finish.onBeforeCompile = shader => {
-    shader.uniforms.markings={value:floorMap};
+    if(!phone)shader.uniforms.markings={value:floorMap};
     shader.fragmentShader='uniform sampler2D markings;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
-      vec3 ink=texture2D(markings,vMapUv / vec2(7.6,5.6)).rgb;
+      #ifdef USE_ROUGHNESSMAP
+      vec2 floorUV=vMapUv / vec2(7.6,5.6);
+      vec3 ink=texture2D(markings,floorUV).rgb;
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.41),.60);
       float grey=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),.82)*ink*1.05;
+      #else
+      vec2 floorUV=vMapUv;
+      vec3 ink=diffuseColor.rgb;
+      diffuseColor.rgb*=.38;
+      #endif
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
+      #ifdef USE_ROUGHNESSMAP
       roughnessFactor=.28+.32*roughnessFactor;
+      #endif
     `);
     floorLight(shader,glass);
   };
@@ -226,9 +243,9 @@ export function createHangar(invalidate) {
   });
   panes.wrapS=T.RepeatWrapping; panes.repeat.x=5;
   const glass=new T.MeshBasicMaterial({map:panes,color:new T.Color(1.76,1.98,2.1)});
-  const {windows,park,garden,outdoors,setWeather}=courtyard(bay,box,glass);
+  const {windows,park,garden,outdoors,setWeather,breeze}=courtyard(bay,box,glass);
   const light=new T.MeshBasicMaterial({color:new T.Color(3.2,3,2.7)});
-  const {steel:structure,deck}=steelFrame(bay,box,panel,glass,light);
+  const {steel:structure,deck}=steelFrame(bay,box,glass,light,phone);
   const capacity=canvasMap(512,96,c=>{
     c.fillStyle='#edac36';c.fillRect(0,0,512,96);
     c.fillStyle='#282820'; c.font='bold 65px sans-serif';c.textAlign='center';
@@ -254,19 +271,20 @@ export function createHangar(invalidate) {
     walls.add(g);
     const half=side%2?14:19, z=side%2?19:14;
     if(!back) {
-      panel(g,1.9,1.9,-6,4.32,z-.35,sign);
+      if(side===3)panel(g,1.9,1.9,-6,4.32,z-.35,sign);
       for(const x of [-10,10])box(g,0x098786,x,4.3,z-.21,.31,3.27,.26);
     }
     if (back) {
       for (const x of [-15.5,15.5]) panel(g,7,3.34,x,4.32,z+.04,windows);
     } else panel(g,half*2,3.34,0,4.32,z+.04,windows);
-    for(let x=-half;x<half;x+=.5) {
-      if(back && Math.abs(x)<12) continue;
-      box(g,siding,x,1.34,z,.501,2.68,.1);
-      box(g,siding,x,7.34,z,.501,2.68,.1);
-      box(g,steel,x,1.34,z-.07,.03,2.68,.05);
-      box(g,steel,x,7.34,z-.07,.03,2.68,.05);
-      box(g,0x147978,x,.52,z-.1,.51,1.04,.04);
+    // Continuous sheet cladding. Only raised seams need individual profiles.
+    for(const [left,right] of back?[[-half,-12],[12,half]]:[[-half,half]]){
+      const x=(left+right)*.5,width=right-left;
+      for(const y of [1.34,7.34]){
+        box(g,siding,x,y,z,width,2.68,.1);
+        for(let u=left;u<right;u+=phone?1:.5)box(g,steel,u,y,z-.07,.03,2.68,.05);
+      }
+      box(g,0x147978,x,.52,z-.1,width,1.04,.04);
     }
     for(let x=-half;x<=half;x+=1) {
       if(back && Math.abs(x)<12) continue;
@@ -301,7 +319,10 @@ export function createHangar(invalidate) {
       for(const y of [6.46,7.54,8.55]) box(g,frame,0,y,z-.08,24,.087,.15);
       for(const x of [-14.4,14.4]) bench(g,x,z-1.1);
     } else {
+      if(side===1)draftingBay(g,box,panel,canvasMap,z);
+      if(side===2)flightGallery(g,box,z);
       for(let x=-half+2;x<half-1;x+=4.1) {
+        if((side===1 && x<0 && x>-11) || (side===2 && Math.abs(x)<11)) continue;
         if(Math.abs(x)<5) bench(g,x,z-1);
         else {
           for(const dx of [-1.8,1.8]) box(g,frame,x+dx,1.32,z-1,.09,2.64,.09);
@@ -320,7 +341,7 @@ export function createHangar(invalidate) {
           }
         }
       }
-      for(let i=0;i<5;i++) box(g,timber,-3,1.49+i*.19,z-.34,9-i*.65,.055,.19);
+      if(side===3)for(let i=0;i<5;i++) box(g,timber,-3,1.49+i*.19,z-.34,9-i*.65,.055,.19);
     }
   }
   for(const side of [-1,1]) {
@@ -328,17 +349,23 @@ export function createHangar(invalidate) {
     const rack = new T.Group();
     bay.add(rack);
     rack.position.set(side*10,0,8.8);
+    view.register(rack,new T.Box3(new T.Vector3(-5.7,0,-.64),new T.Vector3(4.8,2.2,.64)).translate(rack.position));
     for (const y of [.18,.85,1.52]) for(const z of [-.57,.57]) box(rack,timber,0,y,z,9.5,.09,.075);
     for (let x=-4.65;x<4.8;x+=1.55) {
       for(const z of [-.57,.57]) box(rack,timber,x,.84,z,.078,1.54,.065);
       for(const y of [.18,.85]) box(rack,timber,x,y,0,.08,.08,1.13);
     }
+    const tubing=new T.InstancedMesh(new T.CylinderGeometry(.048,.076,1,10),new T.MeshStandardMaterial({color:0x243943}),5);
+    const pose=new T.Object3D();
+    pose.rotation.z=Math.PI/2;
     for(let i=0;i<5;i++) {
-      const tube=new T.Mesh(new T.CylinderGeometry(.048,.076,8.6-i*.4,16),new T.MeshStandardMaterial({color:0x242f35}));
-      tube.rotation.z=Math.PI/2;
-      tube.position.set(.1,1.02,-.33+i*.17);
-      rack.add(tube);
+      pose.scale.y=8.6-i*.4;
+      pose.position.set(.1,.968,-.33+i*.17);
+      pose.updateMatrix();
+      tubing.setMatrixAt(i,pose.matrix);
     }
+    rack.add(tubing);
+    if(side===1){wingJig(rack,box);continue;}
     for(const s of [-1,1]) for(const z of [-.24,.24]) box(rack,steel,-5+s*.36,1.05,z,.065,2.22,.057,s*.27);
     for(let i=0;i<7;i++) box(rack,steel,-5.6+i*.08,.22+i*.29,0,.14,.035,.57);
     box(rack,0xd99323,-5,2.13,0,.27,.092,.65);
@@ -397,5 +424,5 @@ export function createHangar(invalidate) {
       parent.add(mesh);
     }
   }
-  return { bay, glass, setWeather, update:fitStands(bay,stands) };
+  return { bay, glass, view, setWeather, breeze, update:fitStands(bay,stands) };
 }

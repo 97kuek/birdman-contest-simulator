@@ -1,4 +1,5 @@
 import {BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, MeshBasicMaterial} from 'three';
+import { addShoreDetail } from './scenery-lod.js';
 
 // Metres in the same beach frame as the shelters. Keep the approach to the
 // launch deck open. Bake shading into one indexed batch, never a draw per tuft.
@@ -76,7 +77,7 @@ export function beachDetail(group,ground,angle,shade,compact) {
   }
   // Stacked rescue boards beside the marshals. Each hull has an upswept
   // nose, contrasting rail and deck pad. Sample each support on the slope.
-  for(const [z0,paint] of [[-6,0xff723d],[32,0x05b9be],[93,0xff9d28],[140,0xe9563d],[174,0x009bad]]){
+  for(const [z0,paint] of [[-6,0xff723d],[-34,0x05b9be],[127,0xff9d28],[140,0xe9563d],[174,0x009bad]]){
     const x0=215-.61*z0-10, y0=ground(x0,z0);
     if(y0<.17)continue;
     const pt=(u,h,v,col,k)=>point(x0+c*u-s*v,y0+h,z0+s*u+c*v,col,k);
@@ -116,5 +117,5 @@ export function beachDetail(group,ground,angle,shade,compact) {
   const detail=new Mesh(geometry,material);
   detail.name='松原浜の低木と救助ボード';
   detail.userData.omitReflection=true;
-  group.add(detail);
+  addShoreDetail(group,detail,1.41);
 }

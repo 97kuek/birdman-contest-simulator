@@ -219,14 +219,18 @@ export function createTransport(facility,crewModel,prepareCrew) {
       model.rotation.set(pitch,yaw+.004*sin(time*2.34),.0035*sin(time*4.7),'XYZ');
       model.updateMatrix();
       const design=model.userData.trainer;
-      const wingX=-(model.getObjectByName('main-wing')?.position.z ?? 0);
+      const spar=model.getObjectByName('main-wing');
+      const wingX=-(spar?.position.z ?? 0);
+      // The handling eye and its carrier move together on the shorter wing.
+      // Bend is still evaluated in the reference wing's local coordinates.
+      const lineX=handlingStation*(spar?.scale.x ?? 1);
       const reach=design?Math.min(6,design.span*design.joint*.005+.32):6;
       carriers.forEach((member,i)=>{
         if(i===10)return walkPilot(member,time,dt,start,floor,z,.28-stations[2]*reach/6.35);
         const side=i%2?1:-1;
         const row=Math.floor(i/2);
         const escort=rolling && row>0 && !member.line;
-        const station=side*(member.line ? handlingStation-.24 : row ? stations[row]*reach/6.35 : stations[0]);
+        const station=side*(member.line ? lineX-.24 : row ? stations[row]*reach/6.35 : stations[0]);
         const sway=sin(time*2.1+member.phase);
         const stagger=.047*sin(time*2.9+member.phase)+.029*side;
         const x=(row===0 ? -1.17 : wingX+(rolling ? (escort ? (row%2 ? .69 : -.78) : -.48) : row%2 ? .203 : -.364))+.018*sway;
@@ -294,7 +298,7 @@ export function createTransport(facility,crewModel,prepareCrew) {
         }
         if(member.line){
           const tip=side<0 ? wing.leftTip : wing.rightTip;
-          target.set(side*handlingStation,sparAt(handlingStation,tip),.03).applyMatrix4(model.matrix).sub(root.position)
+          target.set(side*lineX,sparAt(handlingStation,tip),.03-wingX).applyMatrix4(model.matrix).sub(root.position)
             .applyAxisAngle(T.Object3D.DEFAULT_UP,-root.rotation.y).divideScalar(member.scale);
           member.line.pose(target,0,speed);
         }

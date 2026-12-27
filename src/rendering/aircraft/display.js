@@ -1,7 +1,8 @@
+import { isPowered } from '../../domain/aircraft-kind.js';
 import * as THREE from 'three';
 import { InstrumentDetail } from './instrument-detail.js';
 import { drawRenGps, gpsRoute, createLakeChart } from './ren-gps.js';
-import { WEATHER, windReading } from '../../domain/weather.js';
+import { WEATHER, windDial, windReading } from '../../domain/weather.js';
 import { readFlightInstruments } from '../../domain/flight-instruments.js';
 import { levelStallSpeed } from '../../domain/aircraft-dynamics.js';
 import { aircraftProfile } from '../../domain/aircraft-profiles.js';
@@ -10,6 +11,24 @@ import { gliderWarnings } from '../../domain/flight-warnings.js';
 
 
 const WIDTH = 600, HEIGHT = 300;
+const sources = ['追い風','左後ろから','左から','左前から','向かい風','右前から','右から','右後ろから'];
+
+// Name the upwind side, but keep the arrow pointing in the actual direction
+// of travel. Hysteresis affects only the words and vertical wind chevrons.
+function windPanel(next, mode, prior) {
+  const reading = Number.isFinite(next.crosswind) && Number.isFinite(next.headwind)
+    ? windDial(next)
+    : mode && windReading(mode,next.heading??0,next,next.windTime??next.t??0);
+  const {angle=0, speed:flow=0} = reading || {};
+  const octant = 8 + angle * 4 / Math.PI;
+  const error = prior ? Math.abs(((octant - prior.sector + 12) % 8) - 4) : Infinity;
+  const sector = error < .59 ? prior.sector : Math.round(octant) % 8;
+  const direction = flow < .05 ? '無風' : sources[sector];
+  const up = next.updraft ?? 0;
+  const draft = Math.abs(up) >= (prior?.draft * up > 0 ? .035 : .055) ? Math.sign(up) : 0;
+  const strength = flow > 3 ? 3 : flow > 1.5 ? 2 : 1;
+  return { angle, flow, sector, direction, draft, strength };
+}
 
 function flightReadings(s, profile, altitude, cruise, prior) {
   const warnings = gliderWarnings(s, altitude, prior);
@@ -32,7 +51,7 @@ function deflection(value, negative, positive, unit) {
 // canvas for readers that cannot see the texture.
 export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpeed, currentDesign, northInCourse = 0, weather, shoreRings, runway, courseSelected }) {
   const canvas = document.createElement('canvas');
-  const gps = aircraftId === 'ren';
+  const gps = isPowered(aircraftId);
   const lakePanel = !gps || !runway;
   let design, profile = aircraftProfile(aircraftId);
   let stallSpeed = gps ? 0 : levelStallSpeed(profile);
@@ -58,7 +77,7 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
 
   // Keep telemetry and accessible descriptions current even in exterior
   // views. Rasterise only the last sample, when the LCD is actually drawn.
-  let sample, instruments, previous, previousDescription, pending;
+  let sample, instruments, previous, previousDescription, pending, wind;
   face.onBeforeRender = () => {
     if (!pending) return;
     pending();
@@ -94,65 +113,55 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
     // On the platform the first reading precedes the scene's day/night pass.
     const mode = weather?.();
     const night = (WEATHER[mode]?.period ?? document.body?.dataset.period) === 'night';
-    // Live and replay samples already contain the wind in aircraft axes.
-    // On the ramp and in older recordings, recover it from the launch field.
-    const wind = lakePanel && (Number.isFinite(next.crosswind) && Number.isFinite(next.headwind)
-      ? { angle:Math.atan2(-next.crosswind,-next.headwind), speed:Math.hypot(next.headwind,next.crosswind) }
-      : mode && windReading(mode,next.heading??0,next,next.windTime??next.t??0));
-    const {angle=0,speed:flow=0}=wind || {};
-    const direction = flow<.05 ? '無風' :
-      ['追い風','左後ろから','左から','左前から','向かい風','右前から','右から','右後ろから'][(Math.round(angle*4/Math.PI)+8)%8];
+    wind = lakePanel && windPanel(next,mode,dt >= 0 && dt <= .25 ? wind : null);
+    const { angle, flow=0, direction, draft, strength } = wind || {};
     const windSpeed=flow.toFixed(1);
-    const draft = !gps && Math.abs(next.updraft) >= .055 ? Math.sign(next.updraft) : 0;
+    const draftLabel = !onDeck && draft ? draft>0 ? '、上昇気流' : '、下降気流' : '';
     const distance=gps ? 0 : Math.max(0,Math.floor(next.tailDistance ?? next.distance ?? 0));
     const climb=(next.verticalSpeed??0).toFixed(1).replace(/^-0\.0$/,'0.0');
-    let key;
+    // The spoken description includes heading, pilot input and navigation.
+    // Only values that change a pixel need a new LCD texture.
+    const fields = [speed,height,night];
+    if (lakePanel) {
+      fields.push(onDeck,panel.cruise,stallSpeed,panel.warnings.stall,panel.heightAlert,panel.stable,direction);
+      if (!onDeck) fields.push(climb,draft,distance);
+      if (flow >= .05) fields.push(windSpeed,Math.round(angle*57.3),strength);
+    }
+    let description;
     if (gps) {
-      // The lake map shows ground track. A change in heading or spoken
-      // navigation alone does not require uploading another LCD texture.
-      const description = '対気速度 ' + speed + ' m/s、高度 ' + height + ' m、' + route.label +
-        (runway ? '、余力' + route.reserve + '%' : '、'+direction+' '+windSpeed+' m/s') + '。 機首方位 ' + bearing + '度。';
-      if (description !== previousDescription) {
-        describe(description);
-        previousDescription = description;
-      }
-      const fields = [speed, height, night, next.courseId, next.courseLeg,
-        Math.round(next.right), Math.round(next.forward), Math.round(next.track * 90)];
+      description = '対気速度 ' + speed + ' m/s、高度 ' + height + ' m、' + route.label +
+        (runway ? '、余力' + route.reserve + '%' : '、'+direction+' '+windSpeed+' m/s'+draftLabel) + '。 機首方位 ' + bearing + '度。';
+      fields.push(next.courseId,next.courseLeg,Math.round(next.right),Math.round(next.forward),Math.round(next.track*90));
       const ghost = next.ghost;
       if (ghost) fields.push(Math.round(ghost.right), Math.round(ghost.forward), Math.round(ghost.heading * 90));
-      if (lakePanel) {
-        fields.push(onDeck, climb, panel.warnings.stall, panel.heightAlert, panel.stable, direction);
-        if (flow >= .05) fields.push(windSpeed, Math.round(angle*57.3), flow>1.5, flow>3);
-      } else {
+      if (!lakePanel) {
         fields.push(next.crosswind?.toFixed(1), next.headwind?.toFixed(1), Math.round(next.watts),
           route.label, route.reserve, route.cue, route.time);
       }
-      key = fields.join('/');
     } else {
-      key = [bearing, onDeck, speed, height, panel.rudder, panel.shift, panel.elevator, panel.cruise, stallSpeed, panel.warnings.stall,
-        panel.heightAlert, panel.stable, night, windSpeed, direction, Math.round(angle*57.3), draft, distance, climb].join('/');
+      const warnings = (panel.warnings.stall ? '失速注意。' : '') + (panel.heightAlert ? panel.heightAlert+'。' : '');
+      const controls = onDeck ? '' : '、体重移動 ' + deflection(panel.shift, '前', '後', ' mm') +
+        (panel.elevator == null ? '' : '、昇降舵 ' + deflection(panel.elevator, '下げ', '上げ', '°')) +
+        '、ラダー ' + deflection(panel.rudder, '左', '右', '°');
+      description = warnings + '対気速度 ' + speed + ' m/s、巡航目安 ' + panel.range + ' m/s、推定高度 ' + height +
+        ' m、機首方位 ' + bearing + '度、' + direction + ' ' + windSpeed + ' m/s' +
+        (onDeck ? '' : '、距離 ' + distance + ' m、昇降 ' + climb + ' m/s' + draftLabel + controls) + '。';
     }
+    if (description !== previousDescription) {
+      describe(description);
+      previousDescription = description;
+    }
+    const key=fields.join('/');
     if (key === previous) return;
     previous = key;
     if (!lakePanel) face.material.emissiveIntensity = night ? .49 : .84;
 
-    const drawReadings = () => drawPanel(speed,height,night,{onDeck,angle,flow,direction,draft,distance,climb},panel);
-    if (gps) {
-      pending = () => drawRenGps(ctx, next, instruments, northInCourse, runway, route, chart, night, lakePanel ? drawReadings : null);
-      return;
-    }
-    pending = drawReadings;
-    const warnings = (panel.warnings.stall ? '失速注意。' : '') + (panel.heightAlert ? panel.heightAlert+'。' : '');
-    const controls = '、体重移動 ' + deflection(panel.shift, '前', '後', ' mm') +
-      (panel.elevator == null ? '' : '、昇降舵 ' + deflection(panel.elevator, '下げ', '上げ', '°')) +
-      '、ラダー ' + deflection(panel.rudder, '左', '右', '°');
-    describe(warnings + '対気速度 ' + speed + ' m/s、巡航目安 ' + panel.range + ' m/s、推定高度 ' + height +
-      ' m、機首方位 ' + bearing + '度、' + direction + ' ' + windSpeed + ' m/s' +
-      (onDeck ? '' : '、距離 ' + distance + ' m、昇降 ' + climb + ' m/s' +
-        (draft ? draft>0?'、上昇気流':'、下降気流' : '') + controls) + '。');
+    const drawReadings = () => drawPanel(speed,height,night,{onDeck,angle,flow,direction,draft,strength,distance,climb},panel);
+    pending = gps ? () => drawRenGps(ctx,next,instruments,northInCourse,runway,route,chart,night,lakePanel ? drawReadings : null)
+      : drawReadings;
   }
 
-  function drawPanel(speed,height,night,{onDeck,angle:windAngle,flow,direction,draft,distance,climb},panel) {
+  function drawPanel(speed,height,night,{onDeck,angle:windAngle,flow,direction,draft,strength,distance,climb},panel) {
     const ink=night?'#f0fffe':'#103555', paper=night?'#102e50':'#f7ffff';
     const blue=night?'#7cdaff':'#0064a7',rail=night?'#325577':'#d2e6ef';
     const stable=night?'#61f6b5':'#008353';
@@ -170,29 +179,27 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
     }
     ctx.clearRect(0,0,WIDTH,HEIGHT);
     band(0,0,WIDTH,HEIGHT,27,paper);
-    const ribbon=ctx.createLinearGradient(0,0,WIDTH,0);
-    ribbon.addColorStop(0,'#113459');
-    ribbon.addColorStop(1,'#006581');
-    band(0,0,WIDTH,62,[27,27,0,0],ribbon);
+    band(0,0,WIDTH,62,[27,27,0,0],'#073e61');
     const full=onDeck || gps;
     if(!full) {
-      text(distance+' m',103,47,48,'white',178);
-      band(200,12,3,38,1,'#ffffff70');
+      text(distance+' m',92,47,48,'white',161);
+      band(181,12,3,38,1,'#ffffff70');
     }
     if(flow<.05) text('無風',full?300:390,46,40,'white');
     else {
-      // The vane points downwind. The label names the source of the wind.
-      ctx.save();ctx.translate(full?52:240,31);ctx.rotate(windAngle);
-      ctx.fillStyle='#75ffdf';ctx.beginPath();
-      ctx.moveTo(0,-24);ctx.lineTo(20,14);ctx.lineTo(0,6);ctx.lineTo(-20,14);ctx.closePath();ctx.fill();
-      for(const x of [-9,0,9])band(x-2,13,4,x?7:11,2,'#75ffdf');
+      // A shaft makes it distinct from the aircraft marker on the GPS.
+      // Extra streamlines indicate stronger wind without a second scale.
+      ctx.save();ctx.translate(full?55:220,31);ctx.rotate(windAngle);
+      ctx.lineCap='round';ctx.lineJoin='round';
+      ctx.strokeStyle='#78ffe0';ctx.lineWidth=9;ctx.beginPath();
+      ctx.moveTo(0,19);ctx.lineTo(0,-19);
+      ctx.moveTo(-16,-3);ctx.lineTo(0,-19);ctx.lineTo(16,-3);ctx.stroke();
+      if(strength>1) for(const x of [-14,14])band(x-3,7,6,strength>2?15:8,3,'#78ffe0');
       ctx.restore();
-      text(direction,full?210:335,45,full?43:36,'white',full?222:126);
-      text(flow.toFixed(1)+' m/s',full?433:468,45,full?43:36,'#cdfff6',full?186:130);
-      if(full) for(let i=0;i<3;i++)band(531+16*i,33-i*10,11,15+i*10,4,
-        flow>[0,1.5,3][i]?'#75ffdf':'#ffffff42');
+      text(direction,full?206:328,46,full?46:38,'white',full?224:153);
+      text(flow.toFixed(1)+' m/s',full?437:475,46,full?46:38,'#c7fff3',full?191:126);
     }
-    if(!full) {
+    if(!onDeck) {
       if(draft){
         // Double chevron for vertical air, separate from the climb needle.
         ctx.strokeStyle=draft>0?'#adffed':'#ffe2a4';ctx.lineWidth=7;ctx.lineJoin='round';
