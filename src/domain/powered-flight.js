@@ -338,7 +338,12 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
     const { q, p, r, omega = 0 } = state;
     const { tailFlow, finFlow, dragScale } = loads;
     const prop = loads.disk ?? rotor(omega, loads.hubAxial, watts, state.inputOmega, undefined, state);
-    const { thrust, shaftTorque, induced } = prop;
+    const { thrust, induced } = prop;
+    // Game-only shaft stop during mandatory rest. Oppose the aerodynamic
+    // torque, letting the one-way drive integrate the last partial turn.
+    // Ordinary low-power pedalling and freewheel experiments are unchanged.
+    const stopping = launch.trial && watts === 0;
+    const shaftTorque = stopping ? Math.min(0,prop.shaftTorque) - 16 : prop.shaftTorque;
     const gyro = coupled && !isolation.omitGyro ? rotorGyro(state) : null;
     const approach = Math.max(0, loads.axial);
     const swirl = resolveSwirl && prop.ringTorque && diskSwirl(plane, density, loads.hubAxial, omega, prop);
@@ -380,7 +385,7 @@ export function poweredFlightDynamics(profile, launch, weather, gustOffset, wind
     const angular = inertia.solve(loads.structure, torque, normalForce, pitchTorque, approach * q,
       normalGravity, isolation.ground);
     const drive = shaft && shaft.accelerate(state, angular, shaftTorque, watts);
-    const acceleration = drive?.acceleration ?? prop.acceleration ??
+    const acceleration = drive?.acceleration ?? (stopping ? undefined : prop.acceleration) ??
       rotorAcceleration(omega, state.inputOmega ?? omega, shaftTorque, watts, state);
     const twistRate = torsion?.couple(angular, state, loads.twistTorque);
     // Body-up acceleration projected back onto the heading and vertical axes.

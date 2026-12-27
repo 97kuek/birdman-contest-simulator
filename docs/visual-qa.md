@@ -1,6 +1,6 @@
 # スマホとPCの画面回帰テスト
 
-機体選択、発進方向の調整、操作ガイドを開いた状態を、スマホ縦持ち（390×844、タッチ）とPC（1440×900）で撮影する。通常の `npm test` や公開ビルドには追加の準備は不要。
+種目選択、滑空機の機体選択、発進方向の調整、操作ガイドを開いた状態を、スマホ縦持ち（390×844、タッチ）とPC（1440×900）で撮影する。通常の `npm test` や公開ビルドには追加の準備は不要。
 
 ## 初回の準備
 
@@ -13,7 +13,7 @@ npm --prefix analysis/visual exec -- playwright install chromium
 
 ## 変更前と変更後を比べる
 
-1. 変更前に `npm run test:visual -- --update` を実行し、`.cache/visual/baseline/` の6枚を目視で確認する。
+1. 変更前に `npm run test:visual -- --update` を実行し、`.cache/visual/baseline/` の8枚を目視で確認する。
 2. 変更後に同じ環境で `npm run test:visual` を実行する。毎回ビルドし、ローカルで起動したプレビューから撮影する。
 3. `.cache/visual/candidate/` の画像と `diff-*.png` の赤い部分を確認する。意図した変更を次回の基準にするときだけ `--update` を付けて撮り直す。画像はGit管理外。
 

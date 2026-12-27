@@ -95,8 +95,16 @@ body:not(.trial) #replay-gates:not([hidden]) ~ :is(.chart-key,#chart-pilot,#char
   content:'';position:absolute;inset:0;clip-path:polygon(0 4%,50% 26%,100% 4%,50% 100%);background:white;
 }
 #course-pins i::after {inset:5px;background:#ff6000}
-#course-pins i[data-edge=left] {transform:translate(-50%,-50%) rotate(90deg)}
-#course-pins i[data-edge=right] {transform:translate(-50%,-50%) rotate(-90deg)}
+/* A pole at the screen edge is a landmark, not a steering command. */
+#course-pins i:not([data-edge=""]) {
+  transform:translate(-50%,-50%);
+  width:12px;height:29px;border:2px solid white;border-radius:5px 5px 3px 3px;
+  background:linear-gradient(#ff6500 40%,white 40% 58%,#ff6500 58%);
+}
+#course-pins i:not([data-edge=""])::before {
+  inset:auto -6px -4px; height:5px;clip-path:none;background:white;border-radius:2px;
+}
+#course-pins i:not([data-edge=""])::after {display:none}
 #course-pins i[data-covered] b {
   position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);
   width:7px;height:clamp(13px,2.3vh,24px);border:1px solid white;border-radius:4px;

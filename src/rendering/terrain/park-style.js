@@ -117,40 +117,22 @@ export function paintFacades(material) {
   material.needsUpdate = true;
 }
 
-// Stylised crowns: overlapping lobes, each painted as a dark rim, a body
-// and a western highlight. Few large strokes stay stable when mipmapped.
-export function crownStrokes(random) {
+// Harbour broadleaf, in paint order. The lower lobes overlap the crown
+// with a dark rim. Keep highlights large enough to survive mipmapping.
+export function crownStrokes() {
+  const lobes = [
+    [8,41,15], [-11,43,18], [23,54,18], [0,64,29],
+    [-25,64,16], [25,67,17], [-13,84,15], [1,88,16],
+  ];
+  const shades = park.canopy.broad;
   const strokes = [];
-  for (let type = 0; type < 4; type++) {
-    const pine = type === 2;
-    const shades = pine ? park.canopy.pine : park.canopy.broad;
-    const lobes = [];
-    if (pine) {
-      for (let t = 0; t < 5; t++) {
-        const y = 98 - t*15, w = 40 - t*7.5;
-        for (const side of [-1, 0, 1]) lobes.push([side*w*.52 + (random() - .5)*4, y - Math.abs(side)*3, w*(side ? .46 : .58)]);
-      }
-      lobes.push([0, 24, 8]);
-    } else {
-      const sx = type === 3 ? .76 : 1, sy = type === 3 ? 1.1 : 1;
-      lobes.push([0, 64, 29*sx]);
-      for (let k = 0; k < 9; k++) {
-        const a = k / 9 * Math.PI*2 + random()*.4;
-        const x = Math.cos(a)*25*sx, y = 64 + Math.sin(a)*24*sy;
-        if (type === 1 && (x < -14 && y < 50 || x > 14 && y > 78)) continue;
-        lobes.push([x, y, (14 + random()*5)*Math.min(sx, 1)]);
-      }
-    }
-    // Back lobes first. The lower front lobes overlap them with a rim.
-    lobes.sort((a, b) => a[1] - b[1]);
-    for (const [x, y, r] of lobes) {
-      const sun = .5 - .45*x/42 - .55*(y - 62)/42;
-      const body = sun > .62 ? 2 : 1;
-      strokes.push({ type, x, y, r, color: shades[0] });
-      strokes.push({ type, x: x - r*.12, y: y - r*.14, r: r*.84, color: shades[body] });
-      strokes.push({ type, x: x - r*.26, y: y - r*.3, r: r*.5, color: shades[body + 1] });
-      if (sun > .78) strokes.push({ type, x: x - r*.38, y: y - r*.42, r: r*.22, color: shades[4] });
-    }
+  for (const [x, y, r] of lobes) {
+    const sun = .5 - .45*x/42 - .55*(y - 62)/42;
+    const body = sun > .62 ? 2 : 1;
+    strokes.push({ x, y, r, color: shades[0] });
+    strokes.push({ x: x - r*.12, y: y - r*.14, r: r*.84, color: shades[body] });
+    strokes.push({ x: x - r*.26, y: y - r*.3, r: r*.5, color: shades[body + 1] });
+    if (sun > .78) strokes.push({ x: x - r*.38, y: y - r*.42, r: r*.22, color: shades[4] });
   }
   return strokes;
 }

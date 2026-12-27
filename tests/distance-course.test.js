@@ -54,6 +54,11 @@ test('飛行スタンプ全種の印面を重複なく描ける',()=>{
   const prints=stamps.map(([id])=>seal(id));
   assert.equal(new Set(prints).size,stamps.length);
   assert.ok(prints.every(s=>!s.includes('undefined')));
+  for(const [level,length] of [['easy',200],['normal',350],['hard',500]]) {
+    const print=seal('trial-'+level);
+    assert.ok(print.includes('trial-seal.webp') && print.includes('>'+length+'</text>'));
+    assert.doesNotMatch(print,/↩/);
+  }
 });
 
 import { courseFleet } from '../src/rendering/course-fleet.js';

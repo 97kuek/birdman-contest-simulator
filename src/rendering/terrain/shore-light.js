@@ -1,76 +1,24 @@
-import { CanvasTexture, Color, DoubleSide, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+import { CanvasTexture, DoubleSide, Matrix4, MeshBasicMaterial, SRGBColorSpace } from 'three';
 import { crownStrokes } from './park-style.js';
 
-// Four cut-out crowns in a single tiny atlas, lit from the west to match the
-// afternoon highlights on the lake. Harbour trees share cell 1.
-function crownAtlas(random) {
+// Reserve cut-out crowns for the streets and windbreaks by the water.
+// At ridge distance the survey mesh alone gives a continuous silhouette.
+export function harbourFoliage() {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
+  canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d');
-  for (const { type, x, y, r, color } of crownStrokes(random)) {
+  for (const { x, y, r, color } of crownStrokes()) {
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(128*type + 64 + x, y, r, 0, Math.PI*2);
+    ctx.arc(64 + x, y, r, 0, Math.PI*2);
     ctx.fill();
   }
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
-}
-
-// Scatter only on triangles from the surveyed forest. Keep the old solid
-// canopy under the crowns for occlusion, including below the ridgeline.
-export function addTreeCrowns(group, phone) {
-  const forest = group.getObjectByName('Matsubara_hills_|_aerial_forest_canopy');
-  if (!forest) return;
-  let seed=291;
-  const random=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
-  // Coverage smooths the cut-out edges under MSAA, so distant crowns no
-  // longer flicker as the alpha-tested silhouettes crawl between pixels.
-  const material = new MeshBasicMaterial({ map:crownAtlas(random), alphaTest:.39, alphaToCoverage:true, side:DoubleSide });
-  material.name = 'Matsubara forest canopy';
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 4;
+  const material = new MeshBasicMaterial({ map, alphaTest:.39, alphaToCoverage:true, side:DoubleSide });
+  material.name = 'Matsubara harbour foliage';
   material.userData.lakeHaze = true;
-  const {index,attributes:{position:p,normal}} = forest.geometry;
-  // The solid canopy supplies the distant slopes. Scatter small groves
-  // within triangles, never one bright stamp at every DEM grid point.
-  const step = phone ? 24 : 12;
-  const capacity = Math.ceil(index.count / (step*4));
-  const instances = Array.from({length:4}, (_,type)=>{
-    const shape = new PlaneGeometry(1,1);
-    const uv=shape.attributes.uv;
-    for(let i=0;i<uv.count;i++) uv.setX(i,(type+uv.getX(i))/4);
-    const mesh = new InstancedMesh(shape,material,capacity);
-    mesh.name='Matsubara forest crowns';
-    mesh.userData.omitReflection=true;
-    mesh.count=0;
-    forest.add(mesh);
-    return mesh;
-  });
-  let cursor=0;
-  const matrix=new Matrix4(), tint=new Color();
-  function plant(i,j,k) {
-    const u = Math.sqrt(random()), v = random();
-    const mix = axis => p[axis](i)*(1-u) + u*(p[axis](j)*(1-v) + p[axis](k)*v);
-    const x=mix('getX'), y=mix('getY'), z=mix('getZ');
-    if (y<16) return;
-    const range=Math.min(1,Math.max(0,(Math.hypot(x,z)-480)/1140));
-    const grove=Math.sin(x*.032+z*.021)*Math.cos(z*.046);
-    if(random()> (.72+.31*grove)*(1-range*range))return;
-    const species=cursor++ % 4;
-    const radius=(6+random()*4.8)*(1+.45*range);
-    const height=radius*(species===2?1.07:.77)*(1-.32*range);
-    const yaw=Math.atan2(-x,-z)+(random()-.5)*.96;
-    matrix.makeRotationY(yaw).scale({x:radius*2,y:height*2,z:1});
-    matrix.setPosition(x,y-height*.15,z);
-    const lit=Math.max(0,normal.getY(i)*.55 - normal.getX(i)*.87 - normal.getZ(i)*.2);
-    tint.setRGB(.71+.27*lit,.79+.21*lit,1.13-.13*lit);
-    const trees = instances[species];
-    trees.setMatrixAt(trees.count,matrix);
-    trees.setColorAt(trees.count++,tint);
-  }
-  for (let i=0;i<index.count;i+=step) plant(index.getX(i),index.getX(i+1),index.getX(i+2));
   return material;
 }
 

@@ -113,14 +113,6 @@ export function addFarmland(group, height, frame, grove, phone) {
     [435,345,509,374],[208,366,163,462],[71,473,139,502],[521,133,598,180],
     [596,354,671,408],[34,574,158,629],[554,77,752,155]]) avenue(...row,phone?11:7,false);
 
-  // Continue the wooded slopes down the eastern ridge, around the roofs
-  // where the higher resolution forest mesh ends.
-  const stride=phone?17:12;
-  for(let x=790;x<1280;x+=stride) for(let z=790;z<1300;z+=stride) {
-    const u=x+random()*stride,v=z+random()*stride;
-    if(height(u,v)<8 || (u>965 && u<995 && v>1131 && v<1158)) continue;
-    grove(u,v,0,0,5+random()*7);
-  }
   const geometry=new BufferGeometry();
   geometry.setAttribute('position',new Float32BufferAttribute(positions,3));
   geometry.setAttribute('color',new Float32BufferAttribute(colors,3));

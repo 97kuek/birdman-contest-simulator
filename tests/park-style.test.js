@@ -2,11 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Group, MeshBasicMaterial } from 'three';
 import { addHikone } from '../src/rendering/terrain/hikone.js';
+import { courtyard } from '../src/rendering/workshop/campus.js';
 import { crownStrokes, gradeGround, gradePhoto, linear, luma, park, parkFacadeChunk, parkGroundChunk,
   parkTone } from '../src/rendering/terrain/park-style.js';
 
 const srgb = hex => linear(hex);
 const saturation = c => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+
+test('山の植林を省略しても組立場の松と広葉樹が両方とも描画できる', () => {
+  const group=new Group();
+  courtyard(group,()=>{},new MeshBasicMaterial());
+  const trees=group.getObjectByName('松並木と木陰');
+  assert.ok(trees.count>0 && trees.instanceColor.array.every(Number.isFinite));
+});
 
 test('白っぽい舗装は抑え、草地は鮮やかに、暗部は青みを帯びて持ち上がる', () => {
   const paving = srgb(0xd2d2cc), meadow = srgb(0x6a7a48), shade = srgb(0x0c0d0c);
@@ -46,21 +54,15 @@ test('配色の索引は小数・負の座標でも決定的に全色を使う',
   assert.ok(park.roofs.every(h => luma(srgb(h)) < wall));
 });
 
-test('樹冠は少数の大きな葉群で描き、アトラスの区画内に収まる', () => {
-  let seed = 291;
-  const random = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
-  const strokes = crownStrokes(random);
-  assert.ok(strokes.length < 400);
-  const colours = new Set([...park.canopy.broad, ...park.canopy.pine]);
-  for (const { type, x, y, r, color } of strokes) {
-    assert.ok(type >= 0 && type < 4);
+test('港の樹冠は一枚の小さなテクスチャに収まり、左上から光が当たる', () => {
+  const strokes = crownStrokes();
+  assert.ok(strokes.length < 40);
+  for (const { x, y, r, color } of strokes) {
     assert.ok(Math.abs(x) + r <= 64 && y - r >= 0 && y + r <= 128);
-    assert.ok(colours.has(color));
+    assert.ok(park.canopy.broad.includes(color));
   }
-  for (let type = 0; type < 4; type++) {
-    const lit = strokes.filter(s => s.type === type && s.color === (type === 2 ? park.canopy.pine : park.canopy.broad)[4]);
-    assert.ok(lit.length > 0 && lit.every(s => s.x < 20 && s.y < 80), String(type));
-  }
+  const lit = strokes.filter(s => s.color === park.canopy.broad[4]);
+  assert.ok(lit.length > 0 && lit.every(s => s.x < 20 && s.y < 80));
 });
 
 test('彦根の遠景は壁色を共通パレットから選び、専用の描画プログラムを使う', () => {

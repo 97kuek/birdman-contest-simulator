@@ -1,5 +1,6 @@
-// Event seals are printed in one colour, with the same arc under every
-// achievement. Only internal stamp identifiers ever reach the SVG markup.
+import { trialFor } from '../domain/time-trial.js';
+
+const trialPrint = new URL('./trial-seal.webp', import.meta.url).href;
 const symbols = {
   hairpin:'M13 41V24a17 15 0 0 1 34 0v6h7L44 43 33 30h8v-6a11 9 0 0 0-22 0v17Z',
   sprint:'M31 11H47L35 24H46L21 44 28 30H18Z',
@@ -20,11 +21,17 @@ symbols.ringFirst='M32 12a15 15 0 1 0 .01 0M32 17a10 10 0 1 0 .01 0';
 symbols.center=symbols.ringFirst+'M32 22a5 5 0 1 0 .01 0';
 symbols.surface='M9 32Q15 25 21 31T33 31T45 31T57 31V36Q51 30 45 36T33 36T21 36T9 36ZM12 25 31 15 47 20 34 23 25 21Z';
 const medals={'ring-easy':'#ae5826','ring-normal':'#47688b','ring-hard':'#b07e00'};
-const distance={'trial-easy':'200↩','trial-normal':'350↩','trial-hard':'500↩',hundred:100,two:200,three:300,four:400};
+const distance={hundred:100,two:200,three:300,four:400};
 export function seal(id) {
+  if (id.startsWith('trial-')) {
+    const metres = trialFor(id).length / 2;
+    return '<i class="seal" aria-hidden="true"><svg viewBox="0 0 64 64" fill="#007575">' +
+      '<image href="'+trialPrint+'" width="64" height="64"/>' +
+      '<text x="32" y="42" font-weight="900" font-size="21" text-anchor="middle" letter-spacing="-1">'+metres+'</text></svg></i>';
+  }
   const tint=medals[id] || ({winner:'#ac5618',allTime:'#ac5618',night:'#4253a4',storm:'#006995',hard:'#006995',three:'#c74726',four:'#c74726'})[id] || '#007b7c';
   const mark=medals[id] ? '<path d="M18 10H27L32 19L37 10H46L36 25H28Z"/><circle cx="32" cy="32" r="10" fill="none" stroke="currentColor" style="color:'+tint+'" stroke-width="5"/>' : distance[id]
-    ? '<text x="32" y="37" font-weight="900" font-size="'+(id.startsWith('trial-')?17:23)+'"  text-anchor="middle" letter-spacing="-1">'+distance[id]+'</text>'
+    ? '<text x="32" y="37" font-weight="900" font-size="23" text-anchor="middle" letter-spacing="-1">'+distance[id]+'</text>'
     : '<path fill-rule="evenodd" d="'+symbols[id]+'"/>';
   return '<i class="seal" aria-hidden="true"><svg viewBox="0 0 64 64" fill="'+tint+'">'+
     '<circle cx="32" cy="32" r="29.5" stroke="'+tint+'" stroke-width="3" fill="white"/>'+mark+

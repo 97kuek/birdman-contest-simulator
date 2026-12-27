@@ -3,11 +3,11 @@ import { bindButtonShortcuts, byId } from './dom.js';
 
 const gliders = {
   ryukai: {
-    name: '竜海', shortTeam: '東京理科大学・鳥科',
+    name: '竜海', shortTeam: '東京理科大学・鳥科', trait: '体重移動',
     year: 2025, category: '滑空機', pitchLabel: '体重移動',
   },
   qx25: {
-    name: 'QX-25', shortTeam: '九州大学',
+    name: 'QX-25', shortTeam: '九州大学', trait: '体重移動と昇降舵',
     year: 2025, category: '滑空機', pitchLabel: '前後操縦',
   },
 };
@@ -40,9 +40,7 @@ function showAircraft(id) {
   const { name, year, shortTeam, category, pitchLabel } = aircraftCards[id];
   document.title = name + ' | びわ湖グライド';
   byId('aircraft-name').textContent = name;
-  const trait = byId('aircraft-trait');
-  trait.textContent = aircraftCards[id].trait ?? '';
-  trait.hidden = !trait.textContent;
+  byId('aircraft-name').hidden = id !== 'custom';
   byId('turn-tip').textContent = aircraftCards[id].turnTip ?? '';
   byId('aircraft-team').textContent = year ? shortTeam + '　' + year + '年機' : '自由設計';
   byId('broadcast-division').textContent = category + '部門';
@@ -50,57 +48,74 @@ function showAircraft(id) {
   byId('pitch-label').textContent = pitchLabel;
 }
 
-export function bindAircraftPicker(initialId, isPreparing, select, glideOnly = false) {
-  const available = only => Object.keys(aircraftCards).filter(id => id !== 'custom' && (!only || !isPowered(id)));
-  let ids = available(glideOnly);
-  let current = initialId;
-  const previous = byId('aircraft-prev'), following = byId('aircraft-next');
+export function bindAircraftPicker(initialId, isPreparing, select, direct = false) {
+  const division = byId('division-menu'), back = byId('division-back');
+  const choices = [byId('choose-glider'), byId('choose-powered')];
+  const slots = [byId('aircraft-prev'), byId('aircraft-next')];
   const card = document.querySelector('.aircraft-card');
-  // A design enters the hangar only after the player actually flies it.
-  // The arrows always lead to a stock aircraft.
-  function neighbour(direction) {
-    const index = ids.indexOf(current);
-    if (index < 0) return direction < 0 ? ids.at(-1) : ids[0];
-    return ids[(index + direction + ids.length) % ids.length];
+  const controls = [...slots, ...choices, back, byId('create-glider'), byId('show-ranking'),
+    byId('mode-distance'), byId('mode-rings'), byId('difficulty'), byId('stamps-open')];
+  const fleet = [Object.keys(gliders), Object.keys(powered)];
+  const last = fleet.map(ids => ids[0]);
+  let current = initialId, loading = false;
+  const group = () => isPowered(current) ? 1 : 0;
+
+  function show(id) {
+    current = id;
+    const category = group();
+    if (id !== 'custom') last[category] = id;
+    byId('create-glider').hidden = isPowered(id);
+    for (const [i, button] of slots.entries()) {
+      const option = fleet[category][i];
+      const { name, trait } = aircraftCards[option];
+      button.textContent = name;
+      button.dataset.trait = trait;
+      button.setAttribute('aria-pressed', String(option === id));
+    }
+    showAircraft(id);
   }
-  function show() {
-    showAircraft(current);
-    byId('create-glider').hidden = isPowered(current);
-    previous.hidden = ids.length===2 && current!=='custom';
-    previous.title = aircraftCards[neighbour(-1)].name;
-    following.title = aircraftCards[neighbour(1)].name;
-    previous.setAttribute('aria-label', '前の機体　' + previous.title);
-    following.setAttribute('aria-label', '次の機体　' + following.title);
+
+  function openPicker(open) {
+    division.hidden = open;
+    byId('flight-settings').setAttribute('aria-label', open ? '機体選択' : '種目選択');
+    if (!open) document.title = 'びわ湖グライド';
   }
-  let loading = false;
-  const controls = [previous, following, byId('create-glider'), byId('show-ranking'),
-    byId('mode-distance'), byId('mode-rings')];
+
   function setLoading(value) {
     loading = value;
     for (const control of controls) control.disabled = value;
   }
-  async function step(direction) {
+  async function pick(button, id) {
     if (!isPreparing() || loading) return;
-    const next = neighbour(direction);
-    setLoading(true);
-    try {
-      if (await select(next)) {
-        current = next;
-        show();
-        if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
-          card.animate([{ opacity: 0, translate: (direction * 20) + 'px 0' }, { opacity: 1, translate: '0' }],
-            { duration: 240, easing: 'ease-out' });
-        }
+    byId('loading').hidden = true;
+    const entering = !division.hidden;
+    const restoreFocus = button.matches(':focus-visible');
+    if (id !== current) {
+      setLoading(true);
+      button.setAttribute('aria-busy','true');
+      try {
+        if (!await select(id)) return;
+      } finally {
+        setLoading(false);
+        button.removeAttribute('aria-busy');
+        if (restoreFocus) button.focus({ preventScroll:true });
       }
-    } finally {
-      setLoading(false);
+    }
+    show(id);
+    if (entering) {
+      openPicker(true);
+      if (restoreFocus) slots[fleet[group()].indexOf(id)].focus({ preventScroll:true });
     }
   }
-  // Only the nameplate swipes. A drag on the glider still orbits the hangar camera.
-  let swipe;
+
+  // A drag on the 3D model still orbits the hangar. Capture the touch on
+  // the original button so an ordinary tap retains its native click.
+  let swipe, swiped = false;
   card.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.pointerType === 'mouse' || loading) return;
-    card.setPointerCapture(event.pointerId);
+    if (!event.isPrimary || loading) return;
+    swiped = false;
+    if (event.pointerType === 'mouse') return;
+    event.target.setPointerCapture(event.pointerId);
     swipe = {id:event.pointerId, x:event.clientX, y:event.clientY};
   });
   card.addEventListener('lostpointercapture', () => { swipe = null; });
@@ -108,17 +123,35 @@ export function bindAircraftPicker(initialId, isPreparing, select, glideOnly = f
     if (event.pointerId !== swipe?.id) return;
     const dx = event.clientX - swipe.x, dy = event.clientY - swipe.y;
     swipe = null;
-    if (Math.abs(dx) >= 32 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx < 0 ? following : previous).click();
+    if (Math.abs(dx) < 32 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+    swiped = true;
+    const index = fleet[group()].indexOf(current);
+    slots[index < 0 ? Number(dx > 0) : 1 - index].click();
   });
-  for (const [button, direction] of [[previous, -1], [following, 1]]) {
-    button.disabled = false;
-    button.onclick = () => step(direction);
+  for (const [i, choice] of choices.entries()) {
+    choice.onclick = () => pick(choice, last[i]);
+    const button = slots[i];
+    button.onclick = event => {
+      if (swiped && event?.detail) return;
+      return pick(button, fleet[group()][i]);
+    };
   }
-  bindButtonShortcuts([previous, following], () => isPreparing() && !document.querySelector('dialog[open], :popover-open'));
-  show();
-  return (only,id=current) => {
-    ids = available(only);
-    current = id;
-    show();
+  back.onclick = () => {
+    openPicker(false);
+    choices[group()].focus({preventScroll:true});
+  };
+  bindButtonShortcuts([...slots,back], () => isPreparing() && !loading &&
+    !document.querySelector('dialog[open], :popover-open, .workspace[inert]'), button => {
+    if (division.hidden) {
+      button.focus({preventScroll:true});
+      button.click();
+    } else if (button !== back) choices[slots.indexOf(button)].focus({preventScroll:true});
+  });
+  setLoading(false);
+  show(initialId);
+  openPicker(direct);
+  return id => {
+    show(id);
+    openPicker(true);
   };
 }

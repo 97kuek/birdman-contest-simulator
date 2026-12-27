@@ -1,7 +1,7 @@
 import { addFlatlandDetail, loadGroundTextures } from './terrain/flatland.js';
 import { addTerrainHaze, terrainAssets, terrainMaterials } from './terrain/assets.js';
 import { prepareLakeRelief } from './terrain/lake-relief.js';
-import { addTreeCrowns, shoreShadows } from './terrain/shore-light.js';
+import { harbourFoliage, shoreShadows } from './terrain/shore-light.js';
 import { sunDirection } from './lake.js';
 import { addLakefrontBuildings, paintLakefrontFacades } from './terrain/lakeside-architecture.js';
 import { addHarbour } from './terrain/harbour.js';
@@ -24,8 +24,7 @@ export async function loadLandscape(compact = phone) {
     assets.json('hikone.json').catch(() => []),
   ]);
   prepareLakeRelief(group);
-  const foliage = addTreeCrowns(group, compact);
-  const quayShade = addHarbour(group, foliage, compact);
+  const quayShade = addHarbour(group, harbourFoliage(), compact);
   let photo;
   for (const material of terrainMaterials(group)) {
     if (material.userData.sourceImage === 'terrain/matsubara.webp') photo = material.map;

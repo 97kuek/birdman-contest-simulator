@@ -45,6 +45,9 @@ async function capture(browser, url, {name, width, height, touch}) {
     }
     await page.goto(url);
     await page.locator('#canvas-host[data-ready="true"] canvas').waitFor();
+    await page.locator('#choose-glider:enabled').waitFor();
+    await save('home');
+    await page.locator('#choose-glider').click();
     await page.locator('#launch[data-ready="true"]').waitFor();
     await save('setup');
     await page.locator('#launch').click();

@@ -314,67 +314,6 @@ dialog a {
   clip-path: inset(50%);
 }
 
-.identity {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
-  margin-inline: calc(-1 * var(--gutter));
-  padding-block: 18px;
-  color: white;
-  background: var(--rally-navy);
-  border-bottom: 4px solid var(--rally-sky);
-  text-align: center;
-}
-
-.aircraft-arrow {
-  padding: 0;
-  min-height: 44px;
-  font-size: 0;
-  touch-action: manipulation;
-}
-
-.aircraft-arrow::before {
-  content: "";
-  width: 12px;
-  height: 12px;
-  border: solid currentColor;
-  border-width: 3px 3px 0 0;
-  transform: rotate(45deg);
-}
-
-#aircraft-prev::before { transform: rotate(-135deg); }
-.aircraft-arrow:disabled:hover { background: transparent; }
-.aircraft-arrow:enabled:hover { background: #ffffff1a; }
-.aircraft-arrow:focus-visible { outline-offset: -4px; }
-
-.model-title {
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: 4px;
-  color: #bceaff;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.model-title h3 {
-  margin: 0;
-  color: white;
-  font-size: clamp(32px, 3vw, 42px);
-  line-height: 1.2;
-  font-weight: 900;
-  transform: skewX(-6deg);
-}
-
-.model-year {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0 .45em;
-  margin-top: 6px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .setup-launch {
   display: grid;
   padding: var(--gutter);
@@ -436,27 +375,16 @@ dialog a {
 
 @media (max-width: 740px), (max-height: 600px) {
   .inspector { --gutter: 12px; }
-  .identity { padding-block: 12px; }
-  .model-title { flex-direction: row; justify-content: center; gap: 10px; }
-  .model-title h3 { font-size: 28px; }
-  .model-year { margin-top: 3px; }
-  .model-year, .model-title { font-size: 12px; }
   .setup-launch .primary { min-height: 46px; font-size: 16px; }
 }
 
 @media (orientation: landscape) and (max-height: 430px) {
   .inspector { --gutter: 8px; }
-  .identity { padding-block: 6px; }
 }
 
 @media (orientation: landscape) and (max-height: 389px) {
   .inspector { --row-height: 38px; }
-  .model-title h3 { font-size: 24px; }
   .setup-launch .primary { min-height: 40px; }
-}
-
-@media (orientation: landscape) and (max-height: 345px) {
-  .identity { padding-block: 0; }
 }
 
 /* Instruments, controls and captions */
@@ -925,9 +853,6 @@ dialog a {
 #mobile-input-settings { border-top: 1px solid var(--rule); }
 
 /* Flight setup and stage changes */
-.identity {
-  background: linear-gradient(113deg, #154477 0%, #113163 28%, #102859 65%, #0d234f 100%);
-}
 #launch:disabled::before {
   content: "";
   width: 13px;
@@ -936,13 +861,10 @@ dialog a {
   border-top-color: var(--rally-blue);
   border-radius: 50%;
 }
-@media (max-height: 680px), (max-width: 740px) {
-
-}
 @media (prefers-reduced-motion: no-preference) {
   #launch:disabled::before { animation: load-spin .8s linear infinite; }
-  #launch, .view-switch button, .aircraft-arrow { transition: background-color .16s, color .16s, scale .14s; }
-  #launch:enabled:active, .aircraft-arrow:enabled:active { scale: .97; }
+  #launch, .view-switch button { transition: background-color .16s, color .16s, scale .14s; }
+  #launch:enabled:active { scale: .97; }
   #launch::after { transition: translate .18s; }
   #launch:hover::after { translate: 4px 0; }
   .flight-lab:has(#startup[inert]) .inspector { animation: setup-in .4s cubic-bezier(.18,.78,.22,1) both; }

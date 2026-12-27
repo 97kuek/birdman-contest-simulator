@@ -12,7 +12,10 @@ function landingAdvice(last) {
     const distance=metres<1 ? Math.ceil(metres*10)/10 : Math.ceil(metres);
     return '青旗まで'+(last.gateCorrection>0?'右':'左')+'にあと '+distance+' m';
   }
-  if(last.courseMiss==='コースを外れました')return 'コース外　地図の内側へ';
+  if(last.courseMiss==='コースを外れました') {
+    if(last.courseLeg===1 && last.turnSide)return 'コース外　早めに旋回を始めよう';
+    return last.courseLeg===1?'コース外　ポールへ向きを戻そう':'コース外　青旗の間を目指そう';
+  }
   if(last.courseMiss)return last.courseMiss;
   if(last.recovering)return 'スタミナ切れ　早めに巡航へ';
   if(last.turnSide && last.courseLeg===1)return '旋回で高度を残そう';

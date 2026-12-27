@@ -198,8 +198,8 @@ export function createFlight(design, hull, {
     let paceLoad;
     if (powered) {
       if (course?.trial) {
-        // Pause the rider, leaving the propeller free to coast. The solver
-        // owns the lockout even when no display frame sees the minimum.
+        // A zero request also brakes the trial rotor. The solver owns the
+        // lockout even when no display frame sees the minimum.
         recovering = needsRecovery(state.reserve, recovering);
         if (recovering || race.landing) {
           effort = watts = paceLoad = 0;

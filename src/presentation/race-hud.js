@@ -1,5 +1,6 @@
 import { landingSeconds, trialClock, trialNavigation } from '../domain/time-trial.js';
 import { trialEvents } from '../application/trial-events.js';
+import { RADIANS_PER_DEGREE } from '../domain/units.js';
 import { coursePulse } from './course-pulse.js';
 import { byId as $ } from './dom.js';
 
@@ -14,6 +15,20 @@ const sound=(cue,pan)=>document.dispatchEvent(new CustomEvent('trial-cue',{detai
 export function raceHud(reference,captions) {
   const clock = $('race-hud'), brief = $('course-brief'), gap=$('race-gap');
   let nextEvent, pulse, pace, chasing, lastPass, opponent, returnUntil, returnGap;
+  let steering;
+
+  // End the prompt as the aircraft reaches the requested bank. Only cue
+  // release if the player is still pushing, never from a delayed servo.
+  function steerFeedback(sample,input) {
+    if(!steering)return;
+    const {aim,direction,until}=steering;
+    const predicted=(sample.bank+.3*(sample.rollRate??0))/RADIANS_PER_DEGREE;
+    if(sample.t>until || input*direction<0) { steering=null; captions.clearPraise(); return; }
+    if((predicted-aim)*direction<0)return;
+    steering=null;
+    if(input*direction>.1) captions.show('離して！',800,'','guide');
+    else captions.clearPraise();
+  }
 
   function compare(s,elapsed) {
     const lead=pace?.(s,elapsed);
@@ -44,6 +59,7 @@ export function raceHud(reference,captions) {
     begin(route, category, rival) {
       const best = reference.load(category);
       nextEvent=trialEvents(category.aircraftId);
+      steering=null;
       opponent=!!rival;
       pace=rival?rival.pace:reference.pace;
       chasing=false;
@@ -56,26 +72,37 @@ export function raceHud(reference,captions) {
       clock.title=best==null?'':'自己ベスト '+best.toFixed(2)+' 秒';
     },
     stage(stage, powered) {
-      $('course-pins').hidden=!powered || !['align','flight'].includes(stage);
+      if(stage!=='flight')steering=null;
+      $('course-pins').hidden=!powered || !['align','flight','replay'].includes(stage);
       if(stage!=='finish') clock.hidden=true;
       pulse?.stage(stage);
       brief.hidden = !powered || stage !== 'align';
     },
-    update(sample,effort) {
+    update(sample,effort,input=0) {
       const {courseLeg:leg,courseMiss}=sample;
       const target=trialNavigation(sample);
       const event=nextEvent(sample,target,reference.delta,effort);
+      // Discard the previous leg's steering call and stale pacing advice.
+      // Keep an active shore warning above the new clock announcement.
+      if(effort==='empty' || lines.includes(event?.cue) || event?.cue==='land') {
+        steering=null;
+        captions.clearPraise();
+      }
+      if(!event?.title)steerFeedback(sample,input);
       if(event) {
         const skill=['split','last'].includes(event.cue) ? '' : event.cue==='steady' ? 'steady' :
           lines.includes(event.cue) ? 'best' : 'guide';
-        if(event.cue==='land') captions.clear();
         // At the exit, keep steering instructions in the centre. The
         // split belongs next to the clock, including when racing a rival.
         if(event.cue==='return') {
           returnUntil=sample.t+2;
           returnGap=event.detail;
         }
-        else if(event.title)captions.show(event.title,event.detail?1900:1750,'',skill,event.detail);
+        else if(event.title) {
+          const guiding=event.aim!=null;
+          const shown=captions.show(event.title,guiding?2600:event.detail?1900:1750,'',skill,event.detail);
+          steering=shown && guiding ? {aim:event.aim,direction:event.direction,until:sample.t+5} : null;
+        }
         if(event.cue==='split' || event.cue==='steady') {
           const detail=event.cue==='steady'?'clean':event.title.match(/\d+/)[0];
           document.dispatchEvent(new CustomEvent('flight-milestone',{detail}));
@@ -92,9 +119,8 @@ export function raceHud(reference,captions) {
       const straight=target && !target.rounding;
       const metres=straight ? Math.ceil(target.metres) : 0;
       const landing=leg===3 && !courseMiss && sample.courseTime==null;
-      const offTrack=straight && Math.cos(sample.track)*(leg===1?1:-1)<.45;
       write('race-metres',landing ? '着水まで '+Math.max(0,Math.ceil(landingSeconds-(sample.t-sample.splits[2].elapsed)))+' 秒'
-        : target?.rounding ? '旋回' : offTrack && target.turn ? (target.turn<0?'← 左へ':'右へ →')
+        : target?.rounding ? (target.side<0?'右旋回':'左旋回')
         : sample.t<returnUntil ? '折り返し！' : metres ? (leg===1?'往路 ':'残り ')+metres+' m' : '');
       clock.toggleAttribute('data-return',leg===2 && sample.t<returnUntil);
       clock.toggleAttribute('data-stopped',landing);

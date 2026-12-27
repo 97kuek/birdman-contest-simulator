@@ -99,6 +99,75 @@ export function createLakeChart(rings, yaw) {
   };
 }
 
+// The coloured lane is the section still to fly. Progress round the pole
+// comes from position, not yaw: a tight turn on the wrong side never fills it.
+export function turnSweep(s, course, side) {
+  return Math.atan2(Math.max(0,s.forward-course.buoy),side*s.right);
+}
+
+function drawTrialRoute(ctx, xy, course, s, target) {
+  const [x,y]=xy(course.gates[1]);
+  const [left,line]=xy({right:-course.halfWidth,forward:course.line});
+  const right=2*x-left;
+  const scale=(x-left)/course.halfWidth;
+  const radius=scale*course.approachOffset, lane=scale*45;
+  const side=target?.side ?? s.turnSide;
+  const mint='#72ffce';
+  ctx.save();
+  ctx.lineCap='round';
+  // Mirror one course about the buoy so the pilot's side is always left
+  // in this local frame. The underlying shoreline stays fixed.
+  ctx.translate(x,y);
+  ctx.scale(side>0?-1:1,1);
+  const bottom=line-y;
+  ctx.beginPath();
+  ctx.moveTo(-lane,bottom);
+  ctx.lineTo(-radius,0);
+  ctx.arc(0,0,radius,Math.PI,2*Math.PI);
+  ctx.lineTo(lane,bottom);
+  ctx.strokeStyle='#dcf9ff99';ctx.lineWidth=3;ctx.setLineDash([6,8]);ctx.stroke();ctx.setLineDash([]);
+  if(target && s.courseLeg>0) {
+    const inbound=s.courseLeg===2;
+    const arc=target.rounding ? turnSweep(s,course,side) : 0;
+    ctx.beginPath();
+    if(!inbound) {
+      if(!target.rounding) { ctx.moveTo(-lane,bottom); ctx.lineTo(-radius,0); }
+      ctx.arc(0,0,radius,Math.PI+arc,2*Math.PI);
+    } else ctx.moveTo(radius,0);
+    ctx.lineTo(lane,bottom);
+    ctx.lineWidth=7;ctx.strokeStyle='#053f5f';ctx.stroke();
+    ctx.lineWidth=4;ctx.strokeStyle=mint;ctx.stroke();
+    function arrow(px,py,angle) {
+      ctx.save();ctx.translate(px,py);ctx.rotate(angle);
+      ctx.fillStyle=mint;
+      ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(-9,10);ctx.lineTo(-6,0);ctx.lineTo(-9,-10);
+      ctx.closePath();ctx.fill();ctx.restore();
+    }
+    if(!inbound && arc<Math.PI/2) arrow(0,-radius,0);
+    arrow(radius+(lane-radius)*.22,bottom*.22,Math.atan2(bottom,lane-radius));
+    if(target.rounding) {
+      // Exit is anywhere on the opposite side, not just at the target radius.
+      ctx.strokeStyle=mint;ctx.lineWidth=3;ctx.setLineDash([5,8]);
+      ctx.beginPath();ctx.moveTo(19,0);ctx.lineTo(courseMargin*scale,0);ctx.stroke();ctx.setLineDash([]);
+    }
+  }
+  ctx.restore();
+  for (const sign of [-1,1]) {
+    const tx=x+sign*lane,ty=line+38*scale;
+    ctx.strokeStyle=mint;ctx.lineWidth=4;
+    ctx.beginPath();ctx.moveTo(tx,line);ctx.lineTo(tx,ty);ctx.stroke();
+    ctx.beginPath();ctx.arc(tx,ty,5,0,Math.PI*2);ctx.fillStyle=mint;ctx.fill();
+  }
+  ctx.strokeStyle=s.courseLeg===1?'#b1f3da':mint;ctx.lineWidth=6;
+  ctx.beginPath();ctx.moveTo(left,line);ctx.lineTo(right,line);ctx.stroke();
+  function mark(px,py,r,fill) {
+    ctx.fillStyle=fill;ctx.strokeStyle='#fffefa';ctx.lineWidth=4;
+    ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+  }
+  for(const post of [left,right]) mark(post,line,8,'#0563b3');
+  mark(x,y,11,'#ff6000');
+}
+
 export function drawRenGps(ctx, s, instruments, northInCourse, runway, { aircraftId, label: route, reserve, target, cue, time }, chart, night = false, header) {
   const ink = '#10242b', white = '#f0f6e4', aqua = '#b1f3da', gold = '#ffda79';
   const course = courseById(s.courseId), gates = course.gates;
@@ -139,29 +208,7 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway, { aircraf
   if (runway) {
     ctx.fillStyle='#687877';ctx.fillRect(ox-.675*runway.width,oy-1.35*runway.length,runway.width*1.35,runway.length*1.35);
   } else if (course.trial) {
-    const [x,y]=xy(gates[1]);
-    const [left,line]=xy({...gates[0],right:-course.halfWidth});
-    const [right]=xy({...gates[0],right:course.halfWidth});
-    // Show both legs and the suggested turn radius. Either direction counts.
-    const radius=xy({...gates[1],right:course.approachOffset})[0]-x;
-    ctx.strokeStyle='#e5f9ee';ctx.lineWidth=3;ctx.setLineDash([7,6]);
-    const lane=xy({...gates[0],right:45})[0]-x;
-    ctx.beginPath();ctx.moveTo(x-lane,line);ctx.lineTo(x-radius,y);
-    ctx.arc(x,y,radius,Math.PI,2*Math.PI);ctx.lineTo(x+lane,line);ctx.stroke();ctx.setLineDash([]);
-    // Mark two open landing lanes to either side of the platform.
-    for (const sign of [-1,1]) {
-      const [tx,ty]=xy({right:sign*45,forward:course.line-38});
-      ctx.strokeStyle='#98ffce';ctx.lineWidth=3;
-      ctx.beginPath();ctx.moveTo(tx,line);ctx.lineTo(tx,ty);ctx.stroke();
-      ctx.beginPath();ctx.arc(tx,ty,4,0,Math.PI*2);ctx.fillStyle='#98ffce';ctx.fill();
-    }
-    ctx.strokeStyle=aqua;ctx.lineWidth=5;
-    ctx.beginPath();ctx.moveTo(left,line);ctx.lineTo(right,line);ctx.stroke();
-    for (const post of [left,right]) {
-      ctx.fillStyle='#0563b3';ctx.strokeStyle=white;ctx.lineWidth=3;
-      ctx.beginPath();ctx.arc(post,line,7,0,Math.PI*2);ctx.fill();ctx.stroke();
-    }
-    ctx.fillStyle=gold;ctx.beginPath();ctx.arc(x,y,8,0,2*Math.PI);ctx.fill();
+    drawTrialRoute(ctx,xy,course,s,target);
   } else if (s.courseLeg != null) {
     ctx.beginPath();ctx.moveTo(ox,oy);
     for(const g of gates)ctx.lineTo(...xy(g));
@@ -206,9 +253,14 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway, { aircraf
   if (forecast) {
     ctx.lineCap='round';
     ctx.beginPath();ctx.moveTo(px,py);
-    for (let t=1;t<=9;t++) ctx.lineTo(...xy(arcPoint(forecast,s,t)));
-    ctx.lineWidth=9;ctx.strokeStyle='#064564aa';ctx.stroke();
-    ctx.lineWidth=5;ctx.strokeStyle=white;ctx.stroke();
+    let warning=false;
+    for (let t=1;t<=9;t++) {
+      const point=arcPoint(forecast,s,t);
+      warning ||= Math.abs(point.right)>courseMargin || point.forward>course.buoy+courseMargin;
+      ctx.lineTo(...xy(point));
+    }
+    ctx.lineWidth=11;ctx.strokeStyle='#064564cc';ctx.stroke();
+    ctx.lineWidth=6;ctx.strokeStyle=warning?'#ff9566':white;ctx.stroke();
   }
   ctx.translate(Math.max(16,Math.min(344,px)),Math.max(132,Math.min(100+chartHeight,py)));
   ctx.scale(.88,.88);ctx.rotate(s.track ?? 0);

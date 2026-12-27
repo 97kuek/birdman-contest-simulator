@@ -30,21 +30,6 @@
   --gutter: clamp(12px, 1.15vw, 18px);
   container-type: inline-size;
 }
-#flight-settings .identity {
-  align-items: center;
-  padding-inline: var(--gutter);
-  background: linear-gradient(115deg, #103c68 10%, var(--rally-navy) 55%, #10254c 100%);
-}
-#flight-settings .aircraft-arrow {
-  color: white;
-  border-radius: 4px;
-  background: transparent;
-}
-#flight-settings .aircraft-arrow:enabled:hover { background: #ffffff24; }
-#flight-settings .identity .aircraft-arrow:focus-visible { outline-color: var(--gold); }
-#aircraft-prev::before { margin-left: 5px; }
-#aircraft-next::before { margin-right: 5px; }
-#flight-settings .model-year { color: #d6f3ff; margin-top: 3px; font-size: 12px; }
 #conditions, #setup-summary {
   display: flex;
   align-items: center;
@@ -98,8 +83,6 @@
   #setup-summary button { gap: 3px; }
 }
 @container (width < 300px) {
-  #flight-settings .identity { padding-inline: 6px; }
-  #flight-settings .model-year { font-size: 11px; }
   #difficulty { padding-inline: 2px; font-size: 14px; }
   #conditions { gap: 4px; }
   #wind-summary { font-size: 13px; }
@@ -107,7 +90,6 @@
 }
 @media (max-height: 540px) and (orientation: landscape) {
   #flight-settings { --gutter: 8px; }
-  #flight-settings .identity { padding-block: 4px; }
   #conditions { padding-block: 3px; }
   #setup-summary, #flight-settings .setup-launch { padding-top: 4px; }
 }

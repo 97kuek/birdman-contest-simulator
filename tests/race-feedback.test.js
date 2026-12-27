@@ -4,10 +4,51 @@ import {trialFor} from '../src/domain/time-trial.js';
 import {ghostPace} from '../src/application/trial-ghost.js';
 import {raceSplits} from '../src/application/race-splits.js';
 import {trialReview} from '../src/application/trial-review.js';
-import {chartWindow} from '../src/rendering/aircraft/ren-gps.js';
+import {chartWindow,turnSweep} from '../src/rendering/aircraft/ren-gps.js';
 import {leaderboard} from '../src/application/competition.js';
+import {raceHud} from '../src/presentation/race-hud.js';
+import {setupCaptions} from '../src/presentation/captions.js';
 
 const easy=trialFor('day-easy');
+
+test('区間をまたいだ案内と回復中の古い指示を消し、リプレイにもポールの目印を残す',t=>{
+  const nodes=new Map();
+  const el=id=>{
+    if(!nodes.has(id)) nodes.set(id,{append(){},setAttribute(){},toggleAttribute(){}});
+    return nodes.get(id);
+  };
+  globalThis.document={getElementById:el,createElement:()=>el('effect'),dispatchEvent(){}};
+  globalThis.matchMedia=()=>({matches:false});
+  const captions=setupCaptions();
+  t.after(()=>{captions.clear();delete globalThis.document;delete globalThis.matchMedia;});
+  const hud=raceHud({load(){},delta(){}},captions);
+  hud.begin(easy,{aircraftId:'ren'});
+  const state={courseId:easy.id,courseLeg:1,splits:[{elapsed:12}],t:12,right:20,forward:easy.line,track:0,bank:0};
+  captions.show('左に戻して水平に！',1750,'','guide');
+  hud.update(state);
+  assert.equal(el('commentary-text').textContent,'スタート！');
+  captions.show('いったん温存！',1750,'','guide');
+  hud.update({...state,t:15,recovering:true},'empty');
+  assert.equal(el('commentary').hidden,true);
+  hud.update({...state,t:40,forward:easy.buoy,turnSide:1});
+  assert.equal(el('race-metres').textContent,'左旋回');
+  hud.update({...state,t:41,forward:easy.buoy+6,turnSide:1,bank:-.11},null,-1);
+  assert.equal(el('commentary-text').textContent,'離して！');
+  hud.update({...state,t:41.5,forward:easy.buoy+9,turnSide:1,bank:-.12},null,-1);
+  assert.equal(el('commentary-text').textContent,'離して！');
+  hud.stage('replay',true);
+  assert.equal(el('course-pins').hidden,false);
+  hud.stage('replay',false);
+  assert.equal(el('course-pins').hidden,true);
+});
+test('左右どちらから回っても、機首方位だけでGPSの折り返しは進まない',()=>{
+  for(const side of [-1,1]) {
+    const arc=(right,ahead)=>turnSweep({right:right*side,forward:easy.buoy+ahead,track:Math.PI},easy,side);
+    assert.equal(arc(40,0),0);
+    assert.equal(arc(0,40),Math.PI/2);
+    assert.equal(arc(-40,0),Math.PI);
+  }
+});
 test('ゴーストの往路と復路を混同せず旋回中は秒差を隠す',()=>{
   const pace=ghostPace(t=>({forward:easy.line+10*Math.min(t,42-t,20)}),easy,42,2);
   const sample={forward:easy.line+150,courseLeg:1};

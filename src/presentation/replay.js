@@ -14,7 +14,7 @@ export function replayClock(splits,time) {
   return '計時 '+(time-start).toFixed(1)+' 秒';
 }
 
-export function setupReplay({ showPose, onClose, playSplash, readTime }) {
+export function setupReplay({ showPose, onClose, playSplash, readTime, canControl }) {
   const panel = byId('replay-panel'),
     play = byId('replay-play'),
     seek = byId('replay-seek'),
@@ -170,13 +170,18 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     display();
   };
   seek.oninput = () => {
+    // The range can still receive native input if a menu opened over it.
+    if (!canControl()) {
+      seek.value = String(time);
+      return;
+    }
     const selected = Number(seek.value);
     time = endTime - selected < 0.01 ? endTime : selected;
     playing = false;
     display();
   };
   window.addEventListener('keydown', event => {
-    if (!run || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+    if (!run || !canControl() || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
         document.querySelector('dialog[open], :popover-open') ||
         event.target.closest?.('select, textarea, [contenteditable=true], input:not(#replay-seek)')) return;
     if (event.key === 'Escape') byId('replay-close').click();

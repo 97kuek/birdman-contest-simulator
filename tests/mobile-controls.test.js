@@ -4,6 +4,8 @@ import { registerHooks } from 'node:module';
 import { bindPilotControls } from '../src/presentation/pilot-controls.js';
 import { trialPace } from '../src/domain/ren-practice.js';
 import { bindPedalControls } from '../src/presentation/pedal-controls.js';
+import { setupReplay } from '../src/presentation/replay.js';
+import { createFlightClock } from '../src/application/flight-clock.js';
 
 function fixture(t) {
   const elements = {};
@@ -136,6 +138,70 @@ test('長押し、縦移動、同時タッチ、キャンセル、メニュー�
   assert.equal(state.launches, 0);
 });
 
+function pedalPanel(element) {
+  const buttons = ['rest','cruise','sprint'].map((pedal, i) => ({
+    dataset: { pedal }, style: { setProperty() {} }, setAttribute() {}, getAttribute() {return String(i+1);}, contains(target) { return target === this; },
+  }));
+  const panel = element('pedal-controls');
+  panel.dataset={};
+  panel.querySelectorAll = () => buttons;
+  const meter=Object.assign(element('sprint-meter'),{dataset:{},setAttribute(k,v){this[k]=v;}});
+  meter.style.setProperty=(k,v)=>{meter.style[k]=v;};
+  return { buttons, meter };
+}
+
+test('メニューで停止中はキーと指を離す操作でペダルが切り替わらず、再開後は操作できる', t => {
+  const { element } = fixture(t);
+  const { buttons } = pedalPanel(element);
+  const clock = createFlightClock(() => 0);
+  let changes = 0;
+  const pedals = bindPedalControls(() => changes++, () => !clock.paused);
+  pedals.setActive(true);
+  const sprint = () => window.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}), { key:'3' }));
+  clock.setPaused(true);
+  assert.equal(sprint(), true);
+  document.hit = buttons[2];
+  buttons[2].onpointerup({pointerType:'touch'});
+  buttons[0].onclick({detail:0});
+  assert.equal(changes, 0);
+  assert.equal(pedals.wattsFor('ren'), undefined);
+  clock.setPaused(false);
+  assert.equal(sprint(), false);
+  assert.equal(changes, 1);
+  assert.equal(pedals.wattsFor('ren'), trialPace('ren').sprint);
+});
+
+test('メニューで停止中はリプレイの再生状態と位置を保ち、再開後はシークできる', t => {
+  const { element } = fixture(t);
+  const clock = createFlightClock(() => 0);
+  for (const id of ['replay-play','replay-seek','replay-speed','replay-analysis','chart-note','replay-moment','replay-gates']) {
+    Object.assign(element(id), {
+      dataset:{}, style:{ removeProperty() {} }, setAttribute() {}, removeAttribute() {},
+      focus() {}, replaceChildren() {}, click() { this.onclick(); },
+    });
+  }
+  const replay = setupReplay({ canControl: () => !clock.paused, readTime:clock.now, showPose() {} });
+  replay.open({ number:1, run:{ aircraftId:'ren', duration:1, samples:[{ t:0, courseId:'tt200' },{ t:1 }] } });
+  // Keyboard focus is on the replay range, not the heading slider.
+  window.closest = selector => selector.includes('input:not(#heading-slider)');
+  const key = (key, code=key) => window.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}), { key, code }));
+  clock.setPaused(true);
+  assert.equal(key('ArrowRight'), true);
+  assert.equal(key(' ', 'Space'), true);
+  const slider = element('replay-seek');
+  slider.value = '0.8';
+  slider.oninput();
+  assert.equal(slider.value, '0');
+  assert.equal(replay.time, 0);
+  assert.equal(replay.playing, true);
+  clock.setPaused(false);
+  assert.equal(key('ArrowRight'), false);
+  assert.equal(replay.time, 1);
+  assert.equal(replay.playing, false);
+  assert.equal(key(' ', 'Space'), false);
+  assert.equal(replay.playing, true);
+});
+
 test('体重移動とラダーを保持したまま別の指でペダルを変え、範囲外の指離しは無視する', t => {
   const { state, controls, element } = fixture(t);
   state.flying = true;
@@ -145,16 +211,9 @@ test('体重移動とラダーを保持したまま別の指でペダルを変�
     const button = { dataset: { command }, closest: () => axis };
     pads.onpointerdown({ target: { closest: () => button }, pointerId: id, button: 0, preventDefault() {} });
   }
-  const buttons = ['rest','cruise','sprint'].map(pedal => ({
-    dataset: { pedal }, style: { setProperty() {} }, setAttribute() {}, getAttribute() {}, contains(target) { return target === this; },
-  }));
-  const panel = element('pedal-controls');
-  panel.dataset={};
-  panel.querySelectorAll = () => buttons;
-  const meter=Object.assign(element('sprint-meter'),{dataset:{},setAttribute(k,v){this[k]=v;}});
-  meter.style.setProperty=(k,v)=>{meter.style[k]=v;};
+  const { buttons, meter } = pedalPanel(element);
   let changes = 0;
-  const pedals = bindPedalControls(() => changes++);
+  const pedals = bindPedalControls(() => changes++, () => true);
   pedals.setActive(true);
   assert.equal(pedals.wattsFor('ren'), undefined);
   const finger = { pointerType: 'touch', isPrimary: false };
@@ -172,6 +231,9 @@ test('体重移動とラダーを保持したまま別の指でペダルを変�
   assert.equal(pedals.wattsFor('ren'),undefined);
   buttons[2].onclick({detail:0});
   assert.equal(pedals.wattsFor('ren'), trialPace('ren').sprint);
+  pedals.update(.75);
+  assert.equal(element('sprint-left').textContent,'加速 あと23秒');
+  buttons[1].onclick({detail:0});
   pedals.update(.75);
   assert.equal(element('sprint-left').textContent,'スタミナ　75%');
   assert.equal(pedals.update(0,true),'empty');

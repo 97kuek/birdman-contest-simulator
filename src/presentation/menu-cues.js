@@ -28,6 +28,8 @@ export function menuCue(button) {
   if (id==='launch' && dataset.ready==='false') return sound.select;
   if (button.matches(flightStart)) return sound.start;
   switch (id) {
+    case 'choose-glider': case 'choose-powered': return sound.open;
+    case 'division-back': return sound.back;
     case 'aircraft-prev': return sound.previous;
     case 'aircraft-next': return sound.next;
     case 'replay-play': return dataset.state === 'pause' ? sound.back : sound.open;
@@ -57,12 +59,12 @@ export const trialSounds = {
   empty:[['plip',.44,.58]],
   recharged:[['confirm',.3,1.35]],
   steady:[['confirm',.41,1.25]],
-  sprint:[['swish',.46,1.32]],
+  sprint:[['swish',.48,1.18],['wind-pass',.34,1.28]],
   cruise:[['switch',.35,.83]],
   split:[['plip',.36,1.38]],
   prepare:[['switch',.29,.92]],
   overtake:[['wind-pass',.46,1.32],['confirm',.41,1.45]],
-  attack:[['switch',.29,1.12]],
+  attack:[['confirm',.39,1.22]],
   turn:[['wind-pass',.23,.86]],
   half:[['plip',.32,1.04]],
   level:[['switch',.36,1.14]],

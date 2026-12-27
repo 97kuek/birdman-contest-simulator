@@ -36,6 +36,9 @@ export function terrainLighting(landscape, nightTint) {
   // Use the same direction as the aircraft shadows, independently of camera
   // and reflection passes. Keep flat terrain at the photograph's exposure.
   const light = { value: new THREE.Vector4() };
+  // RGB lights distant woods, W controls the contrast of sun-facing folds.
+  // The same uniforms are used for the lake reflection and the main camera.
+  const ridgeLight = { value: new THREE.Vector4(1,1,1,1) };
   const litWindows = materials.filter(m => m.userData.warmWindows);
   const lodgeLights = materials.map(m => m.userData.lodgeLight).filter(Boolean);
   for (const material of materials) {
@@ -85,7 +88,10 @@ export function terrainLighting(landscape, nightTint) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\ncentroid varying float relief;')
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= relief;');
-      if (lake) shadeLakeRelief(shader);
+      if (lake) {
+        shader.uniforms.ridgeLight = ridgeLight;
+        shadeLakeRelief(shader);
+      }
     };
   }
   return (night, direction, rain=false) => {
@@ -93,10 +99,13 @@ export function terrainLighting(landscape, nightTint) {
     // The aerial photograph, beach fabric and painted treetops don't receive
     // scene lights. Grade those from the same east/west sun as the hulls.
     exposure.setRGB(1,1,1);
+    const sun = THREE.MathUtils.smoothstep(direction.y,.17,.38);
     if (night) exposure.copy(tint);
     else if (rain) exposure.copy(overcast);
-    else exposure.lerp(direction.x>0 ? dawn : dusk,
-      1-THREE.MathUtils.smoothstep(direction.y,.17,.38));
+    else exposure.lerp(direction.x>0 ? dawn : dusk, 1-sun);
+    // Mountains have no artificial fill light from the lakeside streets.
+    if (night) ridgeLight.value.set(tint.r*.31, tint.g*.34, tint.b*.47, 0);
+    else ridgeLight.value.set(exposure.r, exposure.g, exposure.b, rain ? .19 : .64+.36*sun);
     for (const [color, daylight] of colours) {
       color.copy(daylight).multiply(exposure);
     }

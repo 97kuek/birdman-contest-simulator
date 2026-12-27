@@ -37,8 +37,9 @@ function advanceTimer(timer, now) {
   return timer.seconds;
 }
 
-export const previewGhost = import.meta.env?.DEV && new URLSearchParams(location.search).get('ghost') === '1';
-let ringMode = !previewGhost && new URLSearchParams(globalThis.location?.search).get('rings') === '1';
+const startOptions = new URLSearchParams(globalThis.location?.search);
+export const previewGhost = import.meta.env?.DEV && startOptions.get('ghost') === '1';
+let ringMode = !previewGhost && startOptions.get('rings') === '1';
 let distanceSky = skyAt();
 const sky = () => ringMode || previewGhost ? 'day' : distanceSky;
 export function selectedWeather() {
@@ -103,7 +104,8 @@ export function setupTrials({
     captions.show(competition.timed ? (mode==='keys'?'← → で旋回　3 で加速':'左右にドラッグして旋回') : hint[mode],1700,'','guide');
   }
   const advanceToInputTime = () => tick(flightClock.now());
-  const pedals = bindPedalControls(advanceToInputTime);
+  const canControl = () => !flightClock.paused;
+  const pedals = bindPedalControls(advanceToInputTime, canControl);
   const releaseWaveTimes = new WeakMap();
   const motion = matchMedia('(prefers-reduced-motion: no-preference)');
   function stage(name) {
@@ -147,10 +149,10 @@ export function setupTrials({
   }
   const { pilotInput, clearInput, releaseInput, advanceHeading, stopHeading } = bindPilotControls({
     readTime: flightClock.now,
-    isFlying: () => !flightClock.paused && Boolean(active),
-    canSkip: () => screen === 'transfer' && !flightClock.paused,
+    isFlying: () => canControl() && Boolean(active),
+    canSkip: () => screen === 'transfer' && canControl(),
     skip: () => skipTransport.click(),
-    isAiming: () => !flightClock.paused && screen === 'align',
+    isAiming: () => canControl() && screen === 'align',
     view,
     readHeading: () => session.launch.direction,
     setHeading,
@@ -189,6 +191,7 @@ export function setupTrials({
     return aircraftPose.pose(ghost ? { ...s, ghost } : s);
   }
   const replay = setupReplay({
+    canControl,
     readTime: flightClock.now,
     playSplash,
     showPose(s, afterContact) {
@@ -550,10 +553,10 @@ export function setupTrials({
       const sample = frame.sample ?? frame.run.samples.at(-1);
       const { courseLeg, courseTime, courseMiss } = sample;
       const charge = stamina(sample.reserve);
-      if (!active.airborne) pedals.setActive(true,charge);
+      if (!active.airborne) pedals.setActive(true,charge,session.aircraftId);
       if (courseLeg===3) pedals.setActive(false);
       const effort=courseLeg<3 && pedals.update(charge,sample.recovering);
-      competition.update(sample,effort);
+      competition.update(sample,effort,pilotInput(2));
       if (frame.run || courseTime != null || courseMiss) {
         const run=frame.run ?? active.attempt.trialRun();
         if (courseTime != null) competition.record(courseTime, session.launch.direction);
@@ -673,14 +676,25 @@ export function setupTrials({
   function visibleWeather() {
     return resultRecord?.run?.weather ?? session.weather;
   }
+  const direct = ringMode || previewGhost || workshop?.hasSharedDesign ||
+    (import.meta.env?.DEV && startOptions.has('design'));
+  let gliderRings = ringMode;
+  function setCourse(rings) {
+    selectMode(rings);
+    const url = new URL(location.href);
+    if (rings) url.searchParams.set('rings','1');
+    else url.searchParams.delete('rings');
+    history.replaceState(history.state, '', url);
+  }
   const updatePicker = bindAircraftPicker(session.aircraftId, () => screen === 'setup', async id => {
     const loading = $('loading');
     const name = aircraftCards[id].name;
     setLaunchState(name);
-    loading.hidden = true;
     try {
       const entry = await selectAircraft(id);
       ({ session, aircraftPose } = entry);
+      const rings = !isPowered(id) && gliderRings;
+      if (rings !== ringMode) setCourse(rings);
       changeConditions();
       forecast();
       if (view() === 'aircraft') setView('aircraft');
@@ -693,22 +707,18 @@ export function setupTrials({
     } finally {
       setLaunchState();
     }
-  }, ringMode);
+  }, direct);
   $('flight-mode').onchange = () => {
-    selectMode($('mode-rings').checked);
-    updatePicker(ringMode);
+    gliderRings = $('mode-rings').checked;
+    setCourse(gliderRings);
     changeConditions(0);
     forecast();
-    const url = new URL(location.href);
-    if (ringMode) url.searchParams.set('rings','1');
-    else url.searchParams.delete('rings');
-    history.replaceState(history.state, '', url);
   };
   workshop?.onFly(async design => {
     const redesign = screen === 'result';
     const direction = session.launch.direction;
     ({ session, aircraftPose } = await selectAircraft('custom', design));
-    updatePicker(ringMode,'custom');
+    updatePicker('custom');
     changeConditions(direction);
     forecast();
     prepare();

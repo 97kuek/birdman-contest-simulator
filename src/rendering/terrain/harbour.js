@@ -129,15 +129,17 @@ export function addHarbour(group, foliage, phone) {
   function grove(x,z,angle,i,size) {
     const h=size ?? (z>-240 && z<-180 ? 1.1+random()*1.7 : 1.7+random()*3.5);
     const base=height(x,z);
+    if(base>=8) return; // The road survey continues into the wooded hills.
     const width=.85+random()*.56;
     const put=frame(x,z,angle);
     put(0,base+h*.32,0,.23,h*.75,.23,0x58473a);
     const distant=x*x+z*z>460*460;
+    const spread=distant?0:h*.45; // A single crown stays centred on its trunk.
     for(let j=0;j<(distant?1:phone?2:4);j++) {
       const size=j<2?h*(.72+random()*.28):1.2+random()*1.95;
       const y=base+(j<2?h*.79:size*.29);
       const m=new Matrix4().makeRotationY(Math.atan2(-x,-z)+(j%2?1:-1)*.46).scale({x:size*width,y:size*(1.1+random()*.37),z:1});
-      m.setPosition(x+(random()-.5)*h*.45,y,z+(random()-.5)*h*.45);
+      m.setPosition(x+(random()-.5)*spread,y,z+(random()-.5)*spread);
       crowns.push([m,new Color().setRGB(.51+random()*.42,.52+random()*.42,.54+random()*.54)]);
     }
     shade.push([x,z,h*.64,h*.49]);
@@ -170,10 +172,6 @@ export function addHarbour(group, foliage, phone) {
     group.add(mesh);
   }
   batch(body,material,parts,'Matsubara regatta quay');
-  if(foliage) {
-    const plane=new PlaneGeometry(1,1), uv=plane.attributes.uv;
-    for(let i=0;i<uv.count;i++) uv.setX(i,(uv.getX(i)+1)/4);
-    batch(plane,foliage,crowns,'Matsubara harbour trees');
-  }
+  batch(new PlaneGeometry(1,1),foliage,crowns,'Matsubara harbour trees');
   return shade;
 }

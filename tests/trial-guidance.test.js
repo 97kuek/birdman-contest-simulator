@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trialFor, trialNavigation } from '../src/domain/time-trial.js';
+import { timeTrialRace, trialFor, trialNavigation } from '../src/domain/time-trial.js';
 import { turnForecast, arcPoint } from '../src/domain/trial-turn.js';
 import { trialEvents } from '../src/application/trial-events.js';
 import { trialGuidance } from '../src/application/trial-guidance.js';
@@ -85,6 +85,7 @@ test('同じ傾きでも水平復帰に時間のかかる聯が先に逆舵。�
     assert.equal(tell(40,{right:-55,track:0,bank:0}).cue,'turn');
     const exit=tell(65,{});
     assert.equal(exit.cue,'level');
+    assert.equal(exit.title,(sign===1?'左':'右')+'に戻して青旗へ！');
     assert.equal(Math.sign(exit.pan),-sign);
     assert.equal(tell(66,{rudderDeg:-12,rollRate:-2*rad}),undefined);
   }
@@ -105,6 +106,25 @@ test('帰路が膨らむ旋回を褒めず、すでに切り足していると�
   assert.equal(tell(78,tight),undefined);
 });
 
+test('大回りでコース外に向かうときは直線の小修正で舵を離させない',()=>{
+  for(const sign of [-1,1])for(const id of ['ren','nagoya']) {
+    const tell=boatman(id,sign);
+    tell(40,{right:-55,track:0,bank:0});
+    const cue=tell(65,{right:153,bank:3*rad,groundSpeed:9,track:128*rad});
+    assert.match(cue.title,/内側/);
+    assert.equal(cue.direction,sign);
+    assert.equal(cue.aim,sign*(id==='nagoya'?8:6));
+  }
+});
+
+test('終盤の舵を切っている間は残り距離でボートマンの合図を遮らない',()=>{
+  const tell=boatman('ren');
+  const s={courseLeg:2,splits:[{},{score:70}],right:-120,forward:route.line+63,track:-156*rad,bank:0};
+  tell(70,s);
+  assert.equal(tell(74,s).direction,-1);
+  assert.equal(tell(76.2,{...s,right:-128,forward:route.line+45,rudderDeg:-12,bank:-2*rad}),undefined);
+});
+
 test('復路の青旗は現在の接線よりも水平に戻した後の到達位置で修正を判定する',()=>{
   const s={courseLeg:2,splits:[{},{score:70}],right:119,forward:260,track:175*rad,bank:10*rad};
   assert.equal(trialNavigation({...arc,...s}).through,false);
@@ -116,4 +136,101 @@ test('復路の青旗は現在の接線よりも水平に戻した後の到達�
   const near=forecast('ren',{...s,forward:route.line+2});
   assert.ok(near.gateSeconds>0 && near.gateSeconds<.4);
   assert.ok(Math.abs(near.gate-s.right)<1);
+});
+
+test('上級で最後の80 mに進入側を変えても、実際の通過側を案内し旋回中は逆転しない',()=>{
+  const hard=trialFor('day-hard');
+  for(const id of ['nagoya','ren'])for(const side of [-1,1]) {
+    const race=timeTrialRace(hard), next=trialEvents(id);
+    const point=(forward,x)=>({forward,right:x*side});
+    race.step(point(149,-40),point(151,-40),19,20);
+    const tell=(t,forward,x,track=0)=>{
+      const s={...race.snapshot(),...point(forward,x),t,track:side*track*rad,
+        groundSpeed:8,bottomHeight:6,bank:0};
+      return next(s,trialNavigation(s),()=>null);
+    };
+    assert.equal(tell(20,151,-40).cue,'start');
+    race.step(point(569,-28),point(585,-4),80,84);
+    race.step(point(585,-4),point(600,16),84,88);
+    assert.equal(race.snapshot().approachSide,side);
+    const turn=side>0?'左':'右';
+    const cue=tell(88,600,16,44);
+    assert.equal(cue.title,'ポールを'+turn+'に見て！');
+    assert.equal(Math.sign(cue.pan),-side);
+    race.step(point(648,48),point(652,48),95,96);
+    const at=tell(96,652,48);
+    assert.equal(at.title,turn+'に回ろう！');
+    assert.equal(Math.sign(at.pan),-side);
+    const far={...race.snapshot(),...point(693,-24),track:-side*100*rad};
+    assert.equal(trialNavigation(far).side,side);
+  }
+});
+
+test('中心線付近は横風込みの対地進路で判断し、古い進入側へ切り返させない',()=>{
+  for(const side of [-1,1]) {
+    const s={...arc,turnSide:0,approachSide:-side,forward:240,right:-3*side,track:side*38*rad};
+    assert.equal(trialNavigation(s).side,side);
+    assert.equal(trialNavigation({...s,track:0}).side,-side);
+    assert.equal(trialNavigation({...s,right:side*5,track:0}).side,side);
+  }
+});
+
+test('上級の長い直線で横流れを早めに知らせ、突風による小さい傾きには反応しない',()=>{
+  for(const id of ['ren','nagoya'])for(const sign of [-1,1]){
+    const tell=boatman(id,sign);
+    const s={courseId:'tt',turnSide:0,approachSide:-1,forward:230,right:-65,bank:0};
+    const cue=tell(46,{...s,track:-15*rad});
+    assert.equal(cue.title,sign===1?'右へ少し':'左へ少し');
+    assert.equal(tell(47,{...s,track:-14*rad,rudderDeg:12}),undefined);
+    assert.equal(tell(49,{...s,track:0,bank:3*rad}).title,sign===1?'左に戻して水平に！':'右に戻して水平に！');
+    assert.equal(tell(59,{...s,track:0,bank:3*rad}),undefined);
+  }
+});
+
+test('スタートと復路の旗の外れは機首基準で逆方向。修正中の傾きには逆舵を促さない',()=>{
+  for(const sign of [-1,1]) {
+    const next=trialEvents('ren');
+    const s={...arc,courseLeg:0,forward:10,right:sign*145,track:0,bank:0,t:4,turnSide:0};
+    assert.equal(Math.sign(next(s,trialNavigation(s)).pan),-sign);
+    const tell=boatman('ren',sign);
+    const home={courseLeg:2,splits:[{},{score:71}],forward:260,right:-54,track:-140*rad,bank:-5*rad};
+    assert.equal(tell(71,home).cue,'return');
+    assert.equal(tell(74,home),undefined);
+    assert.equal(Math.sign(tell(77,{...home,bank:0}).pan),-sign);
+  }
+});
+
+test('大きすぎる傾きは方向転換と区別し、翼が低いときはホーンと同時に水平復帰を優先',()=>{
+  for(const sign of [-1,1]){
+    const tell=boatman('nagoya',sign);
+    const s={right:-52,track:30*rad,bank:14*rad};
+    const at=tell(40,{...s,bottomHeight:1});
+    assert.equal(at.cue,'turn');
+    assert.match(at.title,/水平/);
+    assert.equal(tell(40.5,{...s,bottomHeight:1}),undefined);
+    assert.equal(tell(44,s).title,'傾きをゆるめて！');
+    assert.equal(tell(47,{...s,rudderDeg:-12}),undefined);
+  }
+});
+
+test('温存中に高度を失ったら巡航を促し、降下時に加速を勧めない',()=>{
+  const tell=boatman('ren');
+  const s={courseLeg:2,splits:[{},{score:71}],forward:170,right:0,track:Math.PI,bank:0,
+    bottomHeight:1.8,verticalSpeed:-.16,reserve:4000,effort:100};
+  assert.equal(tell(71,s).cue,'return');
+  assert.equal(tell(74,s).title,'巡航に戻そう！');
+  assert.equal(tell(76,{...s,effort:203,verticalSpeed:-.6}).title,'低い！ 機首を上げて');
+  assert.equal(tell(79,{...s,effort:203,verticalSpeed:-.6}),undefined);
+});
+
+test('水平でも同じ側に戻りそうなら注意し、すでに反対側へ抜ける進路なら誤警告しない',()=>{
+  for(const sign of [-1,1]){
+    const tell=boatman('ren',sign);
+    assert.equal(tell(40,{forward:266,right:-66,track:0,bank:6*rad}).title,'いい進入！');
+    const inside={right:-20,forward:298,track:175*rad,bank:0};
+    const warning=tell(57,inside);
+    assert.equal(warning.title,'ポールの反対側へ！');
+    assert.equal(Math.sign(warning.pan),-sign);
+    assert.notEqual(tell(61,{...inside,track:120*rad})?.title,warning.title);
+  }
 });

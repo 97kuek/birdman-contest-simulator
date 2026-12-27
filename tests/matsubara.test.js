@@ -4,11 +4,25 @@ import { Matrix4, MeshBasicMaterial, PerspectiveCamera, ShaderLib, Vector3 } fro
 import { terrainLighting } from '../src/rendering/terrain/assets.js';
 import { readHeadlessModel } from '../src/rendering/authored-models.js';
 import { addHarbour } from '../src/rendering/terrain/harbour.js';
+import { groundHeight } from '../src/rendering/terrain/ground-height.js';
 import { addLakefrontBuildings, paintLakefrontFacades } from '../src/rendering/terrain/lakeside-architecture.js';
+
+function checkAvenues(group, compact) {
+  const trees = group.getObjectByName('Matsubara harbour trees');
+  const height = groundHeight(group);
+  assert.ok(trees.count > 500 && trees.count < (compact ? 1500 : 2700));
+  const m = new Matrix4();
+  for (let i=0; i<trees.count; i++) {
+    trees.getMatrixAt(i, m);
+    const [x, y, z] = m.elements.slice(12);
+    assert.ok(height(x,z) < 8 && y < 16, '街路樹を山の斜面や稜線に生やさない');
+  }
+}
 
 test('松原の岸壁・田畑・建具を実際の地形メッシュ上に配置する', async () => {
   const group = await readHeadlessModel('biwa-scenery.glb.gz');
   addHarbour(group,new MeshBasicMaterial(),false);
+  checkAvenues(group,false);
   addLakefrontBuildings(group,false);
   checkClub(group,false);
   for (const name of ['松原浜の低木と救助ボード','Matsubara inhabited windows','Matsubara architectural details',
@@ -32,6 +46,7 @@ test('松原の岸壁・田畑・建具を実際の地形メッシュ上に配�
 test('松原浜の天幕は一つの描画にまとめ、搬入路には張り出さない',async()=>{
   const scene=await readHeadlessModel('biwa-scenery.glb.gz');
   addHarbour(scene,new MeshBasicMaterial(),true);
+  checkAvenues(scene,true);
   addLakefrontBuildings(scene,true);
   checkClub(scene,true);
   const cloth=scene.getObjectByName('松原浜の天幕と日よけ');

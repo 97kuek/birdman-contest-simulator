@@ -58,6 +58,7 @@ test('旋回は長音、折り返しは短音2回。青旗では祝わず、着�
   };
   assert.deepEqual(await signal('ready'),['count']);
   assert.deepEqual(await signal('start'),['go','wind-pass']);
+  assert.deepEqual(await signal('sprint'),['swish','wind-pass']);
   assert.deepEqual(await signal('turn'),['horn','wind-pass']);
   const entry=played[0].buffer;
   assert.ok(rms(entry,.21,.28)>.2);

@@ -1,5 +1,5 @@
 // 2015 format. The gate width, turning clearance and suggested arc are game choices.
-const halfWidth = 140, clearance = 2;
+const halfWidth = 140, clearance = 2, laneMemoryWidth = 8;
 export const landingSeconds=18, courseMargin=230;
 function route(id,line,metres) {
   const buoy = line + metres;
@@ -42,8 +42,9 @@ export function timeTrialRace(course=timeTrial) {
       }
       const mark=course.gates[leg].forward;
       const inbound=turnSide!==0 || leg===2;
-      // Commit to the approach side before giving the preparation cue.
-      if (leg===1 && !turnSide && a.forward<mark-80 && Math.abs(b.right)>25)
+      // Only remember the last clear side as a fallback near the centre.
+      // A drift across the course is possible right up to the actual gate.
+      if (leg===1 && !turnSide && Math.abs(b.right)>laneMemoryWidth)
         approachSide=Math.sign(b.right);
       if (a.forward===b.forward || (inbound ? a.forward<mark || b.forward>mark : a.forward>=mark || b.forward<mark)) return;
       const fraction=(mark-a.forward)/(b.forward-a.forward);
@@ -84,8 +85,15 @@ export function trialNavigation({courseId,courseLeg,courseTime,courseMiss,forwar
   if (courseLeg==null || courseTime!=null || courseMiss || courseLeg>=3) return null;
   const {line,buoy,approachOffset,length}=trialById(courseId) ?? timeTrial;
   const turn=courseLeg===1, rounding=turn && !!turnSide;
-  const side=turnSide || approachSide || Math.sign(right) || -1;
   const along=turn ? buoy-forward : courseLeg ? forward-line : line-forward;
+  // Read the approach from the pilot's ground track. If they are about to
+  // cross the centre, don't send them back across the pole. After abeam
+  // the *measured crossing* always wins, even on the opposite side.
+  const projected=turn && !rounding && Math.cos(track)>.5
+    ? right+Math.min(35,Math.max(0,along))*Math.tan(track) : right;
+  const deadband=turn && along<60 ? clearance : 12;
+  const approach=Math.abs(projected)>deadband ? Math.sign(projected) : Math.abs(right)>laneMemoryWidth ? Math.sign(right) : 0;
+  const side=turnSide || approach || approachSide || Math.sign(projected) || -1;
   const offset=turn ? side*approachOffset : courseLeg===2 ? -side*45 : 0;
   // Close to the buoy, avoid a hard correction towards its centreline.
   const heading=Math.atan2(offset-right,(courseLeg===2?-1:1)*Math.max(turn?70:95,along));
@@ -112,7 +120,7 @@ export function trialNavigation({courseId,courseLeg,courseTime,courseMiss,forwar
   return {
     label:turn ? rounding ? (exit?'水平に戻す':widen?'ポールの反対側へ':recover?'岸へ戻す':side<0?'右旋回':'左旋回') : '旋回ポール' : courseLeg?'ゴール':'スタートまで',
     metres:Math.max(0,along), correction:rounding?towardHome:turn?correction:gateError, turn:steer, gateX, through,
-    legLength:length/2, towardHome, side, rounding, degrees, exit, outside, widen, recover,
+    legLength:length/2, towardHome, side, rounding, degrees, exit, outside, widen, recover, projected,
     progress:Math.max(0,Math.min(1,1-along/(courseLeg?length/2:line))),
   };
 }

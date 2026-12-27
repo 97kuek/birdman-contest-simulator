@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createFlight, REN_DESIGN, NAGOYA_DESIGN } from '../src/domain/flight.js';
+import { createFlight, poseAt, REN_DESIGN, NAGOYA_DESIGN } from '../src/domain/flight.js';
 import { aircraftProfile } from '../src/domain/aircraft-profiles.js';
 import { renAerodynamics } from '../src/domain/ren-aerodynamics.js';
 import { renInertia } from '../src/domain/ren-inertia.js';
@@ -56,6 +56,26 @@ test('名大TTは翼幅に合わせて揚力分布・付加質量・横転慣性
 for (const [design, weather] of [[REN_DESIGN, 'night-easy'], [NAGOYA_DESIGN, 'day-hard']]) {
   const { propulsion } = aircraftProfile(design.aircraftId);
   const pace = trialPace(design.aircraftId);
+  test(propulsion.name + 'は強制回復中にプロペラとペダルが止まり、リプレイも同じ角度で止まる', () => {
+    const f = createFlight(design, hull, { weather:'day-hard', ringCourse:true, courseId:'tt' });
+    f.advanceTo(46,0,0,pace.sprint);
+    const run=f.trialRun();
+    const first=f.samples.findIndex(s=>s.recovering);
+    assert.ok(first>0);
+    const end=f.samples.findIndex((s,i)=>i>first && !s.recovering);
+    assert.ok(end>first+100);
+    const stopped=f.samples[first+20];
+    for(const s of f.samples.slice(first+20,end)) {
+      assert.equal(s.rpm,0);
+      assert.equal(s.cadence,0);
+      assert.equal(s.propellerAngle,stopped.propellerAngle);
+      assert.equal(s.crankAngle,stopped.crankAngle);
+    }
+    const replay=poseAt(run,stopped.t+.027);
+    assert.equal(replay.propellerAngle,stopped.propellerAngle);
+    assert.equal(replay.rpm,0);
+    assert.ok(f.samples.slice(end).some(s=>!s.recovering && s.rpm>60));
+  });
   test(propulsion.name + 'は加速で大きく消費、巡航で緩やかに消費、温存で回復', () => {
     const f = createFlight(design, hull, { weather, ringCourse: true, courseId: 'tt200' });
     f.advanceTo(6);

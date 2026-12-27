@@ -235,7 +235,7 @@ export function setupMenuSound() {
   document.addEventListener('flight-confirm', () => cue('confirm', .23, 1.16));
   document.addEventListener('trial-cue', ({detail:{cue:id,pan}}) => {
     if (!live() || document.body.dataset.stage !== 'flight') return;
-    if (id === 'turn' || id === 'return' || id === 'finish') cue('horn', id==='finish'?.17:.115, 1, pan, id);
+    if (id === 'turn' || id === 'return' || id === 'finish') cue('horn', id==='finish'?.18:.16, 1, pan, id);
     for(const [name,gain,rate] of trialSounds[id]??[]) cue(name,gain,rate,pan,id);
     if(id==='return' || id==='last')team?.milestone(id);
   });

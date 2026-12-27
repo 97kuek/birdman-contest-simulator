@@ -6,13 +6,14 @@
   <meta name="theme-color" content="#007c80">
   <link rel="icon" href="./src/presentation/glide.svg">
   <link rel="apple-touch-icon" href="./src/presentation/glide.svg">
-  <title>竜海 | びわ湖グライド</title>
+  <title>びわ湖グライド</title>
   <link rel="stylesheet" href="./src/presentation/styles.css">
   <link rel="stylesheet" href="./src/presentation/sound.css">
   <link rel="stylesheet" href="./src/presentation/startup.css">
   <link rel="stylesheet" href="./src/presentation/deck.css">
   <link rel="stylesheet" href="./src/presentation/instruments.css">
   <link rel="stylesheet" href="./src/presentation/meet.css">
+  <link rel="stylesheet" href="./src/presentation/hangar-menu.css">
   <link rel="stylesheet" href="./src/presentation/meet-motion.css">
   <link rel="stylesheet" href="./src/presentation/replay-moment.css">
 </head>
@@ -56,7 +57,7 @@
     <details class="key-guide">
       <summary>キーボード操作</summary>
       <dl>
-        <dt>機体選択・発進方向</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
+        <dt>種目・機体・発進方向</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
         <dt>視点を切り替える</dt><dd><kbd>C</kbd></dd>
         <dt>方向を決めて発進</dt><dd><kbd>Space</kbd></dd>
         <dt>機首を下げる・上げる</dt><dd><kbd>↑</kbd> <kbd>↓</kbd></dd>
@@ -273,19 +274,34 @@
         <button id="replay-close" class="transport-button" type="button" aria-label="飛行結果に戻る" title="飛行結果に戻る"><i data-icon="close"></i></button>
       </div>
     </section></div>
-    <aside id="flight-settings" class="inspector" role="dialog" aria-label="飛行準備">
+    <aside id="flight-settings" class="inspector" role="dialog" aria-label="種目選択">
+      <div id="division-menu">
+        <button type="button" id="choose-glider" disabled>
+          <img alt="" src="./src/presentation/division-ryukai.webp" width="600" height="370">
+          <strong>滑空機</strong>
+          <span>距離飛行・輪くぐり</span>
+        </button>
+        <button type="button" id="choose-powered" disabled>
+          <img alt="" src="./src/presentation/division-ren.webp" width="600" height="370">
+          <strong>人力プロペラ機</strong>
+          <span>タイムトライアル</span>
+        </button>
+      </div>
       <div class="setup-scroll">
-        <h2 class="setup-title" tabindex="-1">飛行準備</h2>
+        <h2 class="setup-title" tabindex="-1">機体選択</h2>
         <div class="identity" role="group" aria-label="使用する機体">
-          <button type="button" class="aircraft-arrow" id="aircraft-prev" aria-label="前の機体" aria-keyshortcuts="ArrowLeft" disabled>‹</button>
-          <div class="aircraft-card" aria-live="polite" aria-atomic="true">
-            <div class="model-title"><h3 id="aircraft-name">竜海</h3><span id="aircraft-trait" hidden></span></div>
-            <div class="model-year"><span id="aircraft-team">東京理科大学・鳥科　2025年</span></div>
+          <button type="button" id="division-back" aria-label="種目選択に戻る" aria-keyshortcuts="Escape">種目</button>
+          <div class="aircraft-card">
+            <button type="button" id="aircraft-prev" aria-keyshortcuts="ArrowLeft" disabled></button>
+            <button type="button" id="aircraft-next" aria-keyshortcuts="ArrowRight" disabled></button>
+            <div class="model-year" aria-live="polite" aria-atomic="true">
+              <strong id="aircraft-name" hidden></strong>
+              <span id="aircraft-team"></span>
+            </div>
           </div>
-          <button type="button" class="aircraft-arrow" id="aircraft-next" aria-label="次の機体" aria-keyshortcuts="ArrowRight" disabled>›</button>
         </div>
         <div id="conditions">
-          <div id="flight-mode" role="radiogroup" aria-label="種目">
+          <div id="flight-mode" role="radiogroup" aria-label="滑空機の競技">
             <label><input type="radio" id="mode-distance" name="flight-mode" value="distance" checked><span>距離飛行</span></label>
             <label><input type="radio" id="mode-rings" name="flight-mode" value="rings"><span>輪くぐり</span></label>
           </div>

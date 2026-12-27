@@ -42,6 +42,9 @@ test('操縦や連続入力、発進専用の合図にメニュー音を重ね�
 
 test('対戦と単独飛行、選択変更、戻る操作は画面をまたいでも同じ音', () => {
   assert.equal(sound('',{matches: query => query===flightStart}), sound('launch'));
+  assert.equal(sound('choose-glider'),menuSounds.open);
+  assert.equal(sound('choose-powered'),menuSounds.open);
+  assert.equal(sound('division-back'),menuSounds.back);
   assert.equal(sound('mode-rings',{type:'radio'}),sound('difficulty',{tagName:'SELECT'}));
   assert.equal(sound('return-to-setup'),sound('replay-close'));
   assert.equal(sound('create-glider',{matches: q=>q==='[aria-haspopup=dialog]'}),sound('redesign',{matches:q=>q==='[aria-haspopup=dialog]'}));

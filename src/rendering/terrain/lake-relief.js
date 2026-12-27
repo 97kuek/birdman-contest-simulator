@@ -36,18 +36,21 @@ export function ridgeWeights(geometry) {
 // shoreline, built-up plain and flight coordinates stay at survey height.
 function shapeHorizon(g) {
   const {position:p,normal:n}=g.attributes;
-  const scale=.42;
+  const scale=.30;
   let changed=false;
   for(let i=0;i<p.count;i++){
     const y=p.getY(i);
     if(y<=65)continue;
-    const r=Math.hypot(p.getX(i),p.getZ(i));
+    const x=p.getX(i), z=p.getZ(i), r=Math.hypot(x,z);
     const t=Math.min(1,Math.max(0,(r-6700)/12500));
     if(!t)continue;
     changed=true;
     const stretch=1+scale*t*t*(3-2*t);
     p.setY(i,65+(y-65)*stretch);
-    const ny=n.getY(i)/stretch, nx=n.getX(i), nz=n.getZ(i);
+    // The vertical scale changes with distance. Include its derivative so
+    // slopes stay consistently lit through the transition between ranges.
+    const gradient=(y-65)*scale*6*t*(1-t)/(12500*r);
+    const ny=n.getY(i)/stretch, nx=n.getX(i)-ny*gradient*x, nz=n.getZ(i)-ny*gradient*z;
     const length=Math.hypot(nx,ny,nz)||1;
     n.setXYZ(i,nx/length,ny/length,nz/length);
   }
@@ -77,10 +80,10 @@ export function prepareLakeRelief(group) {
 export function shadeLakeRelief(shader) {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>
+      uniform vec4 ridgeLight;
       attribute float ridge;
       centroid varying vec3 slopeTint;
-      centroid varying vec3 groundXYZ;
-      centroid varying float parkDay;`)
+      centroid varying vec3 groundXYZ;`)
     .replace('#include <project_vertex>', `#include <project_vertex>
       vec4 localGround = vec4(transformed, 1.);
       #ifdef USE_INSTANCING
@@ -89,7 +92,7 @@ export function shadeLakeRelief(shader) {
       #endif
       vec3 ground = (modelMatrix * localGround).xyz;
       groundXYZ = ground;
-      float hills = smoothstep(6., 65., ground.y);
+      float hills = smoothstep(10., 65., ground.y);
       float west = dot(slopeNormal, terrainLight.xyz) - terrainLight.y;
       // A single DEM vertex can represent an entire grove. Keep the
       // light-facing slope but suppress point highlights on far peaks.
@@ -97,20 +100,15 @@ export function shadeLakeRelief(shader) {
       float exposure = clamp(west * mix(1.50,1.10,distant)
                             + mix(.42,.10,distant) * ridge, -1., 1.);
       relief = mix(relief,1.,hills * (.28+.48*distant));
-      float day = smoothstep(.25, .5, terrainLight.w);
-      parkDay = day;
-      vec3 tint = mix(vec3(.39,.71,.96), vec3(1.56,1.43,1.02), .5 + .5 * exposure);
-      // By day, split slopes into broad sunlit and shaded planes with a
-      // green-blue shade instead of a deep navy one. Night is unchanged.
-      float planes = mix(exposure, smoothstep(-.32, .32, exposure) * 1.8 - .9, .34);
-      vec3 summer = mix(vec3(.55,.76,.93), vec3(1.42,1.35,1.), .5 + .5 * planes) * exp2(.6 * planes);
-      slopeTint = mix(vec3(1.), mix(tint * exp2(.76 * exposure), summer, day), hills * (.48 + .52 * day));`);
+      float planes = mix(exposure, smoothstep(-.38, .38, exposure) * 1.8 - .9, .25);
+      vec3 summer = mix(vec3(.57,.76,.93), vec3(1.38,1.3,1.), .5 + .5 * planes) * exp2(.54 * planes);
+      slopeTint = mix(vec3(1.), summer, hills * ridgeLight.w);`);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>
       ${parkGroundChunk}
       centroid varying vec3 slopeTint;
       centroid varying vec3 groundXYZ;
-      centroid varying float parkDay;
+      uniform vec4 ridgeLight;
       float hillHash(vec2 p) {
         vec3 q = fract(p.xyx * vec3(.1031,.11369,.13787));
         q += dot(q,q.yzx + 19.19);
@@ -122,31 +120,38 @@ export function shadeLakeRelief(shader) {
         return mix(mix(hillHash(i), hillHash(i + vec2(1.,0.)), t.x),
                    mix(hillHash(i + vec2(0.,1.)), hillHash(i + 1.), t.x), t.y);
       }`)
-    .replace('#include <map_fragment>', `#include <map_fragment>
+    .replace('#include <map_fragment>', `
+      // Grade the original ortho colours, then apply exposure once, after
+      // all summer colours have been mixed in. Keep opacity untouched.
+      diffuseColor.rgb = vec3(1.);
+      #include <map_fragment>
       vec2 groundXZ = groundXYZ.xz;
       // Flat summer fields on the plain, deeper greens under the forest.
       float forest = smoothstep(10.,52.,groundXYZ.y);
       diffuseColor.rgb = parkGround(diffuseColor.rgb, .62 - .14 * forest, forest);
-      float distanceToGround = distance(groundXYZ, cameraPosition);
-      float distant = smoothstep(500.,3800.,distanceToGround);
-      // Use soft folds of cool evergreen and sunlit broadleaf forest. Keep the
-      // canopy and DEM in the same coordinates so their seam is invisible.
-      vec2 contour = groundXZ + vec2(.31,-.72)*groundXYZ.y;
-      float spacing = length(fwidth(contour));
-      float cloud = hillNoise(groundXZ / 930.);
-      float spur = hillNoise(contour / 239.);
-      float grove = hillNoise(contour / 78.);
-      float clumps = .25*(grove-.5)*(1.-smoothstep(13.,46.,spacing));
-      float stand = smoothstep(.19,.84,spur + clumps);
-      vec3 woods = mix(vec3(.042,.152,.116),vec3(.151,.313,.101),stand);
-      woods *= clamp(.84 + parkLuma(diffuseColor.rgb),.88,1.13);
-      woods = mix(woods,vec3(.068,.188,.133),.42*distant);
-      diffuseColor.rgb = mix(diffuseColor.rgb,woods,forest*(.69+.21*parkDay));
-      vec3 canopy = mix(vec3(.77,.84,.97),vec3(1.17,1.11,.99),smoothstep(.22,.77,cloud));
-      diffuseColor.rgb *= slopeTint*canopy;
-      // Aerial perspective by day: farther ranges lose contrast toward a
-      // pale blue-green, so overlapping ridges separate before the fog.
-      float range = smoothstep(1800., 15000., distanceToGround) * parkDay;
-      vec3 airTone = vec3(parkLuma(diffuseColor.rgb)) * vec3(.86,1.,1.2) * 1.12;
-      diffuseColor.rgb = mix(diffuseColor.rgb, airTone, .42 * range);`);
+      if (ridgeLight.w == 0.) {
+        // At night the valley fog separates silhouettes. No sun patches
+        // or small painted highlights should survive on the mountains.
+        float moon = clamp(parkLuma(diffuseColor.rgb), .06, .25);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.116 + .24*moon), forest);
+      } else if (forest > 0.) {
+        // Two broad tonal bands follow the contours. No individual trees
+        // or high-frequency noise on sub-pixel ridges.
+        float distanceToGround = distance(groundXYZ, cameraPosition);
+        float distant = smoothstep(500.,3800.,distanceToGround);
+        vec2 contour = groundXZ + vec2(.31,-.72)*groundXYZ.y;
+        float cloud = hillNoise(groundXZ / 930.);
+        float stand = smoothstep(.19,.84,hillNoise(contour / 239.));
+        vec3 woods = mix(vec3(.042,.152,.116),vec3(.151,.313,.101),stand);
+        woods *= clamp(.84 + parkLuma(diffuseColor.rgb),.88,1.13);
+        woods = mix(woods,vec3(.068,.188,.133),.42*distant);
+        diffuseColor.rgb = mix(diffuseColor.rgb,woods,forest*(.78+.12*ridgeLight.w));
+        vec3 cloudShade = mix(vec3(.77,.84,.97),vec3(1.17,1.11,.99),smoothstep(.22,.77,cloud));
+        diffuseColor.rgb *= slopeTint*mix(vec3(1.), cloudShade, forest*ridgeLight.w);
+        // Far slopes lose contrast and saturation before the valley fog.
+        float layer = smoothstep(1800., 15000., distanceToGround);
+        vec3 airTone = vec3(parkLuma(diffuseColor.rgb)) * vec3(.86,1.,1.2) * 1.12;
+        diffuseColor.rgb = mix(diffuseColor.rgb, airTone, .42 * layer * forest);
+      }
+      diffuseColor.rgb *= mix(diffuse, ridgeLight.rgb, forest);`);
 }
