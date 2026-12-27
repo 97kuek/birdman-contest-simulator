@@ -128,15 +128,20 @@ export function setupLakeGames(records, begin, leave, conditions) {
       leaveMatch.returnValue = '';
       leaveMatch.showModal();
     },
-    stage(stage) {
+    stage(stage, rival) {
       const turn = $('turn-name');
-      turn.hidden = !match || stage !== 'align';
+      const pilot = match?.current;
+      turn.hidden = !(pilot || rival) || !(['align','countdown','flight'].includes(stage) || (rival && stage==='replay'));
       if (!turn.hidden) {
-        turn.style.color = inks[match.current.id];
-        turn.dataset.final = String(match.current.id === match.pilots.length-1);
-        turn.innerHTML = '<div><b></b><small></small></div>';
-        turn.querySelector('b').textContent = match.current.name + ' の番';
-        turn.querySelector('small').textContent = turnGoal(match);
+        turn.style.color = inks[pilot?.id ?? 0];
+        const icon = pilot ? portrait(pilot.id) : '<i class="portrait ghost-mark" aria-hidden="true"></i>';
+        turn.innerHTML = icon+'<div><b></b><small></small></div>';
+        turn.querySelector('b').textContent = pilot
+          ? (pilot.name===(pilot.id+1)+'P' ? 'あなたの番' : pilot.name)
+          : rival.name;
+        turn.querySelector('small').textContent = pilot
+          ? turnGoal(match) || (match.rings ? '輪くぐり' : '距離飛行')
+          : 'ゴースト　'+rival.score.toFixed(2)+' 秒';
       }
       if (stage === 'setup') {
         $('comparison').classList.remove('match');
@@ -153,7 +158,7 @@ export function setupLakeGames(records, begin, leave, conditions) {
         const gates=outcome.score?.gates;
         if (gates) pilot.flight=gates.passed+' / '+gates.total+'　'+Number(outcome.run.distance).toFixed(2)+' m';
         showTable(pilot);
-      } else if (fresh.length && outcome.kind === 'scored') {
+      } else if (fresh.length && (outcome.kind === 'scored' || outcome.kind === 'trial')) {
         recent=[...new Set([...recent,...fresh])];
         const id = fresh.at(-1);
         notice.setAttribute('aria-label',fresh.map(key=>stamps.find(s=>s[0]===key)[1]).join('、')+'のスタンプ獲得。スタンプ帳を開く');

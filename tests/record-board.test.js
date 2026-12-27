@@ -61,13 +61,17 @@ test('再読込後も同じ条件の自己ベストとの差を優先し、大�
   assert.match(fly(400, { weather: 'day-hard' }).detail, /初記録/);
 });
 
-test('聯の記録は全ての輪の中心を通ると星がつき、滑空機の大会記録は表示しない', t => {
+test('聯は完走タイムにひとことだけ添え、対戦なら相手との差を優先する', t => {
   resultScreen(t)(501);
-  showRecordBoard({ kind: 'rings', frame: { course: { name: '沖への弧' }, seconds: 86.2, centers: 5, total: 5 } });
+  const frame = {course:{name:'200 m 往復',trial:true},seconds:86.2,delta:-3.12};
   const get = id => document.getElementById(id);
+  showRecordBoard({kind:'trial',frame});
   assert.equal(get('record-official').hidden, true);
-  assert.match(get('record-detail').textContent, /★ 全て中心/);
+  assert.equal(get('record-detail').textContent, '');
+  assert.equal(get('record-target').textContent, '自己ベスト更新！');
   assert.equal(get('result-value').textContent, '86.20');
+  showRecordBoard({kind:'trial',frame:{...frame,rival:{score:87}}});
+  assert.equal(get('record-target').textContent,'0.80 秒差で勝利！');
 });
 
 test('自作機は離台直後の姿勢と前回比を同じ行で比べられる', t => {

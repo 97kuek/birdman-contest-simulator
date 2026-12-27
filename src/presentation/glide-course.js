@@ -1,6 +1,7 @@
 import { gateDistance, ringsForWeather, ringJudge, ringOutcome } from '../domain/glide-rings.js';
 import { byId as $ } from './dom.js';
 import './glide-course.css';
+import { coursePulse } from './course-pulse.js';
 
 const direction = {high:'上',low:'下',left:'左',right:'右'};
 const tips = {high:'少し早めに機首を下げよう',low:'手前で少し機首を上げよう',
@@ -30,10 +31,8 @@ export function setupGlideCourse(courseMarkers) {
   hud.hidden = true;
   hud.innerHTML = '<b role="status"></b><span></span><span></span>';
   const [count, hint, feedback] = hud.children;
-  const streaks = document.createElement('div');
-  streaks.id = 'gate-flash';
-  streaks.setAttribute('aria-hidden','true');
-  $('viewer').append(hud,streaks);
+  const pulse=coursePulse();
+  $('viewer').append(hud);
   // Keep the distance replay history separate. Points use the shared leaderboard.
   const memory = new Map();
   const storage = { getItem: key => memory.get(key), setItem: (key,value) => memory.set(key,value) };
@@ -109,7 +108,7 @@ export function setupGlideCourse(courseMarkers) {
     stage(stage, session) {
       marks.group.visible = ['align','countdown','flight','replay'].includes(stage);
       hud.hidden = !marks.group.visible || stage === 'countdown';
-      streaks.hidden = stage !== 'flight';
+      pulse.stage(stage);
       if (stage === 'align') {
         weather = session.weather;
         course = ringsForWeather(weather);
@@ -129,10 +128,7 @@ export function setupGlideCourse(courseMarkers) {
         document.dispatchEvent(new CustomEvent('ring-pass',{detail:{
           gate:i+1,count:passed,perfect:ringOutcome(score()).perfect,side:Math.sign(course[i].yaw)*.35,
         }}));
-        if (!motion.matches) continue;
-        count.animate([{transform:'scale(1.15)',color:'#ffcc45'}, {transform:'scale(1)'}], {duration:360});
-        streaks.animate([{opacity:0,scale:.68},{opacity:.88,offset:.18},{opacity:0,scale:1.25}],
-          {duration:passed===total ? 780 : 430,easing:'ease-out'});
+        pulse.play(count,passed===total);
       }
       display(splits,samples.at(-1));
     },

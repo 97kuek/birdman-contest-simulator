@@ -1,30 +1,31 @@
-import { dailyCourse, glideVersion } from '../domain/glide-rings.js';
+import { dailyCourse } from '../domain/glide-rings.js';
+import { packTrial, ghostTrack, publicRate } from '../application/trial-ghost.js';
 import { raceSplits } from '../application/race-splits.js';
 import { raceHud } from './race-hud.js';
-import { leaderboard, RANKED_WIND, compareScores, rankingMark, scoreValue } from '../application/competition.js';
+import { leaderboard, RANKED_WIND, compareScores, rankingMark, rankingRules, formatMark, scoreValue } from '../application/competition.js';
 import { publicName } from '../domain/nickname.js';
-import { courses, courseVersion } from '../domain/courses.js';
-import { coursePicker } from './course-picker.js';
+import { trialClock, trialFor } from '../domain/time-trial.js';
 import { WEATHER } from '../domain/weather.js';
 import { aircraftCards } from './aircraft-picker.js';
 import { byId as $ } from './dom.js';
 
-export function setupCompetition() {
+export function setupCompetition(captions,challenge) {
   const scores = leaderboard(() => window.localStorage);
-  const picker = coursePicker();
-  const { progress } = picker;
   const splits = raceSplits(() => window.localStorage);
-  const hud = raceHud(splits);
+  const hud = raceHud(splits,captions);
   const date = new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  let category, rings, powered, glide, submission, revision = 0;
+  let rival;
+  let category, rules, course, timed, powered, glide, submission, revision = 0;
   function configure(session,daily) {
     glide = session.activity === 'rings' && session.aircraftId !== 'ren';
     category = { activity:session.activity, aircraftId: session.aircraftId, weather: session.weather, rotorMode: session.launch.rotorMode };
     if (glide) setDay(daily ?? dailyCourse(session.weather));
     powered = session.aircraftId === 'ren';
-    if (powered) category.courseId = progress.current.id;
-    rings = false;
-    picker.refresh(powered);
+    course=trialFor(session.weather);
+    if (powered) category.courseId = course.id;
+    rules = rankingRules(category);
+    timed = false;
+    rival = null;
     updateHeading();
   }
   function setDay({date,wind}) {
@@ -34,10 +35,10 @@ export function setupCompetition() {
   function updateHeading() {
     const level = {easy:'初級',normal:'中級',hard:'上級'}[category.weather.split('-')[1]];
     const name = glide ? category.date.slice(5).replace('-','/')+'　輪くぐり' : '距離飛行';
-    $('ranking-class').textContent = powered ? aircraftCards.ren.name+'・'+progress.current.name+'　'+WEATHER[category.weather].label :
+    $('ranking-class').textContent = powered ? aircraftCards.ren.name+'・'+course.name+'　'+WEATHER[category.weather].label :
       (category.aircraftId === 'custom' ? '自作機　' : '') + name + '　' + level;
   }
-  function display(rows, online) {
+  function display(rows, online, race) {
     $('ranking-empty').hidden = rows.length > 0;
     $('ranking-caption').textContent = online ? '最初の記録を待っています' : 'ランキングを取得できませんでした';
     $('ranking-list').replaceChildren(...rows.map(row => {
@@ -54,10 +55,18 @@ export function setupCompetition() {
         pilot.append(mine);
       }
       pilot.title = date.format(row.time);
-      value.textContent = glide ? row.points : (scoreValue(row)/100).toFixed(2);
-      unit.textContent = glide ? '点' : powered ? '秒' : 'm';
+      value.textContent = formatMark(rules,scoreValue(row));
+      unit.textContent = rules.suffix;
       value.append(unit);
       li.append(place,pilot,value);
+      if(powered && online && row.ghost && !row.mine){
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent='対戦';
+        button.setAttribute('aria-label',row.nickname+'のゴーストと対戦');
+        button.onclick=()=>race(row,button);
+        li.append(button);
+      }
       return li;
     }));
   }
@@ -72,6 +81,9 @@ export function setupCompetition() {
     }
     const current = ++revision;
     const offer = source === $('result-ranking') && submission;
+    const consent=$('share-ghost');
+    consent.checked=false;
+    $('ghost-opt').hidden=!powered || !offer?.trace;
     const retry = $('ranking-retry');
     retry.hidden = true;
     retry.onclick = null;
@@ -92,16 +104,46 @@ export function setupCompetition() {
     }
     const url = new URL('./api/ranking', document.baseURI);
     url.search = new URLSearchParams({ aircraft: category.aircraftId, weather: category.weather });
+    if (powered) url.searchParams.set('mode','trial');
     if (glide) {
       url.searchParams.set('mode','rings');
       url.searchParams.set('date',category.date);
       url.searchParams.set('wind',category.wind);
     }
-    if (powered) url.searchParams.set('course', category.courseId);
+    let racing = false;
+    async function race(row,button) {
+      if (current!==revision || racing || (!form.hidden && submit.disabled)) return;
+      if(source===$('show-ranking') && $('launch').dataset.ready!=='true'){
+        status('機体と湖岸の準備ができたら対戦できます');
+        return;
+      }
+      const ghostUrl=new URL(url);
+      ghostUrl.searchParams.set('ghost',row.ghost);
+      racing = button.disabled = true;
+      button.setAttribute('aria-busy','true');
+      button.textContent='準備中';
+      status();
+      try {
+        const res=await fetch(ghostUrl,{signal:AbortSignal.timeout(6000)});
+        if(!res.ok)throw Error();
+        const data=await res.json(),at=ghostTrack(data,publicRate);
+        if(!at || Math.round(data.score*100)!==row.cs)throw Error();
+        if(current!==revision || !$('ranking').open)return;
+        rival={at,name:row.nickname,score:data.score};
+        $('ranking').close();
+        challenge();
+      } catch {
+        if(current===revision)status('ゴーストを読み込めませんでした');
+      } finally {
+        racing = button.disabled = false;
+        button.removeAttribute('aria-busy');
+        button.textContent='対戦';
+      }
+    }
     async function request(nickname) {
       const response = await fetch(url, { signal: AbortSignal.timeout(6000), ...(nickname && {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ score: offer.score, nickname, version: glide ? glideVersion : courseVersion }),
+        body: JSON.stringify({ score: offer.score, nickname, trace:consent.checked ? offer.trace : undefined, version: rules.version }),
       }) });
       if (response.status === 410) throw Error('expired');
       if (response.status === 409) throw Error('taken');
@@ -112,15 +154,15 @@ export function setupCompetition() {
       let { rows, nickname } = await request();
       if (current !== revision) return;
       status();
-      display(rows,true);
+      display(rows,true,race);
       if (!offer || offer.sent) return;
       form.hidden = submit.disabled = false;
       input.value = '';
-      const distance = glide ? offer.score + ' 点' : (offer.score/100).toFixed(2) + (powered ? ' 秒' : ' m');
+      const distance = formatMark(rules,offer.score)+' '+rules.suffix;
       submit.textContent = nickname ? nickname + ' で ' + distance + ' を公開' : distance + ' をランキングに載せる';
       form.onsubmit = async e => {
         e.preventDefault();
-        if (submit.disabled) return;
+        if (submit.disabled || racing) return;
         if (!nickname && label.hidden) {
           label.hidden = false;
           submit.textContent = '公開する';
@@ -140,7 +182,7 @@ export function setupCompetition() {
           offer.sent = true;
           if (current !== revision) return;
           form.hidden = true;
-          display(rows, true);
+          display(rows, true,race);
           if (!rows.some(row => row.mine)) status('記録を送信しました');
         } catch (error) {
           if (current !== revision) return;
@@ -162,19 +204,14 @@ export function setupCompetition() {
   $('show-ranking').onclick = $('result-ranking').onclick = event => show(event.currentTarget);
   return {
     configure,
-    get course() { return progress.current; },
-    advance() {
-      if (progress.current.id === courses.length) return false;
-      progress.choose(progress.current.id + 1);
-      return true;
-    },
+    get course() { return course; },
     begin(session, wind = RANKED_WIND) {
-      rings = powered;
+      timed = powered;
       submission = null;
-      if (rings) hud.begin(progress.current, category);
+      if (timed) hud.begin(course, category);
       session.prepareAttempt(wind);
     },
-    get rings() { return rings; },
+    get timed() { return timed; },
     get courseSelected() { return powered; },
     stage(stage) {
       // Wait for the first airborne sample, including its actual launch offset.
@@ -182,28 +219,28 @@ export function setupCompetition() {
       if (stage === 'setup') submission = null;
     },
     update: hud.update,
-    finish(sample) {
+    get hasGhost() { return timed && (Boolean(rival) || splits.hasGhost); },
+    ghostAt(sample) {
+      if (timed && sample.courseLeg && sample.courseLeg<3 && sample.courseTime == null && !sample.courseMiss)
+        return rival ? rival.at(trialClock(sample)) : splits.ghostAt(trialClock(sample));
+    },
+    finish(sample, samples) {
       const delta = splits.delta(sample.courseLeg, sample.courseTime);
-      splits.save(sample);
+      splits.save(sample, samples);
+      if (submission && timed)
+        submission.trace=packTrial(samples,sample.splits[0].elapsed,submission.score/100,publicRate);
       return delta;
     },
+    get rival(){return rival;},
     record(score, direction) {
       if (glide && !score) return;
       if (category.aircraftId === 'custom') return scores.add(category,score,direction);
       submission = { score: rankingMark(category, score), sent: false };
       return scores.add(category, score, direction);
     },
-    result(kind, frame) {
-      const button = $('next-course');
-      button.hidden = kind !== 'rings';
-      $('retry').classList.toggle('primary', button.hidden);
-      if (!button.hidden) {
-        progress.finish(frame.centers);
-        const next = courses[progress.current.id];
-        button.textContent = next ? '次のコースへ' : 'コース一覧';
-        if (progress.cleared === courses.length) $('result-heading').textContent = '全コース完走！';
-      }
-      const visible = kind === 'rings' || (kind === 'scored' && !powered);
+    result(kind) {
+      $('retry').classList.add('primary');
+      const visible = kind === 'trial' || (kind === 'scored' && !powered);
       $('result-ranking').hidden = !visible || category.aircraftId === 'custom';
 
     },

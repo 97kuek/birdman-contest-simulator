@@ -1,3 +1,4 @@
+import { trialById, timeTrialRace } from './time-trial.js';
 import { boardingEnd } from './trainer-pilot.js';
 import { aircraftDynamics, releaseState, CG_HEIGHT } from './aircraft-dynamics.js';
 import { clamp, interpolate, STEPS_PER_SECOND } from './simulation.js';
@@ -5,7 +6,7 @@ import { advanceWake, createWake } from './ren-aerodynamics.js';
 import { poweredFlightDynamics, wingFoldFraction } from './powered-flight.js';
 import { ringRace } from './ring-race.js';
 import { courseById } from './courses.js';
-import { ringCrossing, availablePower, updateReserve, riderClimate, riderCriticalPower, reserveCapacityJ } from './ren-practice.js';
+import { ringCrossing, strokeDemand, sprintBudget, needsRecovery, recoverSprint, availablePower, updateReserve, riderClimate, riderCriticalPower, reserveCapacityJ } from './ren-practice.js';
 import { carryRotorSpin, coupledRotor } from './ren-rotor-motion.js';
 import { riderReaction } from './ren-rider-motion.js';
 import { wheelPose } from './ren-wheels.js';
@@ -84,11 +85,11 @@ export function createFlight(design, hull, {
   design = profile.trainer ?? { ...design };
   const powered = profile.propulsion;
   const course = powered && ringCourse && !runway ? courseById(courseId) : null;
-  const race = course && ringRace(course);
+  const race = course && (course.trial ? timeTrialRace(course) : ringRace(course));
   const base = preparedLaunch ?? launchProfile(push, coast, direction, profile.deckClearance, profile.trainer ? profile.mass : undefined);
   const lake = !runway && waves && lakeWaves(weather, gustOffset, waveResponse);
   const waveFlow = lake?.airAt;
-  const launch = powered && !preparedLaunch ? poweredLaunch(profile, base, weather, gustOffset, separationLag)
+  const launch = powered && !preparedLaunch ? poweredLaunch(profile, base, weather, gustOffset, separationLag, !!course?.trial)
     : profile.trainer && release && !base.releaseMotion
       ? trainerLaunch(profile,base,{weather,gustOffset,waveFlow:waveFlow ?? null,wind,pilot,rigidWing}) : base;
   releaseDrive ??= launch.driveAt?.(SPINUP_SECONDS + launch.duration);
@@ -106,9 +107,13 @@ export function createFlight(design, hull, {
     runway.departure.release(launch.releaseGear, inertia, location);
   }
   const climate = powered && riderClimate(weather, gustOffset);
-  let demand = powered?.power, watts = (runway && releaseDrive?.watts) ?? demand;
+  let recovering=false;
+  let demand = powered?.power;
+  let effort = course?.trial ? launch.launchPower ?? demand : demand;
+  let watts = runway || course?.trial ? releaseDrive?.watts ?? demand : demand;
   if (powered) Object.assign(state, { ...launch.releaseWing, wake: launch.wake ?? createWake(0, launch.rotorMode === 'swirl'),
     ...driveState(releaseDrive ?? powered), workRate: watts, reserve: releaseDrive?.reserve ?? reserveCapacityJ });
+  if (course?.trial) state.reserve=Math.max(0,sprintBudget-(reserveCapacityJ-state.reserve));
   const rampWing = rigidWing || powered || launch.releaseMotion ? null : rampWingMotion(launch, state, loadsAt, DT);
   if (rampWing) Object.assign(state, rampWing.release);
   if (releaseExperiment?.freeLateral) {
@@ -172,7 +177,7 @@ export function createFlight(design, hull, {
         ...(launch.rotorMode && { rotorMode: launch.rotorMode }),
         ...(runway?.departure?.wheelsAt(t) ?? wheelPose(launch.releaseTravel ?? 0, launch.speed, t)),
         ...driveSnapshot(state, pedalPower(watts, state.inputOmega, state.activation)),
-        criticalPower, ...(race && { ...race.snapshot(), crosswind: loads.across - v }) }),
+        criticalPower, ...(course?.trial && { effort, recovering }), ...(race && { ...race.snapshot(), crosswind: loads.across - v }) }),
       distance: powered ? pathLength : Math.hypot(right - launch.edgeRight, forward - launch.edgeForward), height, bottomHeight: runway ? Math.max(0, state.height + shape.bottom) : state.height + shape.bottom,
       pitch, speed, groundSpeed: Math.hypot(u, v), verticalSpeed: w, pitchRate: q, bodyShift, shift: cgShiftFromBody(bodyShift, profile, state.boardingTime), headwind, updraft,
       wing: wingPose(state, loads), rudderDeg, elevatorDeg, sideslipDeg: beta, rollRate: p, yawRate: r,
@@ -188,7 +193,21 @@ export function createFlight(design, hull, {
     const t = origin + step * DT;
     if (powered) {
       criticalPower = riderCriticalPower(climate, loads.air.speed);
-      watts = availablePower(race ? race.power(demand, DT) : demand, state.reserve, DT, criticalPower);
+      let requested = demand;
+      if (course?.trial) {
+        // Pause the rider, leaving the propeller free to coast. The solver
+        // owns the lockout even when no display frame sees the minimum.
+        recovering = needsRecovery(state.reserve, recovering);
+        if (recovering || race.landing) {
+          effort=0;
+          requested=0;
+        } else {
+          effort += (demand - effort) * -Math.expm1(-DT / .46);
+          const cadence = state.inputOmega / (propTurnsPerCrank * RAD_PER_RPM);
+          requested = strokeDemand(effort, state.crankAngle, cadence);
+        }
+      } else if (race) requested = race.power(demand, DT);
+      watts = availablePower(requested, state.reserve, DT, criticalPower, course?.trial);
     }
     const changes = withinStep ? history : null;
     const controlsAt = (pose, seconds) => advanceControls(state, pose, pilotInput, turnInput, seconds, profile, changes, t);
@@ -201,7 +220,7 @@ export function createFlight(design, hull, {
     if (powered) {
       next.elevatorDeg = endControls.elevatorDeg;
       next.rudderDeg = endControls.rudderDeg;
-      next.reserve = updateReserve(next.workRate, state.reserve, DT, criticalPower);
+      next.reserve = (course?.trial ? recoverSprint : updateReserve)(next.workRate, state.reserve, DT, criticalPower);
     } else controlsAt(next, DT);
     step++;
     const nextTime = origin + step * DT;
@@ -293,7 +312,10 @@ export function createFlight(design, hull, {
       }
       return;
     }
-    if (course && !race.finished && !damage.failure) {
+    if (course?.trial && !damage.failure && !race.finished) {
+      race.step(location(state),location(hit),t,hitTime);
+      if(touching) race.land();
+    } else if (course && !race.finished && !damage.failure) {
       const crossing = ringCrossing(race.leg, { ...location(state), height: state.height },
         { ...location(hit), height: hit.height }, courseId);
       if (crossing) race.cross(crossing, t + crossing.fraction * (hitTime - t));
@@ -350,10 +372,17 @@ export function createFlight(design, hull, {
   }
   return {
     samples, rampWingAt: rampWing?.at,
-    // The competition clock stops at the last gate. Run out the remaining
-    // momentum for the camera, leaving the signed-off splits untouched.
+    // Retain an airborne replay when the trial ends outside the course.
+    trialRun() {
+      if (!course?.trial || !race.finished || result) return result;
+      const last=this.current(), trace=samples.slice();
+      if(last.t>trace.at(-1).t) trace.push(last);
+      return {aircraftId,weather,gustOffset,launch,design,samples:trace,duration:last.t,distance:last.pathLength,
+        inputs,turnInputs,powerInputs,driveTransitions,airborneEnd:true};
+    },
+    // The legacy powered ring course still has an airborne finish.
     coastAfterFinish(seconds) {
-      if (!race?.finished) return null;
+      if (course?.trial || !race?.finished) return null;
       const end = race.snapshot().splits.at(-1).elapsed + clamp(seconds,0,3);
       demand = powered.power;
       while (origin + (step+1)*DT <= end && !result && !disqualified && !failure) integrate(0,0);
@@ -431,10 +460,10 @@ export function poseAt(run, t) {
     ? replayControl(a.rudderDeg ?? 0, a.t, time, run.turnInputs ?? [], profile.rudderLimitDeg, profile.rudderControl)
     : (heldCommand(run.turnInputs, time)?.direction ?? 0) * profile.rudderLimitDeg;
   const wattsAt = (reserve, cadence, activation) => {
-    const available = a.reserve == null ? power : availablePower(power, reserve, DT, a.criticalPower);
+    const available = a.reserve == null ? power : availablePower(power, reserve, DT, a.criticalPower, !!trialById(a.courseId));
     return cadence === undefined ? available : pedalPower(available, cadence * propTurnsPerCrank * RAD_PER_RPM, activation);
   };
-  if (t <= 0) return { ...a, rudderDeg, ...(profile.propulsion && { watts: wattsAt(a.reserve, a.cadence, a.activation) }) };
+  if (t <= 0) return { ...a, rudderDeg, ...(profile.propulsion && !trialById(a.courseId) && { watts: wattsAt(a.reserve, a.cadence, a.activation) }) };
 
   const b = run.samples[i + 1], fraction = (t - a.t) / (b.t - a.t);
   const elevatorDeg = replayControl(a.elevatorDeg, a.t, t, run.inputs ?? [], profile.elevatorLimitDeg, profile.elevatorControl);
@@ -444,7 +473,7 @@ export function poseAt(run, t) {
   if (a.groundFactor !== undefined) pose.groundFactor = a.groundFactor + fraction * (b.groundFactor - a.groundFactor);
   if (!profile.propulsion && a.crosswind !== undefined) pose.crosswind = a.crosswind + fraction * (b.crosswind - a.crosswind);
   if (profile.propulsion) {
-    // Power is held and rotor phase stays unwrapped between samples.
+    // Rotor phase stays unwrapped. Trials record actual stroke power.
     let from = a, to = b;
     for (const point of run.driveTransitions?.[i] ?? []) {
       if (time < point.t) { to = point; break; }
@@ -460,7 +489,10 @@ export function poseAt(run, t) {
     pose.windSurface = a.windSurface;
     pose.windTime = time + (run.launch?.windTimeOffset ?? 0);
     if (a.reserve !== undefined) Object.assign(pose, { courseLeg: a.courseLeg, courseTime: a.courseTime });
-    pose.watts = wattsAt(pose.reserve, pose.cadence, pose.activation);
+    if (trialById(a.courseId)) {
+      for (const key of ['courseId','splits','turnAt','turnSide','approachSide','criticalPower']) pose[key]=a[key];
+      Object.assign(pose, blend(['crosswind','watts','effort']));
+    } else pose.watts = wattsAt(pose.reserve, pose.cadence, pose.activation);
   }
   const wing = a.wing && b.wing ? interpolate(a.wing, b.wing, fraction, [
     'leftTip', 'rightTip', 'leftTwist', 'rightTwist', 'leftMoment', 'rightMoment', 'utilization',

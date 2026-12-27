@@ -38,6 +38,9 @@ export const REN_STRUCTURE = Object.freeze({
   trimTip: tipBend, halfMass: .45 * 33.2 / 2, damping: .22,
 });
 
+// Outboard of the guy-wire eye. The runners stay on the 12 m deck.
+export const handlingStation = REN_STRUCTURE.wireStation + 1.2;
+
 // Integrate sqrt(1-x²) and x*sqrt(1-x²) exactly on each panel. Using
 // the lift centroid preserves the first moment in uniform straight flight.
 export function panelGeometry(start, end) {

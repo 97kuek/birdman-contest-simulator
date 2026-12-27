@@ -1,3 +1,4 @@
+import { phone } from './phone-profile.js';
 import { fitStands } from './workshop/supports.js';
 import { courtyard, floorLight, birch, lobby } from './workshop/campus.js';
 import * as T from 'three';
@@ -32,8 +33,8 @@ export function createHangar(invalidate) {
     texture.anisotropy = 8;
     return texture;
   }
-  const floorMap = canvasMap(2048,1536,c => {
-    c.scale(2048/38,1536/28);
+  const floorMap = canvasMap(phone ? 1024 : 2048,phone ? 768 : 1536,c => {
+    c.scale(c.canvas.width/38,c.canvas.height/28);
     let seed=8;
     const random=()=> (seed=(seed*16807)%2147483647)/2147483647;
     c.fillStyle='#abcdd1'; c.fillRect(0,0,38,28);
@@ -136,6 +137,8 @@ export function createHangar(invalidate) {
       shade(19+s*16,19.6,2,1,.72);
     }
     shade(19,14.4,.76,1.12,.79);
+    shade(14.46,10.72,1.19,.75,.83);
+    for(const side of [-1,1])for(const dz of [-.3,.3])shade(14.46+side*.68,10.72+dz,.14,.14,.95);
     shade(13.12,15.48,.55,.42,.88);
     shade(13.75,12.18,.91,.56,.88);
     shade(14.36,12.79,.82,.18,.61);

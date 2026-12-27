@@ -4,7 +4,9 @@ import { FLIGHT_LIMIT_SECONDS, SAMPLES_PER_SECOND } from '../domain/flight.js';
 export function createFlightTrail(run, color, facility) {
   const geometry = new THREE.BufferGeometry();
   if (run) {
-    geometry.setFromPoints(run.samples.map((s) => new THREE.Vector3(s.right, s.height, -s.forward)));
+    const points = new THREE.BufferAttribute(new Float32Array(3 * run.samples.length), 3);
+    writePoints(points, run.samples, 0);
+    geometry.setAttribute('position', points);
   } else {
     const capacity = FLIGHT_LIMIT_SECONDS * SAMPLES_PER_SECOND + 2;
     geometry.setAttribute(
@@ -22,8 +24,8 @@ export function createFlightTrail(run, color, facility) {
     new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, depthTest: false }),
   );
   marker.rotation.x = -Math.PI / 2;
-  if (run) marker.position.set(run.tailRight, 0.05, -run.tailForward);
-  marker.visible = Boolean(run);
+  if (run && !run.airborneEnd) marker.position.set(run.tailRight, 0.05, -run.tailForward);
+  marker.visible = Boolean(run && !run.airborneEnd);
   marker.renderOrder = 4;
   const group = new THREE.Group();
   group.add(line, marker);
@@ -47,7 +49,7 @@ export function createFlightTrail(run, color, facility) {
         0,
         touched ? completed.samples.length : Math.floor(seconds * SAMPLES_PER_SECOND) + 1,
       );
-      marker.visible = touched;
+      marker.visible = touched && !completed.airborneEnd;
       return touched;
     },
     dispose() {
@@ -76,11 +78,15 @@ function extendTrail(line, samples) {
     geometry.setAttribute('position', positions);
     line.geometry = geometry;
   }
+  writePoints(positions, samples, start);
+  positions.addUpdateRange(3 * start, 3 * (samples.length - start));
+  positions.needsUpdate = true;
+  geometry.setDrawRange(0, samples.length);
+}
+
+function writePoints(positions, samples, start) {
   for (let i = start; i < samples.length; i++) {
     const s = samples[i];
     positions.setXYZ(i, s.right, s.height, -s.forward);
   }
-  positions.addUpdateRange(3 * start, 3 * (samples.length - start));
-  positions.needsUpdate = true;
-  geometry.setDrawRange(0, samples.length);
 }

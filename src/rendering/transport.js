@@ -1,3 +1,6 @@
+import { createWingHandlingLine, holdLine } from './wing-handling-line.js';
+import { sparAt, handlingStation } from '../domain/ren-wing.js';
+import { tyreRadius } from '../domain/ren-wheels.js';
 import { grasp, turnPalm } from './crew-study/hands.js';
 import { drape } from './crew-study/fabric.js';
 import * as T from 'three';
@@ -168,21 +171,24 @@ export function createTransport(facility,crewModel,prepareCrew) {
   const target=new T.Vector3(),palmRotation=new T.Quaternion();
   const teams=new Map();
   const contact=footShadows(group);
-  let previous=-1;
+  let previous=-1, lastModel;
   return (current,time,aspect,render)=>{
     const dt=Math.max(0,time-previous);
-    const start=time<previous || previous<0 || dt>.4;
+    const start=current.model!==lastModel || time<=previous || dt>.4;
+    lastModel=current.model;
     previous=time;
     const {z,floor,height:base,yaw,pitch}=transportPose(time);
     const {model,session}=current;
-    const team=session.aircraftId==='qx25'?'qx25':'ryukai';
+    const team=session.aircraftId==='custom'?'ryukai':session.aircraftId;
+    const rolling=model.userData.rollingClearance;
     const qx=team==='qx25';
     // The QX wing is mounted low on the pod, 45 cm below the Ryukai spar.
-    const height=base+(qx ? .435 : 0);
+    const height=rolling ? floor+rolling*Math.hypot(1,slope) : base+(qx ? .435 : 0);
     const roster=prepareCrew ? session.aircraftId : team;
     if (!teams.has(roster)) {
       const members=teamOnRamp(crewModel,team,prepareCrew);
       prepareCrew?.(members,roster);
+      if(rolling)for(const member of members.slice(8,10))member.line=createWingHandlingLine(crewModel,member);
       teams.set(roster,members);
     }
     const carriers=teams.get(roster);
@@ -190,94 +196,120 @@ export function createTransport(facility,crewModel,prepareCrew) {
     const parent=model.parent;
     const visible=pilot.visible;
     pilot.visible=false;
-    model.userData.poseMechanisms({t:1,wing:{leftTip:sag,rightTip:sag}});
+    const wheel=rolling ? time*1.35/tyreRadius : 0;
+    const parked=session.onDeck;
+    const wing=rolling ? parked.wing : {leftTip:sag,rightTip:sag};
+    model.userData.poseMechanisms({t:1,frontWheelAngle:wheel,rearWheelAngle:wheel,wing});
     group.visible=true;
-    group.add(model,...carriers.map(m=>m.root));
-    model.position.set(0,height,z);
-    model.rotation.set(pitch,yaw+.004*sin(time*2.34),.0035*sin(time*4.7),'XYZ');
-    model.updateMatrix();
-    const design=model.userData.trainer;
-    const wingX=-(model.getObjectByName('main-wing')?.position.z ?? 0);
-    const reach=design?Math.min(6,design.span*design.joint*.005+.32):6;
-    carriers.forEach((member,i)=>{
-      if(i===10)return walkPilot(member,time,dt,start,floor,z,.28-stations[2]*reach/6.35);
-      const side=i%2?1:-1;
-      const row=Math.floor(i/2);
-      const station=side*(row ? stations[row]*reach/6.35 : stations[0]);
-      const sway=sin(time*2.1+member.phase);
-      const stagger=.047*sin(time*2.9+member.phase)+.029*side;
-      const x=(row===0 ? -1.17 : wingX+(row%2 ? .203 : -.364))+.018*sway;
-      const root=member.root;
-      root.position.set(x,floor-slope*(station+stagger),z+station+stagger);
-      const inward=row===0?-1:row%2?1:-1;
-      root.rotation.y=(row===0?-Math.PI/2+.79*side:inward*.76)+.075*sway;
-      if(start) resetRunner(member,0);
-      for (const arm of member.arms) {
-        // Grips are fixed on the aircraft. Walk and shift the shoulders
-        // relative to them, rather than translating the hands with the feet.
-        // Local +X rotates towards -Z for positive yaw. The opposite
-        // sign crosses both forearms in front of the carrier's face.
-        const along=station-.106-arm.sign*.184*inward;
-        if (row===0) {
-          arm.grip.set(side*(qx ? .18 : .115),qx ? -.315 : .105,.91-arm.sign*.10);
-        } else {
-          const depth=inward>0?-.104:.265;
-          arm.grip.set(along,wingUnderside(qx,design,along)-.061,depth-wingX-arm.sign*.165);
-          if(member.animateKit)seatPalm(model,arm,i,member.scale);
-        }
-        arm.grip.applyMatrix4(model.matrix).sub(root.position)
-          .applyAxisAngle(T.Object3D.DEFAULT_UP,-root.rotation.y).divideScalar(member.scale);
-      }
-      const speed=1.35-.047*2.9*cos(time*2.9+member.phase);
-      poseRunner(member,speed,start?0:dt,'Catch',.45+.1*sway,.12,
-        -slope*cos(root.rotation.y),slope*sin(root.rotation.y),1,true);
-      // Start with eyes on the route. Each pair checks the load in turn.
-      // The left centre carrier looks over at the pilot before the reply.
-      const beat=time-(i===4?.06:1.3+row*.55+side*.22);
-      const check=T.MathUtils.smoothstep(beat,0,.36)*(1-T.MathUtils.smoothstep(beat,1.12,1.65));
-      const nod=sin(Math.PI*T.MathUtils.smoothstep(beat,.52,1.04))**2;
-      const turn=i===4?-1:inward;
-      member.head.rotation.y+=turn*((i===4?1.28:1.14)*check-.54);
-      member.head.rotation.x+=.12*check-.12-.21*nod-.69*member.torso.rotation.x;
-      member.head.rotation.z-=.5*member.torso.rotation.z+.07*turn*check;
-      const eyes=T.MathUtils.smoothstep(beat,-.13,.19)*(1-T.MathUtils.smoothstep(beat,.94,1.46));
-      expression(member.head,turn*(.66-1.44*eyes),-.34+.99*check,undefined,i===4?.38*nod:0);
-      for(const arm of member.arms){
-        reachHand(arm,member.torso,target.copy(arm.grip),true,1);
-        if(row && member.animateKit){
-          // The wrist flexes while the palm supports the spar. A distant
-          // grip needs a little more extension through the fingers.
-          const gap=Math.max(0,arm.grip.y-arm.end.position.y);
-          const forearm=target.subVectors(arm.end.position,arm.lower.position).normalize();
-          const tilt=.093+Math.asin(Math.min(.82,gap/.073))+.025*(1-forearm.y);
-          const spread=arm.sign*.24+.24*forearm.x;
-          // Palm up. The pads flatten against the lower skin.
-          arm.end.rotation.set(.72*tilt,spread,Math.PI-.045*forearm.x,'YXZ');
-          grasp(arm,.014+.008*sway,.55);
-          const normal=arm.contactNormal.applyAxisAngle(T.Object3D.DEFAULT_UP,-root.rotation.y);
-          arm.end.quaternion.premultiply(palmRotation.setFromUnitVectors(T.Object3D.DEFAULT_UP,normal));
-        } else grasp(arm,.69+.05*sway,.06);
-      }
-      drape(member,time,.44);
-    });
-    contact(carriers,floor,z);
-    // Begin level with the carriers. Cross the nose only once the camera
-    // is clear of the pod, then reveal the whole gangway and the lake.
-    const t=T.MathUtils.smoothstep(time,1.1,4.8);
-    camera.aspect=aspect;
-    camera.fov=T.MathUtils.lerp(Math.max(44,2*Math.atan(.47/aspect)*180/Math.PI),aspect<1?60:44,t);
-    camera.updateProjectionMatrix();
-    camera.position.set(1.95+12.85*t,floor+1.34+7.16*t,z-4.93+18.93*t);
-    group.updateWorldMatrix(true,true);
-    camera.lookAt(facility.localToWorld(target.set(.48*(1-t),floor+1.27+.08*t,z-2.78+.58*t)));
-    try { render(camera,model); } finally {
+    try {
+      group.add(model,...carriers.map(m=>m.root));
+      poseTransport();
+      render(camera,model);
+    } finally {
       group.visible=false;
       group.remove(...carriers.map(m=>m.root));
       parent.add(model);
       pilot.visible=visible;
       model.position.set(0,0,0);
       model.rotation.set(0,0,0);
-      model.userData.poseMechanisms(session.onDeck);
+      model.userData.poseMechanisms(parked);
+    }
+    function poseTransport() {
+      model.position.set(0,height,z);
+      model.rotation.set(pitch,yaw+.004*sin(time*2.34),.0035*sin(time*4.7),'XYZ');
+      model.updateMatrix();
+      const design=model.userData.trainer;
+      const wingX=-(model.getObjectByName('main-wing')?.position.z ?? 0);
+      const reach=design?Math.min(6,design.span*design.joint*.005+.32):6;
+      carriers.forEach((member,i)=>{
+        if(i===10)return walkPilot(member,time,dt,start,floor,z,.28-stations[2]*reach/6.35);
+        const side=i%2?1:-1;
+        const row=Math.floor(i/2);
+        const escort=rolling && row>0 && !member.line;
+        const station=side*(member.line ? handlingStation-.24 : row ? stations[row]*reach/6.35 : stations[0]);
+        const sway=sin(time*2.1+member.phase);
+        const stagger=.047*sin(time*2.9+member.phase)+.029*side;
+        const x=(row===0 ? -1.17 : wingX+(rolling ? (escort ? (row%2 ? .69 : -.78) : -.48) : row%2 ? .203 : -.364))+.018*sway;
+        const root=member.root;
+        root.position.set(x,floor-slope*(station+stagger),z+station+stagger);
+        const inward=row===0?-1:row%2?1:-1;
+        root.rotation.y=(escort ? .05 : row===0?-Math.PI/2+.79*side:inward*.76)+.075*sway;
+        if(start) resetRunner(member,0);
+        for (const arm of member.arms) {
+          // Grips are fixed on the aircraft. Walk and shift the shoulders
+          // relative to them, rather than translating the hands with the feet.
+          // Local +X rotates towards -Z for positive yaw. The opposite
+          // sign crosses both forearms in front of the carrier's face.
+          if(escort)continue;
+          const along=station-.106-arm.sign*.184*inward;
+          if (row===0) {
+            arm.grip.set(side*(qx ? .18 : .115),rolling ? .60 : qx ? -.315 : .105,(rolling ? .83 : .91)-arm.sign*.10);
+          } else if(member.line) {
+            holdLine(arm);
+            continue;
+          } else {
+            const depth=inward>0?-.104:.265;
+            arm.grip.set(along,wingUnderside(qx,design,along)-.061,depth-wingX-arm.sign*.165);
+            if(member.animateKit)seatPalm(model,arm,i,member.scale);
+          }
+          arm.grip.applyMatrix4(model.matrix).sub(root.position)
+            .applyAxisAngle(T.Object3D.DEFAULT_UP,-root.rotation.y).divideScalar(member.scale);
+        }
+        const speed=1.35-.047*2.9*cos(time*2.9+member.phase);
+        poseRunner(member,speed,start?0:dt,escort?'Run':'Catch',.45+.1*sway,escort?0:.12,
+          -slope*cos(root.rotation.y),slope*sin(root.rotation.y),escort?0:1,true);
+        // Start with eyes on the route. Each pair checks the load in turn.
+        // The left centre carrier looks over at the pilot before the reply.
+        const beat=time-(i===4?.06:1.3+row*.55+side*.22);
+        const check=T.MathUtils.smoothstep(beat,0,.36)*(1-T.MathUtils.smoothstep(beat,1.12,1.65));
+        const nod=sin(Math.PI*T.MathUtils.smoothstep(beat,.52,1.04))**2;
+        const turn=i===4?-1:inward;
+        member.head.rotation.y+=turn*((i===4?1.28:1.14)*check-.54);
+        member.head.rotation.x+=.12*check-.12-.21*nod-.69*member.torso.rotation.x;
+        member.head.rotation.z-=.5*member.torso.rotation.z+.07*turn*check;
+        const eyes=T.MathUtils.smoothstep(beat,-.13,.19)*(1-T.MathUtils.smoothstep(beat,.94,1.46));
+        expression(member.head,turn*(.66-1.44*eyes),-.34+.99*check,undefined,i===4?.38*nod:0);
+        for(const arm of member.arms){
+          if(escort){
+            const swing=arm.sign*cos(2*Math.PI*member.stride-.23);
+            reachHand(arm,member.torso,target.set(.25*arm.sign,.78+.055*swing,-.16-.24*swing),true);
+            grasp(arm,.36,0);
+            continue;
+          }
+          reachHand(arm,member.torso,target.copy(arm.grip),true,1);
+          if(member.line)grasp(arm,.94,.22);
+          else if(row && member.animateKit){
+            // The wrist flexes while the palm supports the spar. A distant
+            // grip needs a little more extension through the fingers.
+            const gap=Math.max(0,arm.grip.y-arm.end.position.y);
+            const forearm=target.subVectors(arm.end.position,arm.lower.position).normalize();
+            const tilt=.093+Math.asin(Math.min(.82,gap/.073))+.025*(1-forearm.y);
+            const spread=arm.sign*.24+.24*forearm.x;
+            // Palm up. The pads flatten against the lower skin.
+            arm.end.rotation.set(.72*tilt,spread,Math.PI-.045*forearm.x,'YXZ');
+            grasp(arm,.014+.008*sway,.55);
+            const normal=arm.contactNormal.applyAxisAngle(T.Object3D.DEFAULT_UP,-root.rotation.y);
+            arm.end.quaternion.premultiply(palmRotation.setFromUnitVectors(T.Object3D.DEFAULT_UP,normal));
+          } else grasp(arm,.69+.05*sway,.06);
+        }
+        if(member.line){
+          const tip=side<0 ? wing.leftTip : wing.rightTip;
+          target.set(side*handlingStation,sparAt(handlingStation,tip),.03).applyMatrix4(model.matrix).sub(root.position)
+            .applyAxisAngle(T.Object3D.DEFAULT_UP,-root.rotation.y).divideScalar(member.scale);
+          member.line.pose(target,0,speed);
+        }
+        drape(member,time,.44);
+      });
+      contact(carriers,floor,z);
+      // Begin level with the carriers. Cross the nose only once the camera
+      // is clear of the pod, then reveal the whole gangway and the lake.
+      const t=T.MathUtils.smoothstep(time,1.1,4.8);
+      camera.aspect=aspect;
+      camera.fov=T.MathUtils.lerp(Math.max(44,2*Math.atan(.47/aspect)*180/Math.PI),aspect<1?60:44,t);
+      camera.updateProjectionMatrix();
+      camera.position.set(1.95+12.85*t,floor+1.34+7.16*t,z-4.93+18.93*t);
+      group.updateWorldMatrix(true,true);
+      camera.lookAt(facility.localToWorld(target.set(.48*(1-t),floor+1.27+.08*t,z-2.78+.58*t)));
     }
   };
 }

@@ -9,6 +9,7 @@ function fixture(t, preview = true) {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../migrations/0001_ranking.sql',import.meta.url),'utf8'));
   db.exec(readFileSync(new URL('../migrations/0002_pilots.sql',import.meta.url),'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0003_trial_ghosts.sql',import.meta.url),'utf8'));
   t.after(() => db.close());
   let index = 0;
   const DB = {
@@ -18,8 +19,8 @@ function fixture(t, preview = true) {
     },
     batch: statements => statements.map(query => query.all()),
   };
-  return async (aircraft, score, cookie = '', weather = 'day-easy', origin = 'https://example.com', nickname = cookie ? '飛行1' : '飛行' + (++index), version = 'v3') => {
-    const body = JSON.stringify({ score, nickname, version });
+  return async (aircraft, score, cookie = '', weather = 'day-easy', origin = 'https://example.com', nickname = cookie ? '飛行1' : '飛行' + (++index), version = 'v3',trace) => {
+    const body = JSON.stringify({ score, nickname, version, trace });
     const url = 'https://example.com/api/ranking?aircraft=' + aircraft + '&weather=' + weather;
     const request = new Request(url, score === undefined ? { headers: { cookie } } : {
       method: 'POST', body, headers: { cookie, origin, 'Content-Type':'application/json', 'Content-Length': String(Buffer.byteLength(body)) },
@@ -86,7 +87,7 @@ test('名前はブラウザ単位。重複・名前変更・旧コースの投�
   assert.equal((await (await send('qx25',undefined,cookie)).json()).nickname,'翼A');
 });
 
-test('公開環境では聯の取得・投稿を止め、滑空機の記録を受け付ける', async t => {
+test('公開環境では旧コースの取得・投稿を止め、滑空機の記録を受け付ける', async t => {
   const send = fixture(t,false);
   assert.equal((await send('ren')).status,404);
   assert.equal((await send('ren&course=5',15800)).status,404);
@@ -151,4 +152,37 @@ test('日替わりは日本時間で切り替え、直前の飛行は前日分�
   }
   assert.equal((await send('ryukai&wind=1')).status,400);
   assert.equal((await send('ryukai&date='+today.date)).status,400);
+});
+
+test('聯の往復は旧コースと別集計し、同じ人の最短タイムを採用',async t=>{
+  const send=fixture(t,false);
+  const id='ren&mode=trial';
+  const post=(score,cookie='',weather='day-easy')=>send(id,score,cookie,weather,undefined,undefined,'trial-v3');
+  const saved=await post(9210);
+  assert.equal(saved.status,200);
+  const cookie=saved.headers.get('Set-Cookie').split(';')[0];
+  await post(9150,cookie);
+  await post(9200,cookie);
+  assert.deepEqual((await (await send(id)).json()).rows.map(r=>r.cs),[9150]);
+  assert.deepEqual((await (await send(id,undefined,cookie,'day-hard')).json()).rows,[]);
+  assert.equal((await post(3000,cookie,'day-hard')).status,400);
+  assert.equal((await send(id,9000)).status,400);
+  assert.equal((await send(id+'&course=5')).status,400);
+});
+
+test('公開を選んだ聯のベストだけ対戦でき、別の天候や記録更新後のURLから取得できない',async t=>{
+  const send=fixture(t,false),id='ren&mode=trial';
+  const trace=new Array((90*2+1)*6).fill(0);
+  const publish=(score,samples,cookie)=>send(id,score,cookie,'day-easy',undefined,'試走','trial-v3',samples);
+  assert.equal((await publish(9000,[1])).status,400);
+  const response=await publish(9000,trace);
+  const cookie=response.headers.get('Set-Cookie').split(';')[0];
+  const {rows:[row]}=await response.json();
+  assert.ok(row.ghost && !row.trace);
+  const url=id+'&ghost='+row.ghost;
+  assert.equal((await send(url,undefined,'','night-easy')).status,404);
+  await publish(9500,undefined,cookie);
+  assert.deepEqual(await (await send(url)).json(),{score:90,trace});
+  await publish(8999,undefined,cookie);
+  assert.equal((await send(url)).status,404);
 });

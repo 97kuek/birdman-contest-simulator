@@ -18,10 +18,11 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
   function inspect(splits) {
     if (!gates) return;
     gates.hidden=!splits;
+    gates.setAttribute('aria-label',splits?.[0]?.kind==='trial' ? '区間別タイム' : '輪ごとの精度');
     gates.replaceChildren(...(splits??[]).map((split,i)=>{
       const button=document.createElement('button');
       button.type='button';
-      button.textContent=(i+1)+'輪目';
+      button.textContent=split.title ?? (i+1)+'輪目';
       const value=document.createElement('b');
       value.textContent=split.label;
       button.append(value);
@@ -79,7 +80,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     graph.hidden = !open;
     analysis.setAttribute('aria-expanded',String(open));
     if (!run) return;
-    endTime=run.duration+(open ? 0 : WATER_RUNOUT_SECONDS);
+    endTime=run.duration+(open || run.airborneEnd ? 0 : WATER_RUNOUT_SECONDS);
     seek.max=String(endTime);
     if (time>=endTime) {
       time=endTime;
@@ -136,7 +137,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     if (!playing || now <= last) return;
     const previousTime = time;
     time = Math.min(endTime, time + ((now - last) * playbackRate()) / 1000);
-    if (previousTime < run.duration && time >= run.duration) playSplash(run.samples.at(-1));
+    if (!run.airborneEnd && previousTime < run.duration && time >= run.duration) playSplash(run.samples.at(-1));
     last = now;
     if (time >= endTime) playing = false;
     display();
@@ -190,7 +191,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     },
     open(record, review, { moment: scene = null, inspection, mode, note } = {}) {
       run = record.run;
-      endTime = run.duration + WATER_RUNOUT_SECONDS;
+      endTime = run.duration + (run.airborneEnd ? 0 : WATER_RUNOUT_SECONDS);
       chart.open(review,run.duration);
       inspect(inspection);
       if (analysis) {
@@ -207,7 +208,7 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
       if (aria) feedback.setAttribute('aria-label', aria);
       else feedback.removeAttribute('aria-label');
       placeMoment();
-      time = moment?.kind === 'gate' ? moment.from : 0;
+      time = ['gate','trial'].includes(moment?.kind) ? moment.from : 0;
       last = readTime();
       playing = true;
       setRate(0);

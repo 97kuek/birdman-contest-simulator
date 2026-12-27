@@ -1,65 +1,11 @@
 /* Flight controls share the instrument's ivory, sea green and amber. */
 #camera-hud-panel .icon, #camera-hud-toggle .icon { width:19px; height:19px; }
-#conditions #pick-course {
-  background:none;
-  border:0;
-  color:#bfebf2;
-  font-size:13px;
-  min-height:44px;
-  padding:0 4px;
-}
-#courses {
-  width:min(425px,94vw);
-  max-width:94vw;
-  max-height:92dvh;
-  scrollbar-width:thin;
-  padding:14px 18px 20px;
-  background:linear-gradient(150deg,#153d50f5,#071c31f5);
-  border:var(--bevel);
-  border-radius:20px;
-  color:#fff;
-  backdrop-filter:blur(18px);
-}
-#courses .dialog-top { margin-bottom:10px; gap:12px; }
-#courses .dialog-top button { color:white; min-width:44px; height:44px; }
-#course-count { color:#ffdc88; font-size:13px; margin-right:auto; }
-#course-list { display:grid; gap:4px; margin-bottom:12px; }
-#course-list button {
-  display:grid;
-  grid-template-columns:1fr 26%;
-  text-align:left;
-  min-height:66px;
-  padding:9px 12px;
-  border:1px solid transparent;
-  border-radius:10px;
-  color:white;
-  background:#ffffff09;
-}
-#course-list b { font-size:14px; }
-#courses small { font-size:12px; color:#c3ddea; }
-#course-list svg { grid-column:2; grid-row:1/3; width:100%; color:#96d6d0; }
-#course-list button:hover { background:#ffffff20; }
-#course-list button[aria-pressed=true] { border-color:#99d4ca; background:#55ada633; }
-#comparison #next-course { background:#ffda70; color:#0b2743; }
-#ring-hud strong::before { border-color: #ffe3a1; }
-#ring-hud i { background:#ffe3a1; }
 @media (prefers-reduced-motion:no-preference) {
-  #camera-hud-panel button,#pick-course,#course-list button { transition: background-color .18s,transform .16s,box-shadow .18s; }
-  #camera-hud-panel button:active,#pick-course:active,#course-list button:active { transform:scale(.95); }
-  #courses[open] { animation: lift-in .22s ease-out both; }
+  #camera-hud-panel button { transition: background-color .18s,transform .16s,box-shadow .18s; }
+  #camera-hud-panel button:active { transform:scale(.95); }
 }
 @media (max-width:1100px), (max-height:540px) and (orientation:landscape), (any-pointer:coarse) and (max-width:1000px) {
-  #ring-hud { min-width:0; padding-inline:8px; font-size:13px; }
-  #ring-hud span { margin-left:6px; font-size:11px; }
-  #ring-hud strong::before { margin-right:4px; width:7px; height:7px; border-width:2px; }
   .flight-lab #align-panel { z-index:2; }
-  #courses { padding:10px; }
-  #course-list button { padding:7px; min-height:58px; }
-  #course-list b { font-size:13px; }
-}
-@media (max-width:374px) {
-  #ring-hud { font-size:12px; padding-inline:6px; }
-  #ring-hud span { margin-left:4px; }
 }
 
 .flight-lab #camera-hud-panel button:disabled { opacity:.48; cursor:default; }
@@ -98,7 +44,7 @@
   text-shadow:0 1px 4px #06203899;
 }
 
-.flight-lab:has(#camera-hud-toggle[aria-expanded=true]) :is(#pedal-controls,#touch-controls,#pilot-guide,#turn-name,#glide-course) {
+.flight-lab:has(#camera-hud-toggle[aria-expanded=true]) :is(#pedal-controls,#touch-controls,#pilot-guide,#turn-name,#glide-course,#race-hud,#commentary,#course-pins) {
   visibility:hidden;
 }
 #camera-hud-panel {
@@ -147,11 +93,9 @@
   border-bottom:1px solid #16405b24;
 }
 #camera-hud-panel #camera-reset { flex:1; font-size:13px; font-weight:550; }
-#camera-hud-panel #pedal-modes button[aria-pressed=true] {background:var(--bay);color:white}
 #camera-hud-panel #sound-settings { width:auto; }
 #camera-hud-panel #fullscreen { margin-left:auto; }
 #camera-hud-panel #flight-action { margin-left:auto; }
-#camera-hud-panel #pedal-modes button { flex:1; }
 [data-stage=setup] #camera-hud-panel {
   width:max-content; padding:3px 6px; border-radius:26px;
 }
@@ -236,9 +180,9 @@
   padding:2px 9px;
   margin-right:2px;
 }
-#confirm-heading i, #confirm-heading i::before { width:10px; height:10px; border:solid var(--sunlit); border-width:2px 2px 0 0; }
-#confirm-heading i { position:relative; transform:rotate(45deg); }
-#confirm-heading i::before { content:""; position:absolute; top:4px; left:-6px; }
+:is(#confirm-heading,#skip-transport) i, :is(#confirm-heading,#skip-transport) i::before { width:10px; height:10px; border:solid var(--sunlit); border-width:2px 2px 0 0; }
+:is(#confirm-heading,#skip-transport) i { position:relative; transform:rotate(45deg); }
+:is(#confirm-heading,#skip-transport) i::before { content:""; position:absolute; top:4px; left:-6px; }
 #align-panel #confirm-heading:hover { background-color:#09293d66; }
 #align-panel #confirm-heading:active { background-color:#09293d99; }
 @media (any-pointer:coarse) {
@@ -268,7 +212,7 @@
 
 /* Keep the sight line clear once the aircraft is selected. */
 .flight-lab:is([data-stage=align],[data-stage=countdown],[data-stage=flight],[data-stage=landing],[data-stage=finish]) .brand { display:none; }
-.flight-lab :is(.touch-axis,#ring-hud) {
+.flight-lab .touch-axis {
   color:white;
   background:linear-gradient(135deg,#0b33488f,#061e325e);
   text-shadow:var(--horizon-shadow);
@@ -288,7 +232,6 @@
   background:#ffdc79ed;
   text-shadow:none;
 }
-.flight-lab #ring-hud { top:calc(var(--edge-top) + 7px); white-space:nowrap; }
 
 #heading-slider {
   position:absolute;inset:-16px -7px;width:calc(100% + 14px);height:44px;
@@ -298,11 +241,7 @@
 .bearing-scale:has(:focus:not(:focus-visible)) {outline:none}
 
 @media (max-width:540px) {
-  .flight-lab #ring-hud { left:calc(50% - 12px); }
   .flight-lab #camera-hud-panel button { padding-inline:6px; }
-}
-@media (max-width:370px) {
-  .flight-lab #ring-hud { left:calc(50% - 23px); }
 }
 @media (max-width:620px) and (orientation:landscape) {
   #align-panel .heading-tape { width:190px; }
@@ -314,88 +253,71 @@
 }
 
 /* Course information lives on the lake, clear of the heading and throttle. */
-#course-brief, #gate-feedback {
-  position:absolute;
-  left:50%;
-  transform:translateX(-50%);
-  top:calc(var(--edge-top) + 130px);
-  color:#fff;
-  text-align:center;
-  text-shadow:0 1px 4px #061e32;
-  background:linear-gradient(90deg,transparent,#0a3047b8 16% 84%,transparent);
-  padding:8px 32px;
-  font-size:15px;
-  width:max-content;
-  max-width:98%;
-  pointer-events:none;
-  font-variant-numeric:tabular-nums;
-}
-#gate-feedback { top:calc(var(--edge-top) + 64px); font-size:20px; }
+#course-brief { margin-bottom:6px; }
+#commentary-detail:not([hidden]) {display:block;font-size:clamp(13px,2vw,16px);margin-top:6px}
+body.trial #commentary {top:max(calc(var(--edge-top) + 116px),21dvh)}
+#commentary-detail {font-weight:750;-webkit-text-stroke:0;text-shadow:0 1px 4px #012b44,0 0 6px #012b44}
 .flight-lab[data-stage=finish] .camera-hud { visibility:hidden; }
-#gate-feedback[data-grade=ahead] { font-size:14px; padding-block:4px; }
-#gate-feedback[data-grade=center] strong { color:#ffe497; }
-#gate-feedback[data-grade=miss] strong { color:#ffd2b6; }
-#course-brief small, #gate-feedback small { display:block; font-size:12px; margin-top:2px; }
-#gate-feedback small:empty { display:none; }
-#race-time { color:#ffdf84; font-weight:700; margin-left:10px; font-size:13px; }
-@media (orientation:portrait) and (max-width:740px) {
-  #course-brief { top:calc(var(--edge-top) + 159px); font-size:14px; }
-}
-@media (max-width:430px) {
-  #ring-hud #race-time { display:block; margin:0; line-height:1.1; font-size:11px; }
-}
-@media (max-height:540px) and (orientation:landscape) {
-  #course-brief {
-    left:auto; right:var(--edge-right); transform:none;
-    top:auto; bottom:calc(var(--edge-bottom) + 70px); max-width:37vw;
-    padding:6px 10px; font-size:13px; border-radius:8px; background:#082b40a6;
-  }
-  #gate-feedback { left:22%; top:calc(var(--edge-top) + 60px); font-size:15px; padding:4px 10px; }
-  #gate-feedback small { font-size:11px; }
-  #course-brief small { font-size:11px; }
-}
-
-/* Only the menu and the current pedal action stay within thumb reach. */
-#pedal-modes kbd { margin-right:4px; opacity:.75; }
 .flight-lab:is([data-stage=flight],[data-stage=landing],[data-stage=countdown],[data-stage=finish]) .topbar { background:none; }
 [data-stage=landing] .camera-hud { visibility:hidden; }
 #pedal-controls {
-  position:absolute;
-  right:max(20px,var(--edge-right));
-  bottom:calc(var(--edge-bottom) + 18px);
-  touch-action:none;
-  user-select:none;
-  -webkit-user-select:none;
-  -webkit-touch-callout:none;
+  position:absolute;z-index:3;
+  right:max(14px,var(--edge-right));bottom:calc(var(--edge-bottom) + 16px);
+  touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
 }
-.pedal-options button {
-  width:74px; height:74px; padding:0;
-  display:flex; flex-direction:column; justify-content:center; align-items:center; gap:0;
-  border-radius:50%; border:1px solid #fff5;
-  background:radial-gradient(circle,#102d3d6b,#06233499);
-  box-shadow:0 2px 6px #041f3929;
-  backdrop-filter:blur(4px);
-  color:white; font-weight:650; font-size:15px;
-  text-shadow:var(--horizon-shadow);
-  position:relative;
-  touch-action:none;
+.pedal-options {
+  display:grid;grid-template-columns:repeat(3,1fr);width:min(264px,86vw);gap:2px;
+  padding:3px;background:#f3fcff;border-radius:28px;box-shadow:0 3px 0 #00486f66;
 }
-.pedal-options button::before {
-  content:""; position:absolute; inset:3px; border-radius:50%;
-  background:conic-gradient(#ffda80 calc(100% * var(--charge)),#fff3 0);
-  mask:radial-gradient(circle,transparent 63%,#000 65%);
+#pedal-controls button {
+  min-width:0;min-height:46px;padding:0 5px;border:0;border-radius:25px;
+  background:transparent;color:var(--deep);font:800 16px var(--title-face);touch-action:none;
 }
-.pedal-options button[aria-pressed=true] { background:#714411ac; }
-.pedal-options button:disabled { opacity:.65; }
-#sprint-left { font:650 13px/1.25 system-ui; color:#ffe7ac; font-variant-numeric:tabular-nums; }
-.pedal-options kbd, [data-camera=pilot] #ring-hud { display:none; }
-[data-camera=pilot][data-stage=flight] #gate-feedback {
-  top:calc(var(--edge-top) + 14px); left:50%;
-  font-size:clamp(14px,2vw,18px); padding:5px 22px;
+#pedal-controls button[aria-pressed=true] {background:#006580;color:white}
+#pedal-controls button:first-child[aria-pressed=true] {background:#007961}
+#pedal-controls button:last-child[aria-pressed=true] {background:var(--press);color:var(--deep)}
+#pedal-controls button:disabled {color:#667b83;background:#e4edf0}
+.pedal-options kbd {font:700 12px var(--title-face);margin-right:6px;opacity:.84}
+.sprint-meter {
+  position:relative;isolation:isolate;overflow:hidden;border-radius:20px;margin-bottom:8px;
+  background:#083751eb;border:2px solid white;text-align:center;
+  box-shadow:0 2px 5px #00375970;color:white;font:800 14px/24px var(--title-face);
+  font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #01263d,0 0 3px #01263d;
+}
+.sprint-meter i {position:absolute;inset:0;z-index:-1;transform:scaleX(var(--charge));transform-origin:left;background:#009c82}
+.sprint-meter[data-level=low] i {background:#feb62e}
+.sprint-meter[data-level=empty] i {background:#ee563e}
+@media(prefers-reduced-motion:no-preference){
+  /* Leave the horizon, GPS and touch targets clear. */
+  body[data-camera=pilot] #pedal-controls[data-tired=yes]::before,
+  body[data-camera=pilot] #pedal-controls[data-tired=yes]::after {
+    content:'';position:fixed;pointer-events:none;left:6vw;top:26dvh;
+    width:10px;height:17px;border-radius:65% 55% 55% 60% / 80% 75% 40% 42%;
+    background:radial-gradient(ellipse at 65% 66%,#ffffffec 4%,#abf7ff99 28%,#078ec477 70%);
+    box-shadow:inset 1px 0 2px #ffffff9e,0 2px 3px #01305f66;
+    animation:effort-drop 2.3s ease-in infinite both;
+  }
+  body[data-camera=pilot] #pedal-controls[data-tired=yes]::after {
+    left:auto;right:8vw;top:32dvh;animation-delay:.9s;animation-duration:2.7s;
+  }
+  body[data-flight-paused] #pedal-controls[data-tired=yes]::before,
+  body[data-flight-paused] #pedal-controls[data-tired=yes]::after {animation-play-state:paused}
+  @keyframes effort-drop {
+    0%,100% {opacity:0}
+    8% {opacity:.78;transform:scale(.4)}
+    43% {opacity:.9;transform:translateY(2vh)}
+    80%,100% {opacity:0;transform:translate(-3px,16vh) scale(.75,1.6)}
+  }
+  .sprint-meter i {transition:transform .14s linear}
+  .sprint-meter:not([data-level=ready]) {animation:leg-warning 1s ease-in-out infinite alternate}
+  @keyframes leg-warning {to {border-color:#ffb63d;box-shadow:0 0 9px #ffb63d}}
 }
 @media (any-pointer:coarse) {
-  #pedal-modes kbd { display:none; }
-  .pedal-options button { width:68px; height:68px; }
+  .pedal-options kbd {display:none}
+  .pedal-options {width:min(226px,82vw)}
+}
+@media(max-height:540px) and (orientation:landscape){
+  body.trial #commentary {top:calc(var(--edge-top) + 48px);max-width:52vw}
 }
 
 /* The existing menu pauses flight. Keep the reference off the live view. */
@@ -410,11 +332,63 @@
 }
 .flight-speed {display:flex;align-items:baseline;justify-content:space-between;font-size:15px}
 #cruise-band {color:#08694e;font-size:17px;font-variant-numeric:tabular-nums}
-.pitch-pair {display:flex;justify-content:space-between;gap:2px;flex-wrap:wrap;margin-top:4px}
-.pitch-pair b {color:var(--deep);margin-right:.35em;font-weight:800}
+.pitch-pair {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.pitch-pair span {display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:center;color:#143d52;font-weight:700;line-height:1.4}
+.pitch-pair b {grid-row:span 2;color:#00657a;padding:5px 8px;border-radius:9px;background:#e3f4f5;text-align:center}
+.pitch-pair small {font:500 12px/1.5 var(--title-face);color:#496476}
+#turn-help div {display:flex;justify-content:space-between;padding-top:3px}
+#turn-help strong {font-weight:650;color:var(--deep)}
 .pitch-pair b:not(:first-child) {display:none}
 #flight-help .gate-rule {margin-top:4px;text-align:left}
 @media (any-pointer:coarse) {
   .pitch-pair b:first-child {display:none}
   .pitch-pair b:nth-child(2) {display:inline}
+}
+
+#coach-face {display:none}
+#commentary:not([hidden]) {flex-direction:column;gap:0}
+body.trial #commentary:not([hidden]):has(#commentary-text[data-skill=guide]){
+  left:0;right:0;max-width:min(89vw,450px);display:grid;
+  grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:14px;
+  filter:drop-shadow(0 3px 5px #00355644);-webkit-text-stroke:0;text-shadow:none;
+}
+body.trial #commentary:not([hidden]):has(#commentary-text[data-skill=guide]) #coach-face[data-ready]{
+  display:block;position:static;width:clamp(44px,6vmin,56px);height:auto;aspect-ratio:1;
+  border-radius:50%;border:2px solid white;background:#85e8de;
+}
+body.trial #commentary #commentary-text[data-skill=guide] {
+  grid-column:2;position:relative;color:#103b54;background:#fff;
+  border-radius:19px;padding:8px 15px;line-height:1.5;font-size:clamp(18px,2.8vmin,25px);
+  font-weight:750;letter-spacing:.01em;white-space:normal;text-wrap:balance;
+}
+body.trial #commentary #coach-face[data-ready]~#commentary-text[data-skill=guide]::before {
+  content:"";position:absolute;display:block;left:-7px;top:calc(50% - 6px);
+  width:12px;height:12px;background:white;clip-path:polygon(0 50%,100% 0,100% 100%);
+  animation:none;transform:none;
+}
+#source-dialog section {padding:16px 0;border-bottom:1px solid #103b5420}
+#source-dialog h3 {font:800 16px/1.5 var(--title-face);margin:0;color:var(--deep)}
+#source-dialog p {font-size:14px;line-height:1.7;font-weight:450;margin:6px 0}
+#source-dialog section div {display:flex;flex-wrap:wrap;gap:0 16px}
+#source-dialog a {display:inline-block;font-size:13px;padding:5px 0;color:#006976;text-underline-offset:3px}
+
+#pedal-controls[data-pace=recover] .pedal-options {visibility:hidden}
+#pedal-controls[data-pace=recover] .sprint-meter i {background:#087b79}
+#pedal-controls[data-pace=recover] .sprint-meter {background:#12435a}
+@media(prefers-reduced-motion:no-preference){
+  #pedal-controls[data-pace=sprint] .sprint-meter i::after {
+    content:'';position:absolute;inset:0 -40px;
+    background:repeating-linear-gradient(-55deg,#ffffff45 0 8px,transparent 8px 24px);
+    animation:pedal-surge .42s linear infinite;
+  }
+  #pedal-controls[data-pace=recover] .sprint-meter {animation:recovery-glow .7s ease-in-out alternate infinite}
+  body[data-flight-paused] #pedal-controls .sprint-meter,
+  body[data-flight-paused] #pedal-controls .sprint-meter i::after {animation-play-state:paused}
+  @keyframes pedal-surge {to{transform:translateX(-29.3px)}}
+  @keyframes recovery-glow {to{box-shadow:0 0 0 4px #6affe687}}
+}
+#coach-role {display:none}
+body.trial #commentary:has(#commentary-text[data-skill=guide]) #coach-face[data-ready]+#coach-role{
+  display:block;position:absolute;left:clamp(22px,3vmin,28px);transform:translateX(-50%);top:calc(100% - 5px);width:70px;
+  font:700 12px/18px var(--title-face);border-radius:9px;background:#0b4362;color:white;
 }

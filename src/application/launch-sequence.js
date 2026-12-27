@@ -20,9 +20,11 @@ export function launchCue(seconds, aircraftId = 'ryukai') {
   return { label: call, wing, go: label === 'GO', elapsed: seconds - at, spinSeconds: Math.max(0, seconds - spinCue) };
 }
 
-export function wingShot(seconds) {
-  if (seconds >= 2.9) return null;
-  const cue = launchCue(seconds);
-  const left = seconds < 1.45;
-  return {wing:left ? 'left' : 'right', seconds:left ? seconds : seconds - 1.45, answer:cue.wing ? cue.elapsed : -1};
+export function wingShot(seconds, aircraftId = 'ryukai') {
+  const cues = aircraftId === 'ren' ? powered : checks;
+  const switchAt = cues[2][0];
+  if (seconds >= cues[4][0]) return null;
+  const cue = launchCue(seconds, aircraftId);
+  const left = seconds < switchAt;
+  return {wing:left ? 'left' : 'right', seconds:left ? seconds : seconds - switchAt, answer:cue.wing ? cue.elapsed : -1};
 }

@@ -70,6 +70,11 @@ function lineMesh(model, parent, scale) {
   return { mesh, deform, radius };
 }
 
+export function holdLine(arm, offset=0) {
+  // A stacked grip ahead of the chest leaves room for the face and bent elbows.
+  arm.grip.set(offset + arm.sign*.05, 1.09 + arm.sign*.083, -.56);
+}
+
 export function createWingHandlingLine(model, member) {
   const { mesh, deform } = lineMesh(model, member.root, member.scale);
   const points = Array.from({ length: 5 }, () => new THREE.Vector3());

@@ -4,7 +4,6 @@
 #hangar-orbit { position:absolute; inset:0; touch-action:none; cursor:grab; }
 body:not([data-stage=setup]):not(:has(#designer[open])) #hangar-orbit,
 body[data-stage=setup] .scene-foot {display:none}
-#skip-transport {position:absolute; bottom:max(24px,env(safe-area-inset-bottom));right:20px;min-height:44px;padding:0 16px;background:#082036a6;color:white;border:1px solid #ffffff59;border-radius:9px;font-size:14px;z-index:4}
 /* Mask only the two camera cuts. The scene clock drives the wipe, including pauses. */
 @media (prefers-reduced-motion:no-preference) {
   body:is([data-transport],[data-arrival]) #canvas-host::after {
@@ -123,6 +122,10 @@ body #designer header :is(#design-more,#design-undo):hover {background:#e3f4f6}
 #designer .design-handle:active {cursor:grabbing}
 @media(max-width:980px) {
   #designer #design-overview {top:calc(126px + env(safe-area-inset-top));left:12px}
+}
+@media(max-width:600px) and (orientation:portrait) {
+  /* The default wing view runs diagonally from upper left to lower right. */
+  #designer[data-part=wing] #design-overview {left:auto;right:max(12px,env(safe-area-inset-right))}
 }
 @media(max-width:440px) {
   body #designer header button {font-size:13px;padding-inline:9px}

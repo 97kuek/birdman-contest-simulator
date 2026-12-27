@@ -64,7 +64,7 @@ export function setupViewerShell() {
   hud.addEventListener('click', event => {
     if (!hudOpen()) return;
     if (event.target.closest('#sound-settings, #flight-action')) closeHud(false);
-    else if (event.target.closest('[data-view], #camera-reset, #fullscreen, [data-watts]')) closeHud(true);
+    else if (event.target.closest('[data-view], #camera-reset, #fullscreen, [data-pedal]')) closeHud(true);
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && hudOpen()) {
@@ -139,7 +139,7 @@ export function bindViewerControls(host, renderer, cameraRig, onResize) {
   const reset=byId('camera-reset');
   function lens() {
     const level=cameraRig.magnification().toFixed(1)+'×';
-    reset.textContent=level+'　標準に戻す';
+    reset.textContent=level+'　リセット';
     reset.setAttribute('aria-label','倍率 '+level+'、標準に戻す');
   }
   reset.onclick = () => { setView(cameraRig.view()); lens(); };

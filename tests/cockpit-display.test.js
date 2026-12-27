@@ -27,6 +27,17 @@ test('全機の計器でCanvasの左上をGLB表示面の左上に写す', t => 
   }
 });
 
+test('聯の操縦席では太い外装と風防枠だけを隠し、前支柱と計器は残す',()=>{
+  const plane=createRenAircraft();
+  const visible=name=>plane.getObjectByName(name).visible;
+  for (const external of [false,true]) {
+    plane.userData.showCanopyFrame(external);
+    assert.equal(visible('ren-cockpit-frame-foam'),external);
+    assert.equal(visible('ren-cockpit-frame-'),external);
+    assert.ok(visible('ren-cockpit-frame-carbon') && visible('cockpit-screen'));
+  }
+});
+
 test('聯のGPSはペダルが一周しても操縦者から四隅まで見える', async () => {
   const aircraft = createRenAircraft();
   const screen = aircraft.getObjectByName('cockpit-screen');
@@ -94,7 +105,12 @@ test('計器は近景でのみ外装を読み込み、往復や水面反射で�
     front.traverse(part => { if (part.isMesh) meshes.push(part); });
     details.push(meshes[0].geometry);
     const triangles = mesh => mesh.geometry.index.count / 3;
-    assert.ok(triangles(housing) * 5 < meshes.reduce((n, m) => n + triangles(m), 0));
+    const total = meshes.reduce((n, m) => n + triangles(m), 0);
+    if (create === createRenAircraft) {
+      assert.equal(meshes.length,1);
+      assert.ok(triangles(housing)<total && total<2000);
+      assert.ok(front.geometry.attributes.color);
+    } else assert.ok(triangles(housing) * 5 < total);
     view(60);
     assert.ok(!front.visible && housing.visible && !screen.visible);
     view(.5);
@@ -144,6 +160,46 @@ test('機外から操縦席へ戻ると最新の計器値を一度だけ描き�
   assert.equal(labels.filter(value => value === '7.2').length,1);
 });
 
+test('聯の湖上GPSは読み上げだけの変化では再描画せず、自機とゴーストの進路を描き直す', t => {
+  const descriptions = [];
+  const ctx = new Proxy({ createLinearGradient: () => ({ addColorStop() {} }) },
+    { get: (target,key) => target[key] ?? (() => {}) });
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  t.after(() => { delete globalThis.document; });
+  const display = createCockpitDisplay(createRenAircraft(), {
+    aircraftId:'ren', describe:value => descriptions.push(value),
+  });
+  const sample = { t:24, speed:7.2, bottomHeight:3.1, verticalSpeed:0, forward:185, right:0,
+    courseId:'tt', courseLeg:1, track:0, heading:0, crosswind:.1, headwind:1.049 };
+  const draw = change => {
+    Object.assign(sample,change);
+    display.update({...sample});
+    display.face.onBeforeRender();
+    return display.face.material.map.version;
+  };
+  const first = draw({});
+  assert.match(descriptions[0], /旋回ポール/);
+  assert.equal(draw({distance:190, updraft:.1, watts:220, headwind:1.051}), first);
+  assert.equal(descriptions.length,1);
+  assert.equal(draw({turnSide:-1}), first);
+  assert.match(descriptions.at(-1), /右旋回.*機首方位 0度/);
+  assert.equal(draw({heading:Math.PI/2}), first);
+  assert.match(descriptions.at(-1), /右旋回.*機首方位 90度/);
+  assert.equal(draw({track:.2}), first+1);
+  const ghost = {right:12,forward:190,heading:0};
+  assert.equal(draw({ghost}), first+2);
+  assert.equal(draw({ghost:{...ghost,heading:.3}}), first+3);
+  assert.equal(draw({ghost:{...ghost,heading:.3,right:14}}), first+4);
+  assert.equal(draw({ghost:null}), first+5);
+  assert.equal(draw({verticalSpeed:.3}), first+6);
+  assert.equal(draw({headwind:1.49,crosswind:0}), first+7);
+  assert.equal(draw({headwind:1.51}), first+8);
+  const count = descriptions.length;
+  display.invalidate();
+  assert.equal(draw({}), first+9);
+  assert.equal(descriptions.length,count+1);
+});
+
 test('聯の計器は次の輪への修正方向とペナルティ・中心通過を含む記録を表示する', () => {
   const flight = { courseId:1, courseLeg:2, forward:180, right:24, height:9 };
   assert.equal(gpsRoute(flight).time,'');
@@ -171,7 +227,7 @@ test('滑空機の手元計器は機首基準の風を描き、離台後も巡�
     plane.getObjectByName('cockpit-screen').onBeforeRender();
     return [...labels];
   };
-  assert.deepEqual(draw({}),['向かい風','弱い','速さ m/s','10.0','高さ m','6.0']);
+  assert.deepEqual(draw({}),['向かい風','1.2 m/s','速さ m/s','10.0','高さ m','6.0']);
   draw({t:1,verticalSpeed:-.2});
   assert.equal(display.instruments.stable,true);
   draw({t:1,verticalSpeed:-2.7});
@@ -179,8 +235,8 @@ test('滑空機の手元計器は機首基準の風を描き、離台後も巡�
   draw({t:1,verticalSpeed:-.2,bank:.35});
   assert.equal(display.instruments.stable,false);
   assert.equal(draw({heading:Math.PI/2})[0],'左から');
-  assert.deepEqual(draw({t:1,distance:10.3,verticalSpeed:-.4}),['10 m','向かい風 1.2 m/s','速さ m/s','10.0','高さ m','6.0']);
-  assert.deepEqual(draw({t:1.1,distance:11,verticalSpeed:.5}),['11 m','向かい風 1.2 m/s','速さ m/s','10.0','高さ m','6.0']);
+  assert.deepEqual(draw({t:1,distance:10.3,verticalSpeed:-.4}),['10 m','向かい風','1.2 m/s','速さ m/s','10.0','高さ m','6.0']);
+  assert.deepEqual(draw({t:1.1,distance:11,verticalSpeed:.5}),['11 m','向かい風','1.2 m/s','速さ m/s','10.0','高さ m','6.0']);
 });
 
 test('滑空時は機体基準の風・鉛直風を読み、巻き戻しと着水に追従する', t => {
@@ -199,7 +255,7 @@ test('滑空時は機体基準の風・鉛直風を読み、巻き戻しと着�
     display.face.onBeforeRender();
     return [...labels];
   };
-  assert.deepEqual(draw({}).slice(0,2),['87 m','右横 1.1 m/s']);
+  assert.deepEqual(draw({}).slice(0,3),['87 m','右から','1.1 m/s']);
   assert.equal(arrow,-Math.PI/2);
   assert.ok(!labels.includes('水面効果'));
   assert.match(spoken,/上昇気流/);
@@ -207,7 +263,7 @@ test('滑空時は機体基準の風・鉛直風を読み、巻き戻しと着�
   assert.match(spoken,/下降気流/);
   draw({crosswind:-1.1,groundFactor:.65});
   assert.equal(arrow,Math.PI/2);
-  assert.match(spoken,/左横/);
+  assert.match(spoken,/左から/);
   assert.ok(!draw({t:1,groundFactor:.92}).includes('水面効果'));
   assert.ok(!draw({bottomHeight:0}).includes('水面効果'));
 });
@@ -284,7 +340,7 @@ test('滑空機の巡航目安は機体と設計に追従し、警告と操縦�
   assert.doesNotMatch(qx({ ...low, t:4, bottomHeight:0 }).join(), /低高度|失速/);
 });
 
-test('夜間の発進台では最初の描画から飛行時と同じ夜間配色を使う', t=>{
+test('夜間のプラットホームでは最初の描画から飛行時と同じ夜間配色を使う', t=>{
   const colours=[];
   const ctx=new Proxy({
     fillText(value){if(value==='10.0')colours.push(this.fillStyle);},

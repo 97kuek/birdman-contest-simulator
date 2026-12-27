@@ -281,14 +281,15 @@ export function addLakeAndSky(scene, compact = false, reflectionWidth = phone ? 
         }
         // Let passing capillary highlights give a speed cue at low altitude.
         // The glints are fixed to the lake, so they follow real ground speed.
-        if(skim>.01 && dist<31.) {
+        float flecks=max(skim,.43*smoothstep(4.,9.,wingWash.z)*(1.-smoothstep(11.,20.,foil.w)));
+        if(flecks>.01 && dist<31.) {
           // Break up the approaching surface with short wind-aligned
           // wavelets. Fade subpixel crests well before the horizon.
           vec2 detail=st*vec2(5.2,2.3)-vec2(moving*.91,0.);
           float crest=noiseField(detail+chop*.71);
           float fleck=noiseField(detail*vec2(2.4,1.6)+vec2(-moving,.3));
           float weight=(1.-smoothstep(5.,31.,dist))*(1.-smoothstep(.04,.24,across))
-            *skim*(.86+.74*wingWash.x);
+            *flecks*(.86+.74*wingWash.x);
           float cap=smoothstep(.53,.9,crest)*(.35+.65*fleck);
           water*=1.+weight*.69*(crest-.53);
           water+=mix(vec3(.19,.28,.31),vec3(.041,.067,.096),nightScene)

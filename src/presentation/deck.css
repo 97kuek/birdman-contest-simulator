@@ -70,7 +70,6 @@
 #wind-summary [data-sky=day] .icon { color: #b26803; fill: var(--gold); }
 #wind-summary [data-sky=rain] .icon { color: #12779d; }
 #wind-summary [data-sky=night] .icon { fill: var(--gold); }
-#flight-settings #pick-course { flex-basis: 100%; color: var(--teal); background: var(--ice); border-radius: 12px; }
 #setup-summary { border-top: 1px solid #cde5eb; padding-top: 6px; }
 #setup-summary button {
   flex: 1 0 auto;
@@ -113,26 +112,6 @@
   #setup-summary, #flight-settings .setup-launch { padding-top: 4px; }
 }
 
-#ring-hud {
-  position: absolute;
-  top: calc(var(--edge-top) + 60px);
-  left: 50%;
-  transform: translateX(-50%);
-  min-width: 154px;
-  text-align: center;
-  padding: 7px 12px 10px;
-  font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  pointer-events: none;
-}
-#ring-hud span { margin-left: 12px; font-size: 13px; }
-#ring-hud i { position: absolute; bottom: 0; left: 0; height: 3px; width: 100%; background: #c1a6ff; transition: transform .25s; transform: scaleX(var(--progress)); transform-origin: left; }
-@media (orientation: landscape) and (max-height: 540px) {
-  #ring-hud { top: calc(var(--edge-top) + 10px); }
-}
-
-#ring-hud strong::before { content:''; display:inline-block; vertical-align:-1px; margin-right:7px; width:10px; height:10px; border-radius:50%; border:3px solid #cebaff; }
-
 #share-dialog {width:min(92vw,400px)}
 #share-dialog::backdrop, #ranking::backdrop {background:#062c426e;backdrop-filter:blur(4px)}
 .share-options {display:flex;gap:8px}
@@ -152,9 +131,7 @@
 @media (max-width:550px), (max-height:540px) {
   #comparison .result-actions { display:grid; grid-template-columns:repeat(6,1fr); }
   #comparison .result-actions button { grid-column:span 2; padding:4px; min-width:0; }
-  #comparison .result-actions button:nth-child(-n+3) { grid-column:span 3; }
-  #comparison .result-actions:has(#next-course:not([hidden])) button:nth-child(-n+3) { grid-column:span 2; }
-  #comparison .result-actions:has(#next-course:not([hidden])) :is(#result-ranking,#share-result) { grid-column:span 3; }
+  #comparison .result-actions button:is(#retry,#return-to-setup) { grid-column:span 3; }
 }
 @media (max-height:540px) and (orientation:landscape) {
   .flight-lab #comparison { width:min(55%,410px); max-height:calc(100dvh - var(--edge-bottom) - 56px); overflow:auto; }
@@ -296,3 +273,33 @@
   #chart-current::before,#chart-switch[data-reference=true]::before {display:none}
   .chart-key {font-size:10px;gap:3px}
 }
+
+#ranking-list:has(button) li {
+  grid-template-columns:2.25em minmax(0,1fr) auto 78px;gap:clamp(6px,2vw,12px)
+}
+#ranking-list li button {
+  display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;
+  border:0;border-radius:24px;padding:0 6px;position:relative;overflow:hidden;
+  background:#007477;color:white;font:700 14px var(--title-face)
+}
+#ranking-list li button:enabled::after {
+  content:'';width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)
+}
+#ranking-list li button:hover {background:#005867}
+#ranking-list button[aria-busy=true] {background:#173953;font-size:13px;opacity:1}
+#ranking-list button[aria-busy=true]::after {
+  content:'';position:absolute;bottom:3px;left:25%;width:50%;height:3px;border-radius:3px;background:#65ffe2
+}
+@media (prefers-reduced-motion:no-preference) {
+  #ranking-list button[aria-busy=true]::after {animation:ghost-load .85s ease-in-out infinite alternate}
+  @keyframes ghost-load {from {transform:translateX(-55%)} to {transform:translateX(55%)}}
+}
+@media (max-width:380px) {
+  #ranking-list:has(button) li {grid-template-columns:2.1em minmax(0,1fr) auto 64px;gap:6px;font-size:13px}
+  #ranking-list:has(button) strong {font-size:16px}
+}
+#ranking .ghost-opt:not([hidden]) {
+  display:flex;gap:8px;align-items:center;min-height:44px;
+  font-size:14px;cursor:pointer;
+}
+#share-ghost {width:19px;height:19px;accent-color:#007b73}

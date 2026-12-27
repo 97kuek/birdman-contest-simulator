@@ -63,17 +63,19 @@ export function squad(base,mobile=phone){
     const pilot=model.getObjectByName('pilot');
     if(pilot.getObjectByName('sport-head'))return;
     current.dressPilot(model,id,{...person,deep:person.navy,head:head(10,id,false)});
-    // Follow the prone flight suit while preserving the harness and grip IK.
+    // Same team kit on a prone harness or a seated rider. Keep the rig and grips.
     const chest=pilot.getObjectByName('pilot-eye').parent;
     pilot.traverse(node=>{
-      if(!node.isMesh||node.material.name!=='suit')return;
+      if(!node.isMesh||!['suit','jersey'].includes(node.material.name))return;
+      const seated=node.material.name==='jersey';
       const mesh=node.geometry=node.geometry.clone(),p=mesh.attributes.position;
       const colors=new Float32Array(3*p.count);
       const dark=color(person.navy),light=color('#fffdf3'),stripe=color(person.mint),sea=color(person.sea);
-      const torso=node.parent===chest;
+      const torso=seated ? node.name==='seated-pilot-jersey' : node.parent===chest;
       for(let i=0;i<p.count;i++){
         const x=Math.abs(p.getX(i)),z=p.getZ(i);
-        const s=torso ? -z-(id==='qx25'?.32:.38)+.55*x : -p.getY(i)-.14;
+        const s=seated ? (torso ? p.getY(i)-.43+.28*x : -p.getY(i)-.07) :
+          torso ? -z-(id==='qx25'?.32:.38)+.55*x : -p.getY(i)-.14;
         const c=s>.032?light:s>.014?stripe:torso&&x>.136?dark:sea;
         c.toArray(colors,3*i);
       }

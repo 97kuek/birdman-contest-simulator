@@ -6,6 +6,7 @@ import { bindPropellerExposure } from './propeller-exposure.js';
 import { armSolver } from './pilot-arm.js';
 import { matchingParts } from './model.js';
 import { bindTyre } from './tyre.js';
+import { paintedParts } from '../painted-parts.js';
 import { bindWingFlex } from './wing-flex.js';
 
 function bindPedals(root) {
@@ -88,14 +89,49 @@ function bindControls(root) {
   };
 }
 
+// Continuous canopy edge with a padded brow and latch plates. Keep these
+// visual pieces out of both the collision hull and the wing load model.
+let sill;
+function cockpitFrame() {
+  if (sill) return sill.clone();
+  const {line,box,finish}=paintedParts();
+  const rail=[[.257,.343,-1.03],[.29,.448,-.68],[.305,.567,-.30],
+    [.308,.634,.05],[.286,.646,.45],[.254,.641,.71]];
+  for(const side of [-1,1]) {
+    const rim=rail.map(([x,y,z])=>[x*side,y,z]);
+    line(0x204562,.014,rim,30,false,10);
+    line(0x51ded2,.004,rim.map(([x,y,z])=>[x,y+.012,z]),30);
+    for(const [x,y,z] of rim.slice(1,-1))
+      box(0x164564,x,y,z,.036,.034,.05,.006);
+  }
+  line(0x204562,.016,[[-.257,.343,-1.03],[0,.39,-1.03],[.257,.343,-1.03]]);
+  sill=new THREE.Mesh(finish(),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.61}));
+  sill.name='ren-canopy-sill';
+  sill.userData.excludeFromHull=true;
+  return sill.clone();
+}
+
 export function createRenAircraft(template) {
   const root = clone(template);
+  root.add(cockpitFrame());
+  const profile = aircraftProfile('ren');
+  root.userData.rollingClearance = profile.deckClearance;
+  root.userData.wingSpan = profile.span;
   // Cabin tape and canopy laminations are only millimetres wide.
   const trim = root.getObjectByName('ren-cockpit-frame-laminates');
   const cabin = new THREE.LOD();
   trim.parent.add(cabin);
   cabin.addLevel(trim, 0);
   cabin.addLevel(new THREE.Group(), 16, .1);
+  // The upper hoops and their tape intersect the pilot's sightline. Hide
+  // the LOD parent so its automatic distance update cannot undo the cut.
+  // Keep the load-bearing carbon post between the nose and propeller shaft.
+  const upperFrame = ['ren-cockpit-frame-', 'ren-cockpit-frame-foam']
+    .map(name => root.getObjectByName(name));
+  root.userData.showCanopyFrame = visible => {
+    cabin.visible = visible;
+    for (const piece of upperFrame) piece.visible = visible;
+  };
   const poseWing = bindWingFlex(root), poseLegs = bindPedals(root);
   const [front, rear] = matchingParts(root, 'landing-wheel').map(bindTyre);
   const rotor = root.getObjectByName('propeller');

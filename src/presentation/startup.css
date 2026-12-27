@@ -26,31 +26,19 @@
   mask-image:linear-gradient(90deg,#000 18%,transparent 18.1% 19%,#000 19.1% 42%,transparent 42.1% 53%,#000 53.1% 63%,transparent 63.1% 64%,#000 64.1%);
 }
 .startup-info {width:min(84vw,102dvh,780px);text-align:center;position:relative}
-.start-lockup {
-  display:flex;align-items:center;justify-content:center;
-  gap:2%;
-  font:900 min(9vw,11dvh,84px)/1.3 var(--title-face);
-}
-.start-lockup img {width:19%;height:auto}
-.start-lockup div {white-space:nowrap;text-align:left}
-.start-lockup span {display:block;font:900 .31em/1.1 "Avenir Next",Arial,sans-serif;letter-spacing:.18em;margin-left:.35em;color:#1676af}
-.start-lockup strong,body.flight-lab[data-stage=setup] .brand h1 {
-  font-weight:900;letter-spacing:-.025em;
-  color:#075286;
-}
+.start-lockup img {display:block;width:100%;height:auto}
 .start-route {
-  position:relative;margin:clamp(20px,6dvh,58px) auto 0;
-  height:5px;width:72%;border-radius:8px;
-  background:repeating-linear-gradient(90deg,#a0d2e1 0 5px,transparent 5px 10px);
-  transform:rotate(-4deg);
+  position:relative;width:min(68%,360px);height:5px;margin:clamp(24px,5dvh,44px) auto 0;
+  border-radius:12px;background:#d7eaf0;
 }
 .start-trail {
-  width:var(--route);height:100%;position:relative;border-radius:inherit;
-  background:linear-gradient(90deg,#47dab9,#0d87bf);
+  width:var(--route);height:100%;border-radius:inherit;position:relative;
+  background:linear-gradient(90deg,#0c6499,#00b2ac);
 }
-.start-trail svg {
-  position:absolute;width:clamp(36px,7vw,70px);left:100%;top:50%;
-  color:#104671;transform:translate(-50%,-50%) rotate(73deg);
+.start-trail::after {
+  content:"";position:absolute;right:0;top:50%;transform:translate(50%,-50%);
+  width:11px;height:11px;border-radius:50%;background:#00aba7;
+  box-shadow:0 0 0 3px white,0 1px 5px 3px #0a678121;
 }
 .startup-status {min-height:24px;margin-top:20px;display:flex;align-items:center;justify-content:center;gap:12px;font-weight:700;font-size:14px}
 #startup-progress {
@@ -65,8 +53,6 @@
   #startup::after {animation:slipstream 5.8s ease-in-out infinite alternate}
   .start-lockup {animation:liftoff .52s cubic-bezier(.2,.88,.24,1.09) both}
   .start-trail {transition:width .38s cubic-bezier(.19,.64,.29,1)}
-  .start-trail svg {animation:trim 1.7s ease-in-out infinite alternate}
   @keyframes liftoff {from{opacity:.1;translate:-5vw 3vh;scale:.9}}
   @keyframes slipstream {to{translate:4% 0;rotate:2deg}}
-  @keyframes trim {to{transform:translate(-50%,-69%) rotate(62deg)}}
 }

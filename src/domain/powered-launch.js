@@ -11,7 +11,7 @@ import { releaseState } from './aircraft-dynamics.js';
 import { RAMP_LENGTH } from './launch.js';
 import { advanceWake, createWake } from './ren-aerodynamics.js';
 import { poweredFlightDynamics } from './powered-flight.js';
-import { reserveCapacityJ, availablePower, updateReserve, riderClimate, riderCriticalPower } from './ren-practice.js';
+import { paceWatts, reserveCapacityJ, availablePower, updateReserve, riderClimate, riderCriticalPower } from './ren-practice.js';
 import { advanceDrive, driveSnapshot, pedalPower } from './ren-drive.js';
 
 export const SPINUP_SECONDS = 4.1;
@@ -125,7 +125,10 @@ export function poweredGroundRoll(profile, base, weather, gustOffset, windField,
   return { initialState, forces, advance };
 }
 
-export function poweredLaunch(profile, base, weather, gustOffset, separationLag) {
+export function poweredLaunch(profile, base, weather, gustOffset, separationLag, trial=false) {
+  // Spin up against the crew at 300 W. Only after GO does the trial rider
+  // sprint. The drive integrates actual work, including the torque limit.
+  const launchPower = trial ? paceWatts.sprint : 300;
   const groundRoll = poweredGroundRoll(profile, base, weather, gustOffset, undefined, { separationLag });
   const pushed = Math.min(HANDOFF_TRAVEL, base.pushed);
   let s = groundRoll.initialState(-SPINUP_SECONDS);
@@ -138,7 +141,7 @@ export function poweredLaunch(profile, base, weather, gustOffset, separationLag)
   let start = groundRoll.forces(s, s.watts);
   const acceleration = start.acceleration;
   for (;;) {
-    const next = groundRoll.advance(s, STEP, 300, false, start);
+    const next = groundRoll.advance(s, STEP, launchPower, false, start);
     const end = groundRoll.forces(next, next.watts);
     const normal = start.support, nextNormal = end.support;
     if (next.travel >= RAMP_LENGTH || nextNormal <= 0) {
@@ -157,7 +160,7 @@ export function poweredLaunch(profile, base, weather, gustOffset, separationLag)
   const remaining = RAMP_LENGTH - s.travel;
   const timeAtTravel = travel => sampleAt(ground, 'travel', travel).t;
   const handoff = sampleAt(ground, 'travel', pushed);
-  return { ...base, releaseWing: wingState(s), wake: s.wake, speed: s.speed, duration: s.t, pushed: handoff.travel,
+  return { ...base, trial, launchPower, releaseWing: wingState(s), wake: s.wake, speed: s.speed, duration: s.t, pushed: handoff.travel,
     handoffSpeed: handoff.speed, acceleration,
     releaseTravel: s.travel, releaseHeightOffset: remaining * base.dropStep,
     releaseRightOffset: -remaining * base.rightStep, releaseForwardOffset: -remaining * base.forwardStep,

@@ -285,7 +285,7 @@ export function crewCamera(camera, controls, reduceMotion) {
         reachHand(arm,torso,hand.copy(arm.end.position));
         arm.end.quaternion.copy(joints[arm.sign<0?2:5].rotation);
         const squeeze=smoothstep(seconds,.42,.82)*(1-smoothstep(reply,.21,.51));
-        grasp(arm,.058+.044*squeeze,.31-.20*squeeze,0,.15*call);
+        grasp(arm,actor.line ? .91+.06*squeeze : .058+.044*squeeze,.31-.20*squeeze,0,.15*call);
       }
       drape(actor,seconds,0,.68*inhale-.28*call);
       head.rotation.x += .075*inhale+(quick?.105:.041)*rebound-.084*call;
@@ -298,14 +298,14 @@ export function crewCamera(camera, controls, reduceMotion) {
       expression(head,-side*smoothstep(seconds,.02,.18)*(1-.62*anticipation),mood,blink,call);
       head.getWorldPosition(aim);
       // Stay above the spar. On QX the crew are close to the pod.
-      const inset = Math.abs(root.position.x) < 1.2 ? .06 : .56;
-      normal.set(-side * inset, .12, -1.23).transformDirection(root.matrixWorld);
+      const inset = actor.line ? -.56 : Math.abs(root.position.x) < 1.2 ? .06 : .56;
+      normal.set(-side * inset, actor.line ? .14 : .12, -1.23).transformDirection(root.matrixWorld);
       const dolly = smoothstep(seconds,0,1.45);
       camera.position.copy(aim).addScaledVector(normal, 1.52 - .19*dolly);
       camera.position.x += side*.096*(1-dolly);
-      aim.y += camera.aspect < 1 ? -.018 : .034;
+      aim.y += actor.line ? -.068 : camera.aspect < 1 ? -.018 : .034;
       camera.lookAt(aim);
-      camera.fov = radToDeg(2 * Math.atan(Math.max(.31, .252 / camera.aspect)));
+      camera.fov = radToDeg(2 * Math.atan(Math.max(actor.line ? .142 : .31, .252 / camera.aspect)));
       restorePose = () => {
         torso.quaternion.copy(chestRotation);
         torso.updateMatrix();

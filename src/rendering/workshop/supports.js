@@ -1,4 +1,49 @@
-import { Matrix4, Vector3 } from 'three';
+import { handlingStation } from '../../domain/ren-wing.js';
+import { BoxGeometry, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { paintedParts } from '../painted-parts.js';
+
+// Support the exposed longitudinal tube ahead of and behind the foam shell.
+// The two trestles are workshop props, not part of the flying model.
+function renTrestles(model) {
+  const {paint,box,finish}=paintedParts();
+  const wood=0xe3af6d, endGrain=0xb37c45, pad=0x15384a, steel=0x527085;
+  const beam=model.getObjectByName('drive-shaft-carbon');
+  beam.geometry.computeBoundingBox();
+  const bounds=beam.geometry.boundingBox.clone().applyMatrix4(beam.matrix);
+  const bottom=model.position.y+bounds.min.y;
+  const radius=(bounds.max.y-bounds.min.y)/2;
+  for (const z of [-1.80,1.76]) {
+    const base=bottom-.12;
+    // Padded V jaws. Each sloping face is tangent to the round tube
+    // with two millimetres of compression at the contact patches.
+    const angle=Math.PI/4;
+    const valley=bottom+radius-(radius-.002)/Math.cos(angle);
+    box(wood,0,base,z,.32,.07,.145);
+    box(wood,0,.54,z,.62,.067,.042);
+    for(const side of [-1,1]) {
+      const x=.37*side;
+      box(wood,x,.054,z,.094,.073,.37,.006);
+      for(const dz of [-.132,.132]) box(pad,x,.014,z+dz,.103,.028,.083,.004);
+      const span=base-.084;
+      const rake=Math.atan2(.274,span);
+      paint(new BoxGeometry(.069,Math.hypot(.274,span),.075).rotateZ(side*rake),wood,
+        .233*side,.084+span/2,z);
+      box(endGrain,x,.116,z,.084,.076,.091);
+      for(const [y,dx] of [[.54,.287],[base,.098]]) {
+        for(const face of [-1,1])box(steel,side*dx,y,z+face*(y===base?.074:.041),.022,.022,.009);
+      }
+      box(endGrain,.094*side,base+.069,z,.077,.076,.125);
+      for(const [color,depth,offset] of [[wood,.034,.028],[pad,.013,.0065]]) {
+        paint(new BoxGeometry(.14,depth,.138).rotateZ(side*angle),color,
+          side*(.07+offset)*Math.SQRT1_2,valley+(.07-offset)*Math.SQRT1_2,z);
+      }
+    }
+  }
+  const mesh=new Mesh(finish(),new MeshStandardMaterial({vertexColors:true,roughness:.69}));
+  mesh.name='ren-beam-stands';
+  mesh.castShadow=mesh.receiveShadow=true;
+  return mesh;
+}
 
 // Intersect the unloaded skin with the centre plane of each padded saddle.
 // Sampling the nearest vertex misses the inboard panels of long spars.
@@ -41,7 +86,7 @@ function supportPoints(model,bay) {
   const inverse=new Matrix4().copy(bay.matrixWorld).invert();
   const panels=[], belly=[];
   const wing=model.getObjectByName('main-wing');
-  wing?.traverseVisible(o=>{ if(o.isMesh)panels.push(o); });
+  wing?.traverseVisible(o=>{ if(o.isMesh && o.material.name!=='wire')panels.push(o); });
   model.traverseVisible(o=>{
     if(o.isMesh && /^(pilot-pod|qx-cowling|qx-cowling-details-trim)$/.test(o.name))belly.push(o);
   });
@@ -53,7 +98,7 @@ function supportPoints(model,bay) {
     const underside=seat(parts,inverse,point.x,point.z,depth);
     return underside && {...underside,x:point.x};
   };
-  const station=Math.min(5.4,(model.userData.wingSpan??26)*.28);
+  const station=model.userData.rollingClearance ? handlingStation+.85 : Math.min(5.4,(model.userData.wingSpan??26)*.28);
   return [
     ...[-station,station].map(x=>contact(panels,wingFrame,x,0,1)),
     contact(belly,bodyFrame,0,pod?0:-.6,.42)
@@ -61,13 +106,22 @@ function supportPoints(model,bay) {
 }
 
 export function fitStands(bay,stands) {
-  let previous, revision;
+  let previous, revision, trestles;
   const priorPose=new Matrix4();
   return (model,key) => {
     model.updateMatrix();
     if (model===previous && revision===key && priorPose.equals(model.matrix)) return;
     priorPose.copy(model.matrix);
     previous=model; revision=key;
+    if(model.userData.rollingClearance && !trestles) {
+      trestles=renTrestles(model);
+      bay.add(trestles);
+    }
+    if(trestles) {
+      trestles.visible=!!model.userData.rollingClearance;
+      trestles.position.set(model.position.x,0,model.position.z);
+      trestles.rotation.y=model.rotation.y;
+    }
     supportPoints(model,bay).forEach((point,i)=>{
       const stand=stands[i];
       stand.visible=!!point;

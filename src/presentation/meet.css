@@ -21,14 +21,11 @@
 .flight-lab .brand .flight-mark {display:none}
 body.flight-lab[data-stage=setup] .topbar {background:none;align-items:start;padding:calc(13px + var(--edge-top)) 0 0}
 body[data-stage=setup] .brand {
-  padding:6px 26px 6px max(20px,var(--edge-left));background:white;
+  padding:10px 26px 10px max(20px,var(--edge-left));background:white;
   border-radius:0 8px 52px 0;gap:8px;box-shadow:0 3px 0 #00adad,0 6px 12px #10344129;
 }
-body[data-stage=setup] .brand .flight-mark {display:block;width:44px;height:auto}
-body.flight-lab[data-stage=setup] .brand h1 {
-  font-size:clamp(19px,2vw,28px);font-weight:800;text-shadow:none;transform:none;padding-inline:3px;
-  -webkit-text-stroke:0;letter-spacing:-.025em;
-}
+body[data-stage=setup] .brand .flight-mark {display:block;width:clamp(198px,24vw,286px);height:auto}
+body[data-stage=setup] .brand h1 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 body.flight-lab[data-stage=setup] .camera-hud #camera-hud-toggle {
   background:#fff;color:var(--deep);box-shadow:var(--rim);margin:9px;
 }
@@ -187,9 +184,22 @@ body #comparison:has(#standings:not([hidden]),#new-stamp:not([hidden])) {padding
 body #comparison #standings {margin-top:10px;padding:8px 14px;border-radius:16px}
 body #standings>strong {color:var(--deep);letter-spacing:.1em}
 body #standings[data-final=true]>strong {font-size:18px;padding:6px 0}
-body #turn-name {box-shadow:var(--rim);border:2px solid #fff;background:var(--foam)}
-#turn-name small {display:block;color:#16456a;font-weight:700;font-size:12px}
-#turn-name[data-final=true] {background:var(--press)}
+body #turn-name {
+  top:calc(env(safe-area-inset-top) + 12px);left:calc(env(safe-area-inset-left) + 12px);
+  z-index:3;max-width:min(61vw,242px);padding:4px 13px 4px 5px;line-height:1.25;
+  box-shadow:var(--rim);border:2px solid #fff;background:var(--foam)
+}
+#turn-name .portrait {width:34px;height:34px;box-shadow:none}
+#turn-name div {min-width:0}
+#turn-name :is(b,small) {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#turn-name small {color:#16456a;font-weight:700;font-size:12px;font-variant-numeric:tabular-nums}
+#turn-name .ghost-mark {background:#352c86}
+#turn-name .ghost-mark::before {
+  content:'';width:24px;height:24px;background:#aaffed;
+  clip-path:polygon(50% 4%,57% 17%,58% 32%,98% 50%,98% 61%,56% 53%,54% 76%,68% 86%,68% 93%,50% 89%,32% 93%,32% 86%,46% 76%,44% 53%,2% 61%,2% 50%,42% 32%,43% 17%)
+}
+body[data-stage=replay]:has(#turn-name:not([hidden])) .shot-tag {display:none}
+
 body #new-stamp {border:0;border-radius:28px;color:var(--deep);background:#ffffffed;box-shadow:var(--rim);margin-top:10px}
 body #new-stamp .seal {width:44px}
 body dialog.lake-sheet:not(#leave-match),body #ranking,body #share-dialog {
@@ -266,8 +276,7 @@ body #comparison .result-actions {flex-wrap:wrap}
 @media (max-width:740px) {
   body.flight-lab[data-stage=setup] .topbar {padding-top:calc(12px + var(--edge-top))}
   body[data-stage=setup] .brand {gap:6px;padding:8px 16px 8px var(--edge-left)}
-  body[data-stage=setup] .brand .flight-mark {width:34px}
-  body.flight-lab[data-stage=setup] .brand h1 {font-size:clamp(17px,5vw,21px)}
+  body[data-stage=setup] .brand .flight-mark {width:min(53vw,215px)}
   body.flight-lab[data-stage=setup] .camera-hud #camera-hud-toggle {margin:1px}
   body #flight-settings {
     grid-template-columns:minmax(0,1fr);grid-template-areas:"craft" "weather" "fly" "tools";
@@ -288,7 +297,6 @@ body #comparison .result-actions {flex-wrap:wrap}
   body #flight-settings #setup-summary button {flex-direction:column;gap:3px;min-width:0;font-size:clamp(11px,3.33vw,13px);padding:3px 0}
   body #flight-settings #setup-summary button::before {width:37px;height:37px}
 
-  body #turn-name {top:calc(51px + var(--edge-top))}
 }
 @media (max-width:540px),(max-height:540px) {
   body #comparison .result-actions button:not(.primary),body #comparison .result-actions button.primary {padding:3px;font-size:13px;line-height:1.2;min-height:44px}
@@ -361,7 +369,16 @@ body #comparison .result-actions {flex-wrap:wrap}
 
 body.flight-lab .camera-hud #camera-hud-toggle {color:#006783;background:#fffffff2;box-shadow:var(--rim)}
 body.flight-lab .camera-hud #camera-hud-toggle[aria-expanded=true] {background:white;color:var(--deep)}
-body #skip-transport,body #startup-retry {border-radius:30px;color:var(--deep);background:white;box-shadow:var(--rim)}
+#skip-transport:not([hidden]) {
+  position:absolute;bottom:calc(var(--edge-bottom) + 18px);right:calc(var(--edge-right) + 12px);
+  display:flex;gap:10px;align-items:center;z-index:4;min-height:46px;padding:0 21px 0 16px;
+  background:#073656db;border:2px solid white;border-radius:30px;color:white;
+  font:750 15px var(--title-face);box-shadow:0 3px 6px #08345442;
+}
+#skip-transport kbd {font:700 13px var(--title-face);padding:1px 6px;border:1px solid #fff9;border-radius:5px}
+#skip-transport:active {transform:translateY(2px)}
+@media(any-pointer:coarse) { #skip-transport kbd {display:none} }
+body #startup-retry {border-radius:30px;color:var(--deep);background:white;box-shadow:var(--rim)}
 body #align-panel .heading-tape {background:#006280df;border-radius:32px;padding:6px 2px 3px;text-shadow:none;box-shadow:var(--rim)}
 body #align-panel .heading-tape .azimuth button {text-shadow:none}
 body[data-stage=result] .brand {display:none}

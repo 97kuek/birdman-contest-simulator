@@ -30,13 +30,27 @@ const distanceStamps = [
   ['improve','腕試し','同じ自作機のベストを操縦で50 m更新'],
 ];
 
-export const stamps = [...distanceStamps,...ringStamps];
+const trialStamps = [
+  ['trial-easy','湖上デビュー','聯で初級を完走'],
+  ['trial-normal','沖までひとこぎ','聯で中級を完走'],
+  ['trial-hard','湖上の鉄人','聯で上級を完走'],
+  ['hairpin','小回り上手','旋回35秒以内で完走'],
+  ['sprint','ラストスパート','復路で加速しスタミナ10%以下で完走'],
+  ['rival','昨日の自分へ','聯で自己ベスト更新'],
+];
+
+export const stamps = [...distanceStamps,...ringStamps,...trialStamps];
 export function albumFor(activity) {
-  return activity === 'rings' ? [...ringStamps,...distanceStamps] : stamps;
+  if (activity === 'trial') return [...trialStamps,...distanceStamps,...ringStamps];
+  return activity === 'rings' ? [...ringStamps,...distanceStamps,...trialStamps] : stamps;
 }
 // Prefer a goal that can actually be earned on the next flight.
 export function nextStamp(owned,{aircraftId,weather,activity}) {
   const [sky,difficulty]=weather.split('-');
+  if (aircraftId==='ren') {
+    const id=['trial-'+difficulty,'hairpin','sprint','rival'].find(key=>!owned.has(key));
+    return stamps.find(item=>item[0]===id);
+  }
   if (activity==='rings') {
     const id=['ringFirst','center','ring-'+difficulty,'surface'].find(key=>!owned.has(key));
     return stamps.find(item=>item[0]===id);
@@ -64,7 +78,15 @@ function skimming(samples) {
 }
 
 export function earnedStamps({ distance, weather, aircraftId, samples = [] },trial,skills,gates) {
-  if (aircraftId === 'ren' || !Number.isFinite(distance) || distance < 0) return [];
+  if (aircraftId === 'ren') {
+    if (!trial?.course?.trial || !(trial.seconds>0)) return [];
+    const earned=['trial-'+weather.split('-')[1]];
+    if (trial.rounding<=35) earned.push('hairpin');
+    if (trial.sprintFinish) earned.push('sprint');
+    if (trial.delta<=-.005) earned.push('rival');
+    return earned;
+  }
+  if (!Number.isFinite(distance) || distance < 0) return [];
   const cm = toCm(distance);
   const [sky, difficulty] = weather.split('-');
   if (gates) {

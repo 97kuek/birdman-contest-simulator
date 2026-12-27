@@ -29,3 +29,24 @@ test('滑空機の時間枠を超えた軌跡でも途中の座標を維持し�
   assert.equal(facility.children.length, 0);
   assert.equal(disposed.size, resources.length);
 });
+
+test('聯のリプレイは実際の点数だけ確保し、空中で失格なら着水点を描かない', () => {
+  const facility = new Group();
+  for (const airborneEnd of [false, true]) {
+    const run = {
+      samples: [{right: 1, height: 2, forward: 3}, {right: 4, height: 1, forward: 5}],
+      duration: 1/SAMPLES_PER_SECOND, airborneEnd,
+      ...(!airborneEnd && {tailRight: 2, tailForward: 4}),
+    };
+    const trail = createFlightTrail(run, '#fff', facility);
+    const [line, marker] = facility.children[0].children;
+    assert.deepEqual([...line.geometry.attributes.position.array], [1,2,-3,4,1,-5]);
+    trail.replayTo(run, run.duration);
+    assert.equal(marker.visible, !airborneEnd);
+    assert.ok(marker.position.toArray().every(Number.isFinite));
+    trail.replayTo(run, 0);
+    assert.equal(line.geometry.drawRange.count, 1);
+    assert.equal(marker.visible, false);
+    trail.dispose();
+  }
+});

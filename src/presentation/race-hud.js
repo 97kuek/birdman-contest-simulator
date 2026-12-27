@@ -1,5 +1,6 @@
-import { correctionArrow, navigation } from '../domain/ren-practice.js';
-import { centerSeconds, missSeconds, raceSeconds } from '../domain/ring-race.js';
+import { landingSeconds, trialClock, trialNavigation } from '../domain/time-trial.js';
+import { trialEvents } from '../application/trial-events.js';
+import { coursePulse } from './course-pulse.js';
 import { byId as $ } from './dom.js';
 
 function write(id, text) {
@@ -7,61 +8,48 @@ function write(id, text) {
   if (el.textContent !== text) el.textContent = text;
 }
 
-const turnLabel = { left:'次は左へ', right:'次は右へ', up:'次は上昇', down:'次は降下' };
-
-export function raceHud(reference) {
-  const clock = $('ring-hud'), feedback = $('gate-feedback'), brief = $('course-brief');
-  const motion = matchMedia('(prefers-reduced-motion: no-preference)');
-  let lastLeg = 0, until = 0, course, best;
+const lines=['start','return','finish'];
+export function raceHud(reference,captions) {
+  const clock = $('race-hud'), brief = $('course-brief');
+  let nextEvent, pulse;
   return {
     begin(route, category) {
-      course = route;
-      best = reference.load(category);
-      lastLeg = until = 0;
-      write('course-name', route.name + '　' + route.required + ' / ' + route.gates.length + ' 通過で完走');
-      write('course-tip', best != null ? '自己ベスト ' + best.toFixed(2) + '秒' :
-        '中心 −' + centerSeconds + '秒＆加速回復　ミス +' + missSeconds + '秒');
+      const best = reference.load(category);
+      nextEvent=trialEvents();
+      pulse??=coursePulse();
+      write('course-name',route.name);
+      clock.title=best==null?'':'自己ベスト '+best.toFixed(2)+' 秒';
     },
     stage(stage, powered) {
-      clock.hidden = true;
-      if (stage !== 'finish') feedback.hidden = true;
+      $('course-pins').hidden=!powered || !['align','flight'].includes(stage);
+      if(stage!=='finish') clock.hidden=true;
+      pulse?.stage(stage);
       brief.hidden = !powered || stage !== 'align';
     },
-    update(sample) {
-      const { courseLeg, right, groundSpeed, splits, missed, t } = sample;
-      if (courseLeg > lastLeg) {
-        const gate = course.gates[courseLeg-1], split = splits.at(-1);
-        const side = Math.max(-.75,Math.min(.75,(gate.right-right)/gate.radius));
-        if (!split.miss) document.dispatchEvent(new CustomEvent('ring-pass', { detail:{ speed:groundSpeed,side } }));
-        const delta = reference.delta(courseLeg,split.score);
-        const gap = delta == null ? '' : '　自己比 ' + (delta > 0 ? '+' : '') + delta.toFixed(2) + '秒';
-        const chain = split.streak > 1 ? split.streak + '連続中心' : '中心通過';
-        const result = split.miss ? split.miss + 'に外れた　+' + missSeconds + '秒' :
-          split.centered ? chain + '　−' + centerSeconds + '秒' : '通過';
-        write('gate-grade', sample.courseTime != null ? '完走！　' + result : result);
-        write('gate-gap',(!sample.courseTime && split.earned >= .05 ? '加速 +' + Number(split.earned.toFixed(1)) + '秒' : '') + gap);
-        feedback.dataset.grade = split.miss ? 'miss' : split.centered ? 'center' : 'pass';
-        until = t + 2.3;
-        feedback.hidden = false;
-        if (motion.matches) feedback.animate([{opacity:0,translate:'0 8px'}, {opacity:1,translate:'0 0'}], { duration:180 });
+    update(sample,effort) {
+      const {courseLeg:leg,courseMiss}=sample;
+      const target=trialNavigation(sample);
+      const event=nextEvent(sample,target,reference.delta,effort);
+      if(event) {
+        const skill=['split','last'].includes(event.cue) ? '' : event.cue==='steady' ? 'steady' :
+          lines.includes(event.cue) ? 'best' : 'guide';
+        if (event.cue==='land') captions.clear();
+        if(event.title)captions.show(event.title,event.detail?1900:1750,'',skill,event.detail);
+        if(event.cue==='split' || event.cue==='steady') {
+          const detail=event.cue==='steady'?'clean':event.title.match(/\d+/)[0];
+          document.dispatchEvent(new CustomEvent('flight-milestone',{detail}));
+        }
+        if(lines.includes(event.cue) || event.cue==='land')
+          pulse.play($('race-time'),event.cue==='finish');
+        document.dispatchEvent(new CustomEvent('trial-cue',{detail:event}));
       }
-      lastLeg = courseLeg;
-      feedback.hidden = t >= until;
-      const target = navigation(sample);
-      if (!target) return;
-      clock.hidden = false;
-      if (target.upcoming && t >= until) {
-        feedback.hidden = false;
-        feedback.dataset.grade = 'ahead';
-        write('gate-grade',turnLabel[target.upcoming]);
-        write('gate-gap','');
-      }
-      const steer = correctionArrow(target);
-      write('ring-next', target.number + '/' + course.gates.length);
-      write('ring-metres',steer + Math.round(target.metres) + ' m');
-      const score = raceSeconds(t,missed,sample.centers);
-      write('race-time', score.toFixed(1) + ' s');
-      clock.style.setProperty('--progress',target.progress);
+      clock.hidden=!!courseMiss || !leg;
+      write('race-time',trialClock(sample).toFixed(2));
+      const straight=target && !target.rounding;
+      const metres=straight ? Math.ceil(target.metres) : 0;
+      const landing=leg===3 && !courseMiss && sample.courseTime==null;
+      write('race-metres',landing ? '着水まで '+Math.ceil(landingSeconds-(sample.t-sample.splits[2].elapsed))+' 秒' : metres ? (leg===1?'往路 ':'残り ')+metres+' m' : '');
+      clock.toggleAttribute('data-stopped',landing);
     },
   };
 }

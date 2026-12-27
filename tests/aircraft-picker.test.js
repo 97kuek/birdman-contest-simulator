@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {bindAircraftPicker} from '../src/presentation/aircraft-picker.js';
 
-test('機体名の左右スワイプは1機ずつ切り替え、短い操作・縦移動・読み込み中の連打は無視する',async t=>{
+function fixture(t) {
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id,{getAttribute(){},setAttribute(){},click(){if(!this.disabled) this.onclick();}});
@@ -13,6 +13,30 @@ test('機体名の左右スワイプは1機ずつ切り替え、短い操作・�
   globalThis.document = {getElementById:element,querySelector:()=>card};
   globalThis.window = new EventTarget();
   globalThis.matchMedia = ()=>({matches:false});
+  return {element,card};
+}
+
+test('聯の読み込み中は種目変更とランキングを止め、成功時も失敗時も操作を戻す',async t=>{
+  const {element}=fixture(t);
+  let pending;
+  bindAircraftPicker('ryukai',()=>true,id=>{
+    assert.equal(id,'ren');
+    return pending.promise;
+  });
+  const controls=['mode-distance','mode-rings','show-ranking'].map(element);
+  for (const success of [false,true]) {
+    pending=Promise.withResolvers();
+    const switching=element('aircraft-prev').onclick();
+    for(const control of controls) assert.equal(control.disabled,true);
+    pending.resolve(success);
+    await switching;
+    for(const control of controls) assert.equal(control.disabled,false);
+    assert.equal(element('aircraft-name').textContent,success?'聯':'竜海');
+  }
+});
+
+test('機体名の左右スワイプは1機ずつ切り替え、短い操作・縦移動・読み込み中の連打は無視する',async t=>{
+  const {element,card}=fixture(t);
   const selected = [];
   const refresh=bindAircraftPicker('ryukai',()=>true,id=>{selected.push(id);return true;});
   function swipe(x,y) {

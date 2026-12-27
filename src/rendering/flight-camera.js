@@ -39,6 +39,7 @@ export function createFlightCamera({
   const attachedViews = new Map([['pilot', followPilot], ['boat', followBoat], ['car', followCar]]);
   let mode = 'aircraft', hasView = false, transition = null;
   let replayPass;
+  const replayFocus = new THREE.Vector3(), opponent = new THREE.Vector3();
   let portraitPanel, framingPickup=false, entryBearing;
   // Hand the orbit back permanently if the player reaches for it.
   const releaseShot = () => { entryBearing = replayPass = undefined; };
@@ -86,12 +87,14 @@ export function createFlightCamera({
     }
   }
 
-  function followPilot(cues, approach = 0) {
+  function followPilot(cues, approach = 0, departure = null) {
     // Keep the lens just ahead of the face and move it with the prone pilot.
     modelBase.worldToLocal(pilotEye.getWorldPosition(eye));
     // Fit the LCD to the same eye height that will be used for this frame.
     const moving = cues && !reduceMotion.matches && !runwayOverview;
+    const rush = reduceMotion.matches || runwayOverview ? null : departure;
     if (moving) eye.y += cues.heave;
+    if (rush) eye.y += rush.heave;
     const shortLandscape = canvas.clientHeight > 0 && canvas.clientHeight <= 500 && camera.aspect > 1;
     const narrowPortrait = camera.aspect <= 1 && canvas.clientWidth <= 600;
     // Fit the visor at the actual eye distance. Shifting forward to lower
@@ -105,8 +108,8 @@ export function createFlightCamera({
       const depth = eye.z - Math.max(panelTop.z, panelBottom.z);
       fitted = Math.max(pilotFov, THREE.MathUtils.radToDeg(2*Math.atan2(halfWidth, .83*camera.aspect*depth)));
     }
-    if (moving && narrowPortrait) fitted += 8 * approach;
-    setAttachedLens(shortLandscape ? (portraitPanel ? 49 : 56) : fitted);
+    if (moving && narrowPortrait && !portraitPanel) fitted += 8 * approach;
+    setAttachedLens((shortLandscape ? (portraitPanel ? 49 : 56) : fitted) + 10.5*(rush?.wide ?? 0));
     let gazeDepression = runwayOverview ? runwayGazeDepression : 0;
     if (displayMount && (shortLandscape || narrowPortrait || !portraitPanel)) {
       // Keep the lower edge of the physical LCD above touch controls and credits.
@@ -117,7 +120,7 @@ export function createFlightCamera({
       const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
       gazeDepression = Math.max(gazeDepression, angleToPanel - Math.atan(screenLimit * Math.tan(halfFov)));
     }
-    placePilotCamera(camera, controls.target, modelBase.matrixWorld, eye, gazeDepression);
+    placePilotCamera(camera, controls.target, modelBase.matrixWorld, eye, gazeDepression + (rush?.dip ?? 0));
     if (moving) {
       focus.set(1,0,0).transformDirection(modelBase.matrixWorld);
       controls.target.addScaledVector(focus,11.14*cues.yaw).addScaledVector(camera.up,11.14*cues.pitch);
@@ -232,13 +235,13 @@ export function createFlightCamera({
     camera.updateMatrixWorld();
   }
 
-  function update(cues, wash, impact, waterShot, approach = 0, gateShot) {
+  function update(cues, wash, impact, waterShot, approach = 0, gateShot, departure = null, ghost = null) {
     if (entryBearing != null && waterShot != null && !reduceMotion.matches) return followEntry(waterShot);
     if (mode === 'pilot' && waterContact()) return startLandingCamera();
     const follow = attachedViews.get(mode);
     if (follow || transition?.orbit) {
       if (mode !== 'pilot') camera.up.copy(horizonUp);
-      if (follow) follow(cues, approach);
+      if (follow) follow(cues, approach, departure);
       else {
         // Rebuild the destination before blending the outgoing boat view.
         camera.position.copy(transition.orbit.eye);
@@ -256,8 +259,9 @@ export function createFlightCamera({
       controls.cursor.copy(modelBase.getWorldPosition(centre));
       // A low, wing-level pass on replay. Rebuild it from flight time
       // so scrubbing is reversible. Manual orbit and zoom always win.
-      if (replayPass && replaying() && !reduceMotion.matches && cues && !transition) {
-        if (gateShot) {
+      if (replayPass && replaying() && cues && !transition) {
+        controls.target.copy(centre).add(replayFocus);
+        if (gateShot && !reduceMotion.matches) {
           // Follow the wings from behind and ease around to see the exit.
           // Reconstruct the same shot when the timeline is scrubbed.
           const turn = THREE.MathUtils.smoothstep(gateShot.elapsed,-1.5,2.5);
@@ -266,11 +270,25 @@ export function createFlightCamera({
           camera.position.set(distance*Math.sin(angle),distance*.14,distance*Math.cos(angle));
           camera.position.transformDirection(facility.matrixWorld).multiplyScalar(distance).add(controls.target);
         } else {
-          const sweep=THREE.MathUtils.smoothstep(cues.time,2,12);
+          const sweep=reduceMotion.matches ? 0 : THREE.MathUtils.smoothstep(cues.time,2,12);
           const angle=.76*sweep, scale=1-.28*sweep;
           const {x,y,z}=replayPass;
           camera.position.set((x*Math.cos(angle)+z*Math.sin(angle))*scale,
-            y*(1-.54*sweep),(z*Math.cos(angle)-x*Math.sin(angle))*scale).add(controls.target);
+            y*(1-.54*sweep),(z*Math.cos(angle)-x*Math.sin(angle))*scale);
+          if (ghost) {
+            // Frame both aircraft while racing side by side. A far-off
+            // rival must never pull the camera away from the pilot.
+            opponent.set(ghost.right,ghost.height,-ghost.forward);
+            facility.localToWorld(opponent).sub(centre);
+            const gap=opponent.length();
+            const weight=1-THREE.MathUtils.smoothstep(gap,46,95);
+            controls.target.addScaledVector(opponent,.5*weight);
+            const halfAngle = Math.tan(camera.fov*Math.PI/360)*Math.min(1,camera.aspect);
+            const fit = (framingSpan+gap)*.58/halfAngle;
+            const distance = camera.position.length();
+            if (fit>distance) camera.position.setLength(THREE.MathUtils.lerp(distance,fit,weight));
+          }
+          camera.position.add(controls.target);
         }
       }
       controls.update();
@@ -340,12 +358,15 @@ export function createFlightCamera({
     }
     update();
     if (!attached) defaultRange = camera.position.distanceTo(controls.target);
+    // Capture the aircraft view before the blend restores the outgoing boat view.
+    if (mode === 'aircraft' && replaying()) {
+      replayPass = camera.position.clone().sub(controls.target);
+      replayFocus.copy(controls.target).sub(modelBase.getWorldPosition(centre));
+    }
     if (from) {
       transition = { from, start: performance.now(), destinationFov: camera.fov, orbit: attached ? null : captureView() };
       blendView();
     }
-    if (mode==='aircraft' && replaying() && !from && !reduceMotion.matches)
-      replayPass=camera.position.clone().sub(controls.target);
     onViewChange(mode, attached);
   }
 
@@ -404,11 +425,12 @@ export function createFlightCamera({
     const factor = orbitScale / previousScale;
     defaultRange *= factor;
     if (factor === 1) return;
-    // Fit the wing span after rotation while retaining the user's orbit and zoom.
-    if (transition?.orbit) {
-      const { eye, focus } = transition.orbit;
-      eye.sub(focus).multiplyScalar(factor).add(focus);
-    } else zoom(factor);
+    // A resize should scale the current orbit without releasing the replay shot.
+    replayPass?.multiplyScalar(factor);
+    const eye = transition?.orbit?.eye ?? camera.position;
+    const focus = transition?.orbit?.focus ?? controls.target;
+    eye.sub(focus).multiplyScalar(factor).add(focus);
+    if (!transition) controls.update();
   }
 
   function moveCamera(delta) {

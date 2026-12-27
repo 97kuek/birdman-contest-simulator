@@ -104,6 +104,8 @@ export function teamSound(context, load) {
     },
     milestone(mark) {
       if (stage !== 'flight') return;
+      if (mark === 'return') cue('clap', .34);
+      if (mark === 'last') cue('roar', .36);
       if (mark === 'perfect') cue('roar', .56);
       if (mark === 'clean') cue('clap',.25);
       if (mark === '100' || mark === '200') cue('clap',mark === '100' ? .39 : .49);

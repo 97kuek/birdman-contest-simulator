@@ -30,16 +30,10 @@
   <section id="startup" aria-label="飛行準備">
     <div class="startup-info">
       <div class="start-lockup">
-        <img src="./src/presentation/glide.svg" alt="" width="96" height="96" fetchpriority="high">
-        <div><span aria-hidden="true">BIWA GLIDE</span><strong>びわ湖グライド</strong></div>
+        <img src="./src/presentation/biwa-glide.webp" alt="びわ湖グライド" width="1232" height="252" fetchpriority="high">
       </div>
       <div class="start-route" aria-hidden="true">
-        <div class="start-trail">
-          <svg viewBox="0 0 92 44" fill="currentColor">
-            <path d="M1 20 39 11 49 11 91 19 91 22 50 18 47 24 46 33 57 36 57 39 46 38 45 43 43 38 31 39 31 36 42 33 41 24 38 18 1 23Z"/>
-            <path fill="#ff9842" d="M39 13q5-14 10 0l-1 6h-8z"/>
-          </svg>
-        </div>
+        <div class="start-trail"></div>
       </div>
       <div class="startup-status">
         <span id="startup-message" role="status">飛行準備中</span>
@@ -51,14 +45,14 @@
   <header class="topbar" inert>
     <div class="shot-tag" aria-hidden="true"><span>リプレイ</span><i></i></div>
     <div class="brand">
-      <img class="flight-mark" src="./src/presentation/glide.svg" alt=""><div><h1>びわ湖グライド</h1><span class="broadcast-class"><span id="broadcast-division">滑空機部門</span> <b>／</b> <span id="broadcast-team">東京理科大学・鳥科</span></span></div></div>
+      <img class="flight-mark" src="./src/presentation/biwa-glide.webp" alt="" width="1232" height="252"><div><h1>びわ湖グライド</h1><span class="broadcast-class"><span id="broadcast-division">滑空機部門</span> <b>／</b> <span id="broadcast-team">東京理科大学・鳥科</span></span></div></div>
   </header>
   <div id="sound-options" popover aria-label="設定">
     <h2>設定 <small id="pause-note">一時停止中</small><button popovertarget="sound-options" popovertargetaction="hide" aria-label="設定を閉じる">×</button></h2>
     <label><input id="menu-music" type="checkbox" checked><span>BGM</span></label>
     <label><input id="menu-effects" type="checkbox" checked><span>操作音・歓声・実況</span></label>
     <label><input id="instrument-audio" type="checkbox" checked><span>計器の電子音<small>速度のずれ・失速・低高度をお知らせ</small></span></label>
-    <label><input id="environment-audio" type="checkbox" checked><span>環境音<small><span id="ambient-description">波、風切り音、助走、着水、追走艇</span></small></span></label>
+    <label><input id="environment-audio" type="checkbox" checked><span>環境音<small><span id="ambient-description">波、風切り音、助走、着水、エンジン音</span></small></span></label>
     <details class="key-guide">
       <summary>キーボード操作</summary>
       <dl>
@@ -69,9 +63,7 @@
         <dt>左・右に旋回</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
         <dt>リプレイで1秒戻る・進む</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd>
         <dt>リプレイを閉じる</dt><dd><kbd>Esc</kbd></dd>
-<!-- powered-preview -->
         <dt>漕ぐ強さ（聯）</dt><dd><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dd>
-<!-- end-powered-preview -->
       </dl>
     </details>
     <div id="mobile-input-settings" hidden>
@@ -80,8 +72,8 @@
     </div>
     <details class="notice">
       <summary>プライバシーポリシー</summary>
-      <p>設定、機体の設計、スタンプと飛行履歴はこのブラウザに保存されます。対戦の名前と結果はその場限りです。</p>
-      <p>ランキングで公開すると、ニックネーム、記録、機体、飛行条件、日時をサーバーに保存します。名前と記録、日時は他の人にも表示されます。記録の照合には1年間有効な識別用Cookieを使います。</p>
+      <p>設定、機体の設計、スタンプと飛行履歴はこのブラウザに保存されます。聯では自己ベストの飛行経路も端末に保存します。対戦の名前と結果はその場限りです。</p>
+      <p>ランキングで公開すると、ニックネーム、記録、機体、飛行条件、日時をサーバーに保存します。名前と記録、日時は他の人にも表示されます。タイムトライアルで「ゴーストも公開」を選ぶと、青旗間の位置と姿勢を保存し、ほかの人が対戦に使えます。記録の照合には1年間有効な識別用Cookieを使います。</p>
       <p>サイトデータの消去で端末の記録とCookieが消えます。公開済みの記録は残ります。配信とランキングの保存には<a href="https://www.cloudflare.com/ja-jp/privacypolicy/" target="_blank" rel="noreferrer">Cloudflare</a>を利用しています。</p>
     </details>
     <details class="notice">
@@ -90,13 +82,6 @@
     </details>
     <button id="open-sources" aria-haspopup="dialog">機体の資料・出典</button>
   </div>
-<!-- powered-preview -->
-  <dialog id="courses" aria-labelledby="courses-title">
-    <div class="dialog-top"><h2 id="courses-title">風の輪</h2><span id="course-count"></span><button id="close-courses" aria-label="閉じる"><i data-icon="close"></i></button></div>
-    <div id="course-list"></div>
-    <small>輪の内側半分で1秒短縮。連続で中心を通るほど加速が回復します。外すと5秒加算。</small>
-  </dialog>
-<!-- end-powered-preview -->
   <dialog id="share-dialog" aria-labelledby="share-title">
     <div class="dialog-top"><h2 id="share-title">記録を共有</h2><button aria-label="閉じる"><i data-icon="close"></i></button></div>
     <textarea id="share-copy" rows="4" readonly aria-label="共有する記録"></textarea>
@@ -141,6 +126,7 @@
       <label id="pilot-name-label" hidden>
         <input id="pilot-name" aria-label="公開ニックネーム" maxlength="24" placeholder="ニックネーム（12文字まで）" autocomplete="nickname" spellcheck="false" aria-describedby="ranking-status">
       </label>
+      <label class="ghost-opt" id="ghost-opt" hidden><input type="checkbox" id="share-ghost">ゴーストも公開</label>
       <button id="submit-ranking" type="submit"></button>
     </form>
     <p id="ranking-status" role="status" hidden></p>
@@ -159,24 +145,21 @@
           <div id="flight-help" hidden>
             <div class="flight-speed">巡航 <strong id="cruise-band"></strong></div>
             <div class="pitch-pair">
-              <span><b>↑</b><b>上へ</b>機首下げ・加速</span>
-              <span><b>↓</b><b>下へ</b>機首上げ・減速</span>
+              <span><b>↑</b><b>上へ</b>機首を下げる<small>加速</small></span>
+              <span><b>↓</b><b>下へ</b>機首を上げる<small>減速</small></span>
             </div>
+            <div id="turn-help" hidden><div><strong>左右で旋回</strong>逆に少し入れて水平へ</div><div><strong>温存</strong>スタミナを回復</div><div><strong>青旗に戻ったら</strong>18秒以内に着水</div></div>
             <div class="gate-rule">1輪 100点　中心なら 120点</div>
           </div>
           <nav class="view-switch" aria-label="カメラ視点">
             <button data-view="pilot" aria-pressed="false">操縦席</button>
-            <button id="observer-camera" data-view="boat" aria-pressed="false">追走艇</button>
+            <button id="observer-camera" data-view="boat" aria-pressed="false">ボートマン</button>
             <button data-view="aircraft" aria-pressed="true">俯瞰</button>
           </nav>
           <div class="camera-tools camera-lens" role="group" aria-label="視点の調整">
             <button id="zoom-out" title="縮小" aria-label="縮小"><i data-icon="minus"></i></button>
-            <button id="camera-reset" title="視点を戻す" aria-label="現在の視点に戻す">標準に戻す</button>
+            <button id="camera-reset" title="視点を戻す" aria-label="現在の視点に戻す">リセット</button>
             <button id="zoom-in" title="拡大" aria-label="拡大"><i data-icon="plus"></i></button>
-          </div>
-          <div class="camera-tools" id="pedal-modes" hidden>
-          <button type="button" data-watts="0" aria-keyshortcuts="1" aria-pressed="false"><kbd>1</kbd>停止</button>
-          <button type="button" data-watts="203" aria-keyshortcuts="2" aria-pressed="true"><kbd>2</kbd>巡航</button>
           </div>
           <div class="menu-actions">
             <button id="sound-settings" popovertarget="sound-options"><i data-icon="settings"></i>設定</button>
@@ -195,13 +178,14 @@
           </div>
           <span class="heading-tip"><span>← → で調整</span><span>左右にスワイプ</span></span>
         </div>
-        <div id="pilot-guide" hidden>
+        <div id="pilot-guide">
+          <div id="course-brief" hidden><strong id="course-name"></strong></div>
           <span>↓ 機首上げ　↑ 機首下げ　← → 旋回</span>
           <span>下に引くと機首上げ　左右で旋回</span>
-          <span>手前に起こすと機首上げ　左右で旋回</span>
         </div>
         <button id="confirm-heading" aria-keyshortcuts="Space"><span class="keyboard-launch"><kbd>Space</kbd> で発進</span><span class="swipe-launch">発進</span><i aria-hidden="true"></i></button>
       </div>
+      <button id="skip-transport" aria-keyshortcuts="Space" aria-label="搬入をスキップしてプラットホームへ" hidden><kbd>Space</kbd>プラットホームへ<i aria-hidden="true"></i></button>
       <div id="drag-stick" hidden aria-hidden="true"><i></i></div>
       <span id="drag-hint" aria-hidden="true">指を少し動かして微調整</span>
       <div id="touch-controls">
@@ -221,16 +205,21 @@
         </div>
       </div>
       <div id="pedal-controls" role="group" aria-label="漕ぐ強さ" hidden>
-        <div class="pedal-options">
-          <button type="button" data-watts="300" aria-keyshortcuts="3" aria-pressed="false"><kbd>3</kbd><span id="pedal-label">加速</span><span id="sprint-left"></span></button>
+        <div class="sprint-meter" role="meter" aria-label="スタミナ" aria-valuemin="0" aria-valuemax="100" id="sprint-meter">
+          <i></i><span id="sprint-left"></span>
+        </div>
+        <div class="pedal-options" id="pedal-modes">
+          <button type="button" data-pedal="rest" aria-keyshortcuts="1" aria-pressed="false"><kbd>1</kbd>温存</button>
+          <button type="button" data-pedal="cruise" aria-keyshortcuts="2" aria-pressed="true"><kbd>2</kbd>巡航</button>
+          <button type="button" data-pedal="sprint" aria-keyshortcuts="3" aria-pressed="false"><kbd>3</kbd>加速</button>
         </div>
       </div>
-      <div id="ring-hud" role="group" aria-label="次の輪" hidden><strong id="ring-next"></strong><span id="ring-metres"></span><small id="race-time"></small><i></i></div>
-      <div id="course-brief" hidden><strong id="course-name"></strong><small id="course-tip"></small></div>
-      <div id="gate-feedback" role="status" hidden><strong id="gate-grade"></strong><small id="gate-gap"></small></div>
+      <div id="course-pins" aria-hidden="true" hidden><i></i></div>
+      <div id="race-hud" role="group" aria-label="タイムトライアル" hidden><div class="trial-clock"><b id="race-time"></b><small>秒</small><span id="race-metres"></span></div></div>
+
       <div id="turn-name" hidden></div>
       <div id="launch-call" role="status" hidden><small id="call-speaker" hidden></small><strong id="call-text"></strong></div>
-      <div id="commentary" role="status" hidden><span id="commentary-text"></span></div>
+      <div id="commentary" role="status" hidden><canvas id="coach-face" width="256" height="256" aria-hidden="true"></canvas><span id="coach-role">ボートマン</span><span id="commentary-text"></span><small id="commentary-detail" hidden></small></div>
       <div id="loading" role="status" hidden></div>
       <div class="scene-foot"><div class="place"><i data-icon="pin"></i><span id="venue-caption">彦根・松原湖岸</span></div><button type="button" id="map-credit" class="map-credit" aria-haspopup="dialog">地形・写真・水域：国土地理院／国土数値情報</button></div>
 
@@ -246,7 +235,6 @@
       <button type="button" id="new-stamp" aria-haspopup="dialog" hidden></button>
       <div id="standings" hidden></div>
       <div class="result-actions">
-        <button class="primary" id="next-course" hidden></button>
         <button class="primary" id="retry">再挑戦</button>
         <button id="return-to-setup">機体を変更</button>
         <button id="result-replay">リプレイ</button>
@@ -301,6 +289,7 @@
             <label><input type="radio" id="mode-distance" name="flight-mode" value="distance" checked><span>距離飛行</span></label>
             <label><input type="radio" id="mode-rings" name="flight-mode" value="rings"><span>輪くぐり</span></label>
           </div>
+          <strong id="trial-name" hidden></strong>
           <select id="difficulty" name="difficulty" aria-label="難易度">
             <option value="easy">初級　弱い風</option>
             <option value="normal">中級　変わる風</option>
@@ -314,7 +303,6 @@
             <span data-sky="rain" hidden><i data-icon="rain"></i>小雨</span>
             <span data-sky="night" hidden><i data-icon="moon"></i>夜</span>
           </span>
-          <button id="pick-course" type="button" hidden aria-haspopup="dialog"></button>
         </div>
         <div class="setup-summary" id="setup-summary">
           <button id="create-glider" type="button" aria-haspopup="dialog">機体設計</button>
@@ -328,30 +316,41 @@
     </aside>
   </main>
   <dialog id="source-dialog" aria-labelledby="source-title"><div class="dialog-top"><h2 id="source-title">資料・出典</h2><button id="close-sources" aria-label="閉じる"><i data-icon="close"></i></button></div>
-    <h3>竜海 · 東京理科大学</h3><p>鳥科の2025年機「竜海」の三面図をもとに再構成。主翼の桁とリブ、透明機首のフレーム、伏臥姿勢のパイロットと操縦グリップ、胴体の塗り分け、風向ベーンも造形しています。操縦席の液晶はピトー管の向きを考慮した対気速度と、気圧・低空の超音波測距を組み合わせた推定高度を表示します。電子音の音程と間隔は鳥科の25代引継ぎ資料に基づき、速度の切替値は飛行ログから近似しました。鳥科の資料で確認できる操縦者への通知は電子音です。速度・高度や風向を表示する液晶はゲーム用です。追走艇の形状・航路もシミュレーター用に設定しました。断面・外装・内部構造はいずれも写真と図面をもとにした近似を含みます。</p><a href="https://torica-tus.com/2025/11/14/2025/" target="_blank" rel="noreferrer">鳥科の実機資料と三面図 ↗</a>
-    <p><a href="https://github.com/torica-org/26th_Electronics/tree/1c47e73979fb83a245cf1c0f7e0d85b7a62a73d7/25th電装の解説" target="_blank" rel="noreferrer">鳥科の25代電装資料 ↗</a></p>
-    <h3>QX-25 · 九州大学</h3><p>2025年機の三面図に沿って主翼、胴体、格納式補助脚、水平尾翼とラダーを造形しました。実機はエレベーターと前後の体重移動を使い分けます。ゲームでは同じ前後入力で両方を操作します。図面のエレベーターは上下10°、ラダーは左右17°。空力係数と舵の効きは推定です。液晶には計算した対気速度と湖面からの高さを表示し、電子音でも伝えます。補助員はパイロットの記述に合わせて胴体付近に配置し、シャツの配色は大学が公開した集合写真を参考にしました。</p>
-    <p><a href="https://www.q-birdman.jp/history/images/qx-25.pdf" target="_blank" rel="noreferrer">九州大学の三面図・主要諸元 ↗</a>　<a href="https://www.youtube.com/watch?v=SFUEIepMicU" target="_blank" rel="noreferrer">QX-25の大会公式映像 ↗</a>　<a href="https://kikin.kyushu-u.ac.jp/outline/pamphlet_view.php?cId=161&amp;year=2025" target="_blank" rel="noreferrer">九大チームの写真 ↗</a></p>
+    <section><h3>竜海 · 東京理科大学</h3>
+      <p>鳥科の2025年機。三面図と写真から機体を再現し、電装資料と飛行ログから速度の合図音を設定しました。液晶はゲーム用です。</p>
+      <div><a href="https://torica-tus.com/2025/11/14/2025/" target="_blank" rel="noreferrer">鳥科の実機資料と三面図 ↗</a><a href="https://github.com/torica-org/26th_Electronics/tree/1c47e73979fb83a245cf1c0f7e0d85b7a62a73d7/25th電装の解説" target="_blank" rel="noreferrer">鳥科の25代電装資料 ↗</a></div>
+    </section>
+    <section><h3>QX-25 · 九州大学</h3>
+      <p>2025年機。実機では別々に操作する昇降舵と体重移動を、ゲームでは上下の入力にまとめています。</p>
+      <div><a href="https://www.q-birdman.jp/history/images/qx-25.pdf" target="_blank" rel="noreferrer">九州大学の三面図・主要諸元 ↗</a><a href="https://www.youtube.com/watch?v=SFUEIepMicU" target="_blank" rel="noreferrer">QX-25の大会公式映像 ↗</a><a href="https://kikin.kyushu-u.ac.jp/outline/pamphlet_view.php?cId=161&amp;year=2025" target="_blank" rel="noreferrer">九大チームの写真 ↗</a></div>
+    </section>
+    <section><h3>聯 · 東北大学 Windnauts</h3>
+      <p>2023年機。翼幅32.2 m、設計巡航速度7.2 m/s、必要出力203 W。GPS表示、スタミナ、ボートマンの助言はゲーム独自の設定です。</p>
+      <div><a href="https://www.ifs.tohoku.ac.jp/~Boeing/ppt/20231214/5_Windnauts_2022-23.pdf#page=20" target="_blank" rel="noreferrer">Windnautsの三面図と巡航設計値 ↗</a></div>
+    </section>
+    <section><h3>自作滑空機</h3>
+      <p>翼の寸法と搭乗位置で、重さや重心、翼のたわみが変わる架空の練習機です。</p>
+      <div><a href="https://github.com/97kuek/birdman-contest-simulator/blob/main/docs/trainer.md" target="_blank" rel="noreferrer">設計方法と計算の根拠 ↗</a></div>
+    </section>
+    <section><h3>松原湖岸 · 滋賀県彦根市</h3>
+      <p>地形・航空写真は国土地理院、水域は国土数値情報を使用。樹木や波は推定し、遠くの山は高さを強調しました。陸地の上空に入ると失格です。</p>
+      <div><a href="https://maps.gsi.go.jp/#16/35.294222/136.254333/" target="_blank" rel="noreferrer">松原湖岸の地理院地図 ↗</a><a href="./terrain/source.md" target="_blank">使用データの詳細 ↗</a></div>
+    </section>
+    <section><h3>プラットホーム</h3>
+      <p>水面から10 m、助走路10 m、勾配3.5°。台の向きや翼持ちの動きは映像からの推定です。</p>
+      <div><a href="https://www.ytv.co.jp/birdman/about/" target="_blank" rel="noreferrer">読売テレビの大会概要 ↗</a><a href="https://jhf.hangpara.or.jp/jhfreport/pdf/jhfreport_247.pdf#page=7" target="_blank" rel="noreferrer">風上に向けた発進例（JHF・2024年）↗</a><a href="https://www.mae.nagoya-u.ac.jp/ja/graduate/nuae/boeing/projects/2018/AirCraft.pdf#page=5" target="_blank" rel="noreferrer">プラットホームの俯瞰写真 ↗</a></div>
+    </section>
+    <section><h3>主翼と飛行モデル</h3>
+      <p>竜海は鳥科の訓練用モデルを参考にしています。主翼の破断判定はゲーム用に定常荷重時の曲げモーメントの3倍としました。実機の限界値は未確認です。</p>
+      <div><a href="https://github.com/97kuek/birdman-contest-simulator/blob/main/docs/wing-structure.md" target="_blank" rel="noreferrer">荷重試験・たわみの比較・計算条件 ↗</a><a href="https://github.com/97kuek/birdman-contest-simulator/blob/main/docs/tatsumi-release.md" target="_blank" rel="noreferrer">竜海の離台姿勢・体重移動と実機ログ ↗</a><a href="./opening.html" target="_blank" rel="noopener">大会映像と離台後3秒を見比べる ↗</a><a href="https://www.youtube.com/watch?v=brdhsnknoKs&amp;t=123s" target="_blank" rel="noreferrer">大会公式映像 ↗</a><a href="https://github.com/torica-org/25th_Analysis/blob/115723c24ce9e64c07c79215770acc7559518d42/flightDataPlot/src/2025_Tatsumi.csv" target="_blank" rel="noreferrer">鳥科の飛行ログ ↗</a><a href="https://github.com/Kimama-2005/torica-sim2025-unity/blob/3bddd0106db223ed864c4938ef3194a9af173682/TORICA%20sim%20Develop/Assets/Tatsumi.csv" target="_blank" rel="noreferrer">訓練用モデルの係数 ↗</a></div>
+    </section>
+    <section><h3>音楽と効果音</h3>
+      <p>Gabriel Gundacker『Unofficial Wii Sports Soundtrack』より「Wii Croquet」「Wii Curling」「Wii Volleyball」「Wii Snorkeling」を抜粋・ループ編集。<br>下記の録音はCC0です。実況・掛け声・歓声・雨音・操作音などはゲーム用に生成しました。</p>
+      <div><a href="https://freesound.org/people/nomadas/sounds/690161/" target="_blank" rel="noreferrer">船外機 · nomadas ↗</a><a href="https://freesound.org/people/pflanigan/sounds/390287/" target="_blank" rel="noreferrer">湖岸 · pflanigan ↗</a><a href="https://freesound.org/people/sillygrizzlies/sounds/635059/" target="_blank" rel="noreferrer">木の階段を走る靴音 · sillygrizzlies ↗</a><a href="https://freesound.org/people/timgormly/sounds/148317/" target="_blank" rel="noreferrer">着水音 · timgormly ↗</a></div>
+    </section>
 <!-- powered-preview -->
-    <h3>聯 · 東北大学 Windnauts</h3><p>2023年の人力プロペラ機「聯」は、翼幅32.2 m、設計巡航速度7.2 m/s、必要出力203 W。ゲームでは上下キーで水平尾翼、左右キーでラダーを操縦します。数字キーか画面のボタンでペースを選べます。操縦席の端末はチームの公開資料を参考に造形しました。湖上に浮かぶ「風の輪」、GPSの画面表示、脚の余力と伴走艇の助言はゲーム用です。GPSの地図は飛行判定と同じ湖岸線を表示します。</p>
-    <p><a href="https://www.ifs.tohoku.ac.jp/~Boeing/ppt/20231214/5_Windnauts_2022-23.pdf#page=20" target="_blank" rel="noreferrer">Windnautsの三面図と巡航設計値 ↗</a></p>
+    <a href="./cruise.html">人力プロペラ機の巡航試験 →</a>
 <!-- end-powered-preview -->
-    <h3>自作滑空機</h3><p>組立場で設計できる架空の練習機です。主翼や尾翼の寸法、搭乗位置に応じて質量・重心・たわみ・空気力を計算します。</p><a href="https://github.com/97kuek/birdman-contest-simulator/blob/main/docs/trainer.md" target="_blank" rel="noreferrer">設計方法と計算の根拠 ↗</a>
-    <h3>音</h3>
-    <p>BGM　Gabriel Gundacker<br>「Wii Croquet」「Wii Curling」「Wii Volleyball」「Wii Snorkeling」<br>『Unofficial Wii Sports Soundtrack』収録。ゲーム用に抜粋し、音量とループを調整しています。</p>
-    <p>波音は琵琶湖で収録された環境音です。助走と着水には別収録の効果音を用い、風切り音は対気速度に応じて合成しています。追走艇にはロワール川で収録された船外機の音を用いています。チームの掛け声、英語の実況、雨音、機体のきしみ、拍手、歓声、発進の合図、操作音と記録発表の音は、このゲーム用に生成しました。</p>
-    <p>録音素材（CC0）　<a href="https://freesound.org/people/nomadas/sounds/690161/" target="_blank" rel="noreferrer">船外機 · nomadas ↗</a>　<a href="https://freesound.org/people/pflanigan/sounds/390287/" target="_blank" rel="noreferrer">湖岸 · pflanigan ↗</a>　<a href="https://freesound.org/people/sillygrizzlies/sounds/635059/" target="_blank" rel="noreferrer">木の階段を走る靴音 · sillygrizzlies ↗</a>　<a href="https://freesound.org/people/timgormly/sounds/148317/" target="_blank" rel="noreferrer">着水音 · timgormly ↗</a></p>
-<!-- powered-preview -->
-    <h3>人力プロペラ機の巡航試験</h3><a href="./cruise.html">聯とSkyronでペダル出力を変えてみる →</a>
-<!-- end-powered-preview -->
-    <h3>松原湖岸・湖面</h3><p>飛行地点は滋賀県彦根市の松原湖岸です。地形・航空写真には国土地理院、水域には国土数値情報のデータを使用しています。プラットフォーム近くの湖岸と河口には水域の輪郭を使った地形メッシュと高解像度の航空写真を重ねています。樹木の位置・形は推定です。遠方の山は見やすいように高さを強調しています。湖上の艇やイルカ、気球はゲーム内の演出です。湖面は風向に沿う波、空と湖岸の反射、浅瀬の色と着水の波紋を描きます。波高は仮定し、飛距離は平均湖面で計測します。</p><a href="https://maps.gsi.go.jp/#16/35.294222/136.254333/" target="_blank" rel="noreferrer">松原湖岸の地理院地図 ↗</a>　<a href="./terrain/source.md" target="_blank">使用データの詳細 ↗</a>
-    <h3>主翼の構造</h3><p>引き起こしや突風を受けると、左右の主翼が荷重に応じてしなり、ねじれが揚力に影響します。竜海とQX-25の定常時の翼端たわみは、それぞれの三面図に合わせました。九大が公表した荷重試験は1.5 Gです。ゲームでは翼根の曲げモーメントが定常時の3倍に達すると破断と判定します。実機の破断荷重は確認されていません。</p>
-    <p><a href="https://github.com/97kuek/birdman-contest-simulator/blob/main/docs/wing-structure.md" target="_blank" rel="noreferrer">荷重試験・たわみの比較・計算条件 ↗</a> · <a href="https://github.com/97kuek/birdman-contest-simulator/blob/main/docs/tatsumi-release.md" target="_blank" rel="noreferrer">竜海の離台姿勢・体重移動と実機ログ ↗</a> · <a href="./opening.html" target="_blank" rel="noopener">大会映像と離台後3秒を見比べる ↗</a></p>
-    <h3>飛行モデル</h3><p>竜海は全備質量100 kg、QX-25は117 kg。台の正面へ標準の力で台端まで押すと、離台時の対地速度は8 m/sです。竜海では鳥科の訓練用モデルの空力係数を使い、主翼・尾翼の空気力とピッチ運動を計算します。昼は湖から岸へ吹く湖風、夜は岸から湖へ吹く陸風を想定しています。難易度を上げると背景風も突風も強まります。距離飛行では同じ時間帯・難易度の風を固定し、輪くぐりでは難易度ごとに全員が同じ風で飛びます。日本時間の午前0時に風とランキングが切り替わります。対戦中は最後の人まで同じ風です。輪の内側を胴体が通ると100点、中心に近いほど最大20点を加算します。リプレイはその試技の風を再現します。対地速度から風速を引いた対気速度で揚力・抗力を計算します。主翼が水面に近づくと誘導抗力が減り、尾翼への吹き下ろしも変わります。竜海では左右キーがラダーを左右10°動かし、離すと中立になります。鳥科の訓練モデルの係数で、ラダー・横滑り・機体の回転による横力とモーメントを計算します。三面図の設計舵角は左右20°です。サーボの遅れは未計測のため、舵角は指令に即応させています。竜海の比較用の基準機はGPS由来のコースと推定体重移動を使います。滑空機部門の記録は離台点から最初の接水時の機体最後尾までの水平距離です。</p>
-    <p>竜海の映像では2:03〜2:04に離台し、2:58〜2:59に着水。ログでは離台後約33秒に、実機は約290 m先を高度約2.6 mで飛んでいました。</p>
-    <a href="https://www.youtube.com/watch?v=brdhsnknoKs&amp;t=123s" target="_blank" rel="noreferrer">大会公式映像 ↗</a>　<a href="https://github.com/torica-org/25th_Analysis/blob/115723c24ce9e64c07c79215770acc7559518d42/flightDataPlot/src/2025_Tatsumi.csv" target="_blank" rel="noreferrer">鳥科の飛行ログ ↗</a>　<a href="https://github.com/Kimama-2005/torica-sim2025-unity/blob/3bddd0106db223ed864c4938ef3194a9af173682/TORICA%20sim%20Develop/Assets/Tatsumi.csv" target="_blank" rel="noreferrer">訓練用モデルの係数 ↗</a>
-    <h3>ゲーム内の飛行区域</h3><p>松原湖岸の水域データをもとに、陸地上空を飛行禁止区域としています。機体が区域に入ると、その試技は失格です。</p>
-    <h3>プラットフォーム</h3><p>大会規定の水面上10 m、助走路10 m、勾配3.5°を使用。大会公式映像の青緑のシャツと3人の配置を参考に翼持ちと胴体担当を造形しました。支持位置・歩幅・手を離した後の姿勢は近似です。固定した扇形の台の上で機体の向きと離台点を変えます。左右30°は比較用の設定範囲です。2025年の許容角と竜海の台上の機首角は未確認です。開き角・足場・配置方位は近似です。公式の竜海の映像（1:59〜2:01）で、機体の後ろに赤・黄の旗状の布が見えます。作業床脇の配置は名古屋大学の大会写真を参考にしました。用途と寸法は未確認で、風への反応はゲームでの近似です。大会概要の寸法は2026年版を参照しています。鳥科のGPSで離台をまたぐ約1.1秒の対地進行方位は北から時計回りに約304°です。</p><a href="https://www.ytv.co.jp/birdman/about/" target="_blank" rel="noreferrer">読売テレビの大会概要 ↗</a>　<a href="https://jhf.hangpara.or.jp/jhfreport/pdf/jhfreport_247.pdf#page=7" target="_blank" rel="noreferrer">風上に向けた発進例（JHF・2024年）↗</a>　<a href="https://www.mae.nagoya-u.ac.jp/ja/graduate/nuae/boeing/projects/2018/AirCraft.pdf#page=5" target="_blank" rel="noreferrer">プラットフォームの俯瞰写真 ↗</a>
   </dialog>
   <script>
     // Keep recovery available even when a module cannot be downloaded.

@@ -4,7 +4,7 @@ import { cruiseBand } from '../domain/glide-state.js';
 import { dailyCourse } from '../domain/glide-rings.js';
 import { skyAt } from '../application/forecast.js';
 import { setupCompetition } from './competition.js';
-import { navigation, reserveCapacityJ } from '../domain/ren-practice.js';
+import { stamina } from '../domain/ren-practice.js';
 import { createRaceCommentary } from '../application/race-commentary.js';
 import { setupLakeGames } from './lake-games.js';
 import { glideSkills, flareWindow, skillQuiet } from '../application/glide-skills.js';
@@ -12,6 +12,7 @@ import { landingBeat, landingClock } from '../application/lake-games.js';
 import { launchCue, retryStart, spinCue, wingShot } from '../application/launch-sequence.js';
 import { FlightRecords } from '../application/flight-records.js';
 import { decisiveMoment } from '../application/glide-moment.js';
+import { trialReview } from '../application/trial-review.js';
 import { replayNote } from './replay-note.js';
 import { showRecordBoard } from './record-board.js';
 import { byId as $ } from './dom.js';
@@ -35,9 +36,10 @@ function advanceTimer(timer, now) {
   return timer.seconds;
 }
 
-let ringMode = new URLSearchParams(globalThis.location?.search).get('rings') === '1';
+export const previewGhost = import.meta.env?.DEV && new URLSearchParams(location.search).get('ghost') === '1';
+let ringMode = !previewGhost && new URLSearchParams(globalThis.location?.search).get('rings') === '1';
 let distanceSky = skyAt();
-const sky = () => ringMode ? 'day' : distanceSky;
+const sky = () => ringMode || previewGhost ? 'day' : distanceSky;
 export function selectedWeather() {
   return sky() + '-' + $('difficulty').value;
 }
@@ -48,7 +50,6 @@ export function setupTrials({
   selectAircraft, setLaunchState, workshop,
   crewTime,
   crewAnswer,
-  distanceToBoat,
   makeTrail, makeDistanceMarks,
   setView,
   view,
@@ -56,7 +57,11 @@ export function setupTrials({
   sceneSeconds, flightClock,
   playSplash, createGlideCourse,
 }) {
-  const competition = setupCompetition();
+  const captions = setupCaptions();
+  const competition = setupCompetition(captions,()=>{
+    if (screen==='setup') $('launch').click();
+    else aim(true);
+  });
   const distanceRecords = new FlightRecords(() => window.localStorage);
   let ringGame, ringRecords, glideCourse, records;
   function selectMode(rings) {
@@ -75,26 +80,26 @@ export function setupTrials({
   const games = setupLakeGames(distanceRecords, () => {
     changeConditions(0);
     aim(true);
-  }, returnToSetup, () => ({ aircraftId:session.aircraftId, weather:session.weather, activity:session.activity }));
+  }, returnToSetup, () => ({ aircraftId:session.aircraftId, weather:session.weather, activity:session.aircraftId==='ren' ? 'trial' : session.activity }));
   let reaction, distanceMarks, daily, turnNumber = 0;
   let screen = 'setup';
-  let countdown, active, landing, ruling, review, finishRun, quickRetry;
+  let countdown, active, landing, ruling, review, quickRetry;
   // The session owns the history. Only the displayed attempt owns a GPU trail.
   let transfer;
   let trail, resultRecord, waterRun, atWater = false;
-  const captions = setupCaptions();
   const shownControls = new Set();
   function inputMode() {
     return globalThis.matchMedia?.('(any-pointer: coarse)').matches ? 'touch' : 'keys';
   }
   function introducePitch() {
-    if (competition.rings || view() !== 'pilot') return;
+    if (view() !== 'pilot') return;
     const mode = inputMode();
-    if (!games.match && shownControls.has(mode)) return;
-    if (!games.match) shownControls.add(mode);
-    active.lesson = !glideCourse && !games.match && session.weather.endsWith('-easy');
+    const lessonKey = session.aircraftId+mode;
+    if (!games.match && shownControls.has(lessonKey)) return;
+    if (!games.match) shownControls.add(lessonKey);
+    active.lesson = !competition.timed && !glideCourse && !games.match && session.weather.endsWith('-easy');
     const hint = {keys:'↓ で機首を上げる　↑ で下げる',touch:'指を下に引くと機首が上がる'};
-    captions.show(hint[mode],1700,'','guide');
+    captions.show(competition.timed ? (mode==='keys'?'← → で旋回　3 で加速':'左右にドラッグして旋回') : hint[mode],1700,'','guide');
   }
   const advanceToInputTime = () => tick(flightClock.now());
   const pedals = bindPedalControls(advanceToInputTime);
@@ -118,7 +123,7 @@ export function setupTrials({
     }
     screen = name;
     competition.stage(name);
-    games.stage(name);
+    games.stage(name, competition.rival);
     glideCourse?.stage(name, session);
     if (name !== 'result') reaction = null;
     if (name !== 'flight') { distanceMarks?.dispose(); distanceMarks = null; }
@@ -130,11 +135,10 @@ export function setupTrials({
     $('replay-panel').hidden = name !== 'replay';
     $('align-panel').hidden = name !== 'align';
     const help = $('flight-help'), menu = $('camera-hud-toggle');
-    help.hidden = session.aircraftId === 'ren' || !['align','countdown','flight'].includes(name);
+    help.hidden = !['align','countdown','flight'].includes(name);
     if (!help.hidden) $('cruise-band').textContent = cruiseBand(session.cruiseSpeed) + ' m/s';
     menu.title = help.hidden ? 'メニュー' : 'メニュー・操作ガイド (H)';
     menu.setAttribute('aria-keyshortcuts',help.hidden ? '' : 'H');
-    $('pilot-guide').hidden = session.aircraftId === 'ren';
     $('launch-call').hidden = name !== 'countdown';
     if (skipTransport) skipTransport.hidden = name !== 'transfer';
     $('flight-action').hidden = !['transfer','align', 'countdown', 'flight'].includes(name);
@@ -143,6 +147,8 @@ export function setupTrials({
   const { pilotInput, clearInput, releaseInput, advanceHeading, stopHeading } = bindPilotControls({
     readTime: flightClock.now,
     isFlying: () => !flightClock.paused && Boolean(active),
+    canSkip: () => screen === 'transfer' && !flightClock.paused,
+    skip: () => skipTransport.click(),
     isAiming: () => !flightClock.paused && screen === 'align',
     view,
     readHeading: () => session.launch.direction,
@@ -177,13 +183,19 @@ export function setupTrials({
     $('direction-left').disabled = session.launch.direction === -MAX_LAUNCH_HEADING_DEGREES;
     $('direction-right').disabled = session.launch.direction === MAX_LAUNCH_HEADING_DEGREES;
   }
+  function showFlightPose(s) {
+    const ghost = competition.timed && competition.ghostAt(s);
+    return aircraftPose.pose(ghost ? { ...s, ghost } : s);
+  }
   const replay = setupReplay({
     readTime: flightClock.now,
     playSplash,
     showPose(s, afterContact) {
       const { run } = resultRecord;
-      if (afterContact > 0) s = session.waterPose(run, afterContact);
-      aircraftPose.pose(s);
+      if (afterContact > 0) {
+        s = session.waterPose(run, afterContact);
+        aircraftPose.pose(s);
+      } else showFlightPose(s);
       trail.replayTo(run, s.t);
       glideCourse?.replay(s);
     },
@@ -194,7 +206,7 @@ export function setupTrials({
       review = null;
       stage('result');
       setView(prior.view);
-      if (prior.reaction && waterRun && motion.matches && session.aircraftId !== 'ren') {
+      if (prior.reaction && waterRun && motion.matches) {
         reaction = {...prior.reaction,start:Math.min(prior.reaction.start,flightClock.now()-2500)};
         startLandingCamera(true);
       }
@@ -216,11 +228,16 @@ export function setupTrials({
   $('result-replay').onclick = () => {
     if (!resultRecord?.run || review) return;
     captions.clear();
+    // A time trial never draws a live line. Upload its track only on replay.
+    trail ??= makeTrail(resultRecord.run, trialColor(resultRecord.number));
     review = { pose: aircraftPose.sample, view: view(), reaction };
     stage('replay');
     const score = records.forRun(resultRecord.summary);
     const mode = score?.mode ?? inputMode();
-    replay.open(resultRecord, score?.review, {
+    const trial=competition.timed ? trialReview(resultRecord.run) : null;
+    replay.open(resultRecord, trial ?? score?.review, trial ? {
+      moment:trial.moment,inspection:trial.sections,
+    } : {
       moment: momentFor(resultRecord.run, score), inspection:glideCourse?.inspection(), mode, note: glideCourse ? '' : replayNote(score, mode),
     });
     setView('aircraft');
@@ -232,12 +249,17 @@ export function setupTrials({
     announceResult({ kind: 'scored', run: summary, score, replayAvailable: Boolean(run) });
   }
   function announceResult(outcome) {
+    captions.clear();
     workshop?.result(outcome.score?.trial);
     showRecordBoard(outcome);
+    if (outcome.kind === 'trial' && motion.matches) {
+      reaction = {start:flightClock.now(),success:true};
+      document.dispatchEvent(new CustomEvent('deck-reaction',{detail:reaction}));
+    }
     if (screen === 'landing' || screen === 'ruling') {
       const beat = landingBeat(outcome.score,false,false);
       reaction ??= {start:flightClock.now(), success:beat.success, close:beat.close, highlight:beat.highlight, perfect:beat.perfect, official:outcome.score?.official};
-      if (waterRun && motion.matches && session.aircraftId !== 'ren') startLandingCamera(true);
+      if (waterRun && motion.matches) startLandingCamera(true);
     }
     competition.result(outcome.kind, outcome.frame);
     if (outcome.score?.gates) glideCourse.result(resultRecord.run);
@@ -256,7 +278,7 @@ export function setupTrials({
   }
   function resetAttempt() {
     trail?.dispose();
-    trail = resultRecord = waterRun = active = countdown = ruling = landing = finishRun = null;
+    trail = resultRecord = waterRun = active = countdown = ruling = landing = null;
     atWater = false;
     clearInput();
     captions.clear();
@@ -276,19 +298,9 @@ export function setupTrials({
     forecast();
   }
   $('return-to-setup').onclick = $('flight-action').onclick = () => games.exit();
-  $('retry').onclick = () => games.match ? games.retry() : aim(competition.courseSelected || session.aircraftId !== 'ren');
-  $('next-course').onclick = () => {
-    if (!competition.advance()) {
-      prepare();
-      $('pick-course').click();
-      return;
-    }
-    session.select(selectedWeather(), 0);
-    forecast();
-    aim();
-  };
+  $('retry').onclick = () => games.match ? games.retry() : aim(true);
   function aim(retry = false) {
-    const moving = !retry && workshop && screen === 'setup' && motion.matches && session.aircraftId !== 'ren';
+    const moving = !retry && workshop && screen === 'setup' && motion.matches;
     quickRetry = retry === true;
     if (moving) {
       transfer = {seconds:0,last:flightClock.now()};
@@ -306,13 +318,8 @@ export function setupTrials({
     setView('pilot');
     $('viewer').focus({ preventScroll: true });
   }
-  const skipTransport = workshop && document.createElement('button');
-  if (skipTransport) {
-    skipTransport.id = 'skip-transport';
-    skipTransport.textContent = 'スキップ';
-    skipTransport.onclick = finishTransfer;
-    $('viewer').append(skipTransport);
-  }
+  const skipTransport = $('skip-transport');
+  if (skipTransport) skipTransport.onclick = finishTransfer;
   function finishTransfer() {
     if (screen !== 'transfer') return;
     stage('align');
@@ -343,7 +350,7 @@ export function setupTrials({
     if (count || cue.go) {
       document.dispatchEvent(new CustomEvent('start-signal', {detail:cue.go?'go':'count'}));
     }
-    if (!count && !cue.go && session.aircraftId !== 'ren')
+    if (!count && !cue.go)
       document.dispatchEvent(new CustomEvent('wing-call',{detail:cue.wing || cue.label}));
     call.classList.toggle('counting', count);
     call.classList.toggle('checking', !count && !cue.go);
@@ -355,20 +362,19 @@ export function setupTrials({
     $('call-text').textContent = cue.label;
   }
   function start(now, seconds) {
-    const attempt = session.startAttempt({ keepHistory: !competition.rings && !games.match, ringCourse: competition.rings, courseId: competition.course.id });
+    const attempt = session.startAttempt({ keepHistory: !games.match && !competition.timed, ringCourse: competition.timed, courseId: competition.course.id });
     active = { attempt, seconds, last: now, skills:glideSkills(session.cruiseSpeed), quietUntil:0 };
     clearInput();
-    trail = makeTrail(null, trialColor(attempt.number));
+    if (!competition.timed) trail = makeTrail(null, trialColor(attempt.number));
     active.releaseWaveTime = sceneSeconds() + session.launch.duration - seconds;
-    if (!competition.rings && !glideCourse) {
+    if (!competition.timed && !glideCourse) {
       const best = games.match ? games.match.leader : records.bestMetres(session);
       distanceMarks = makeDistanceMarks(session.launch, best, Boolean(games.match));
       active.commentary = createRaceCommentary(best, detail =>
         document.dispatchEvent(new CustomEvent('flight-milestone', {detail})), Boolean(games.match));
     } else active.commentary = createRaceCommentary();
-    active.nextShoreCheck = active.nextRadio = active.lastRing = 0;
+    active.nextShoreCheck = 0;
     stage('flight');
-    pedals.setActive(session.aircraftId === 'ren');
     $('viewer').focus({ preventScroll: true });
     advanceFlight(now);
   }
@@ -398,8 +404,8 @@ export function setupTrials({
     trail.showContact(run);
     beginLanding(run);
   }
-  function beginLanding(run, call, outcome = null) {
-    trail.hide();
+  function beginLanding(run, outcome = null) {
+    trail?.hide();
     waterRun = run;
     releaseWaveTimes.set(run, active.releaseWaveTime);
     const last = run.samples.at(-1);
@@ -410,14 +416,18 @@ export function setupTrials({
     atWater = false;
     clearInput();
     stage('landing');
-    if (call) captions.show(call, 1800);
+    if (outcome?.kind==='trial') {
+      const {seconds,delta}=outcome.frame;
+      const best=delta<-.005?'自己ベスト　':'';
+      captions.show('ゴール！',2200,'','finish',best+seconds.toFixed(2)+' 秒');
+    }
     const score = games.match ? {metres:run.distance,gates:resultRecord.gates} : records.forRun(resultRecord?.summary);
     landing = { start: flightClock.now(), outcome, official:score?.official, ...landingBeat(score, motion.matches, view() === 'pilot') };
     // Multiplayer standings are only decided when the turn is submitted.
     if (outcome || games.match || session.aircraftId === 'ren') landing.lead = 0;
   }
   function stopAttempt(sample, now, reason) {
-    trail.extend([...active.attempt.samples, sample]);
+    trail?.extend([...active.attempt.samples, sample]);
     ruling = {
       wreckAt: reason === 'structural-failure' && session.aircraftId === 'ren' ? active.attempt.wreckAt : null,
       outcome: { kind: reason, side: sample.wing?.failedSide },
@@ -430,7 +440,7 @@ export function setupTrials({
     aircraftPose.pose(sample);
     stage('ruling');
     const side = { left: '左の主翼', right: '右の主翼', both: '両翼' }[sample.wing?.failedSide];
-    captions.show(reason === 'structural-failure' ? side + 'が折れた！' : reason === 'platform-contact' ? '機体がプラットフォームに接触！' : '飛行禁止区域に進入', RULING_REVEAL_MS);
+    captions.show(reason === 'structural-failure' ? side + 'が折れた！' : reason === 'platform-contact' ? '機体がプラットホームに接触！' : '飛行禁止区域に進入', RULING_REVEAL_MS);
   }
   function showRuling(now) {
     const elapsed = now - ruling.start;
@@ -454,28 +464,12 @@ export function setupTrials({
     captions.clear();
     announceResult(ruling.outcome);
   }
-  function boatAdvice(s) {
-    const passed = s.courseLeg > active.lastRing;
-    if (s.t < active.nextRadio && !passed) return '';
-    const target = navigation(s);
-    if (!target) return '';
-    if (distanceToBoat(s) > 180) return '';
-    active.lastRing = s.courseLeg;
-    active.nextRadio = s.t + 12;
-    if (passed) return '';
-    if (s.reserve < reserveCapacityJ * .2) return '脚の余力が少ない。一度ペースを落とそう。';
-    const degrees = Math.round(Math.abs(target.correction) * 180 / Math.PI);
-    if (degrees > 18) {
-      return (target.correction < 0 ? '左' : '右') + 'へ修正';
-    }
-    return '';
-  }
   let nextSkyCheck = 0;
   function tick(now) {
     if (flightClock.paused) return;
     switch (screen) {
       case 'setup': {
-        if (ringMode || games.match || now < nextSkyCheck || document.querySelector('dialog[open]')) return;
+        if (previewGhost || ringMode || games.match || now < nextSkyCheck || document.querySelector('dialog[open]')) return;
         nextSkyCheck = now + 1000;
         const current = skyAt();
         if (current !== distanceSky) {
@@ -493,28 +487,14 @@ export function setupTrials({
       case 'countdown': return advanceCountdown(now);
       case 'flight': return advanceFlight(now);
       case 'landing': return advanceLanding(now);
-      case 'finish': return advanceFinish(now);
       case 'ruling': return showRuling(now);
       case 'replay': return replay.tick(now);
     }
   }
-  function advanceFinish(now) {
-    const seconds = (now - finishRun.start) / 1000;
-    const { attempt, outcome } = finishRun;
-    const sample = attempt.coastAfterFinish(seconds);
-    aircraftPose.pose(sample);
-    if (!finishRun.moved && (seconds > .95 || sample.bottomHeight < .5)) {
-      finishRun.moved = true;
-      if (view() === 'pilot') setView('aircraft', true);
-    }
-    if (seconds < 2.2) return;
-    finishRun = null;
-    announceResult(outcome);
-  }
   function advanceCountdown(now) {
     const cue = launchCue(advanceTimer(countdown, now), session.aircraftId);
     if (session.aircraftId === 'ren') {
-      const held = session.onDeckAt(cue.spinSeconds);
+      const held = session.onDeckAt(cue.spinSeconds,competition.timed);
       aircraftPose.pose(held);
       crewTime(held.windTime);
     }
@@ -565,31 +545,36 @@ export function setupTrials({
       document.dispatchEvent(new Event('team-cheer'));
     }
     $('launch-call').hidden = active.seconds >= GO_CAPTION_SECONDS;
-    if (competition.rings && ['touchdown', 'release', 'glide'].includes(frame.phase)) {
+    if (competition.timed && ['touchdown', 'release', 'glide'].includes(frame.phase)) {
       const sample = frame.sample ?? frame.run.samples.at(-1);
       const { courseLeg, courseTime, courseMiss } = sample;
-      competition.update(sample);
-      pedals.update(sample.sprint);
+      const charge = stamina(sample.reserve);
+      if (!active.airborne) pedals.setActive(true,charge);
+      if (courseLeg===3) pedals.setActive(false);
+      const effort=courseLeg<3 && pedals.update(charge,sample.recovering);
+      competition.update(sample,effort);
       if (frame.run || courseTime != null || courseMiss) {
+        const run=frame.run ?? active.attempt.trialRun();
         if (courseTime != null) competition.record(courseTime, session.launch.direction);
-        const outcome = { kind: courseTime != null ? 'rings' : 'miss', frame: {
+        const outcome = { kind: courseTime != null ? 'trial' : 'miss', replayAvailable:true, frame: {
           count: courseLeg - sample.missed, total: competition.course.gates.length, seconds: courseTime, side: courseMiss,
-          missed: sample.missed, elapsed: sample.splits.at(-1)?.elapsed,
-          delta: courseTime == null ? null : competition.finish(sample),
-          course: competition.course, centers: sample.centers,
+          rounding: sample.splits[1]?.score-sample.turnAt,
+          rival:competition.rival,
+          delta: courseTime == null ? null : competition.finish(sample,run.samples),
+          course: competition.course,
         } };
-        if (frame.run) return beginLanding(frame.run, '', outcome);
-        trail.hide();
+        if (courseTime != null) {
+          outcome.frame.sprintFinish=stamina(run.samples.find(s=>s.courseLeg===3)?.reserve)<=.1 &&
+            run.samples.some(s=>s.courseLeg===2 && s.effort>300);
+          games.record(run,outcome.frame);
+        }
+        resultRecord={run,number:active.attempt.number};
+        releaseWaveTimes.set(run,active.releaseWaveTime);
+        if (frame.run) return beginLanding(frame.run, outcome);
         aircraftPose.pose(sample);
-        finishRun = { attempt: active.attempt, start: now, outcome };
         active = null;
         clearInput();
-        captions.clear();
-        if (motion.matches) stage('finish');
-        else {
-          finishRun = null;
-          announceResult(outcome);
-        }
+        announceResult(outcome);
         return;
       }
     }
@@ -598,9 +583,9 @@ export function setupTrials({
       return stopAttempt(frame.sample, now, frame.phase);
     }
     const s = frame.sample;
-    const reading = aircraftPose.pose(s);
+    const reading = showFlightPose(s);
     if (frame.phase === 'release' || frame.phase === 'glide') {
-      trail.extend(active.attempt.samples);
+      if (!competition.timed) trail.extend(active.attempt.samples);
       if (!active.airborne) {
         active.airborne = true;
         introducePitch();
@@ -616,7 +601,7 @@ export function setupTrials({
       let call = active.commentary.airborne({ t:s.t, distance }, active.shoreAhead);
       // Keep the gate visible during an approach. Never suppress a shore warning.
       if (glideCourse && !active.shoreAhead) call = null;
-      if (!competition.rings && !glideCourse) {
+      if (!competition.timed && !glideCourse) {
         const pitch=pilotInput();
         // The instrument also checks wingtip clearance and time to contact.
         // Let the same sample veto a call even if the sink rate has improved.
@@ -653,9 +638,7 @@ export function setupTrials({
           document.dispatchEvent(new CustomEvent('flight-milestone',{detail:earned.cue ?? earned.id}));
         }
       }
-      const radio = competition.rings && !active.shoreAhead && boatAdvice(s);
-      if (radio) captions.show(radio, 2200, '伴走艇');
-      else if (call && (active.shoreAhead || !competition.rings)) {
+      if (call && (active.shoreAhead || !competition.timed)) {
         const goal = /自己ベスト|トップ/.test(call);
         captions.show(call,active.shoreAhead ? 6500 : / m 通過$/.test(call) ? 1750 : 1400,'',
           goal ? (call.includes('あと') ? 'near' : 'best') : '');
@@ -666,15 +649,15 @@ export function setupTrials({
   function forecast() {
     daily = glideCourse ? dailyCourse(session.weather) : null;
     competition.configure(session,daily);
-    $('flight-mode').hidden = session.aircraftId === 'ren';
+    const trial = session.aircraftId==='ren';
+    document.body.classList.toggle('trial',trial);
+    $('flight-mode').hidden = trial;
+    $('turn-help').hidden = $('trial-name').hidden = !trial;
+    $('trial-name').textContent=competition.course.name+'　タイムトライアル';
     $('play-together').hidden = session.aircraftId === 'ren';
     workshop?.show(session.aircraftId === 'custom', selectedWeather(),daily?.wind);
     for (const label of $('wind-summary').children) label.hidden = label.dataset.sky !== (daily ? 'daily' : sky());
   }
-  $('pick-course').onchange = () => {
-    forecast();
-    aircraftPose.placeOnDeck(session.launch, session.onDeck);
-  };
   forecast();
   function changeConditions(direction = session.launch.direction) {
     session.select(selectedWeather(), direction, ringMode ? 'rings' : 'distance');
@@ -735,8 +718,8 @@ export function setupTrials({
         (screen === 'result' && (!reaction || flightClock.now()-reaction.start > 8000));
     },
     get crewShot() {
-      if (!motion.matches || session.aircraftId === 'ren') return null;
-      if (screen === 'countdown' && !quickRetry) return wingShot(countdown.seconds);
+      if (!motion.matches) return null;
+      if (screen === 'countdown' && !quickRetry) return wingShot(countdown.seconds,session.aircraftId);
       if (!reaction || !['landing','result'].includes(screen)) return null;
       const seconds = (flightClock.now()-reaction.start)/1000;
       return seconds < 2.3 ? {...reaction,seconds} : null;
@@ -746,7 +729,7 @@ export function setupTrials({
     get motionRate() {
       if (flightClock.paused) return 0;
       if (review) return replay.motionRate;
-      return active || countdown || landing || finishRun || ruling?.wreckAt ? 1 : 0;
+      return active || countdown || landing || ruling?.wreckAt ? 1 : 0;
     },
     get inGlideCourse() { return Boolean(glideCourse); },
     get gateShot() { return review && glideCourse?.shot(replay.time,replay.moment); },
@@ -757,10 +740,11 @@ export function setupTrials({
     get selectedCourse() { return competition.courseSelected ? competition.course.id : null; },
     get courseId() { return competition.course.id; },
     get ringLeg() {
-      if (finishRun) return aircraftPose.sample.courseLeg;
+      if (review && competition.timed) return aircraftPose.sample.courseLeg;
       if (!competition.courseSelected || !['setup','align','countdown','flight'].includes(screen)) return null;
       return active ? aircraftPose.sample?.courseLeg ?? 0 : 0;
     },
+    get hasGhost() { return competition.hasGhost; },
     get gliding() {
       return review ? replay.time < resultRecord.run.duration : Boolean(active?.airborne);
     },
@@ -775,8 +759,7 @@ export function setupTrials({
     },
     get soundPhase() {
       if (flightClock.paused) return 'paused';
-      if (review) return replay.playing ? (replay.time < resultRecord.run.duration ? 'glide' : 'landing') : 'paused';
-      if (finishRun) return 'glide';
+      if (review) return replay.playing ? (this.cameraAtWater ? 'landing' : 'glide') : 'paused';
       if (active) return active.airborne ? 'glide' : 'run';
       return screen;
     },
@@ -784,16 +767,15 @@ export function setupTrials({
       return visibleWeather();
     },
     get cameraAtWater() {
-      return (review ? replay.time >= resultRecord.run.duration : atWater);
+      return review ? !resultRecord.run.airborneEnd && replay.time >= resultRecord.run.duration : atWater;
     },
     boatRoute(now) {
-      if (finishRun) return { samples:finishRun.attempt.samples, time:aircraftPose.sample.t };
       if (ruling) return { samples: ruling.samples, time: ruling.stopTime + (now - ruling.start) / 1000, stopTime: ruling.stopTime };
       if (active) return { samples: active.attempt.samples, time: active.seconds - session.launch.duration };
       const run = waterRun ?? resultRecord?.run;
       if (!run) return {};
       const time = review ? replay.time : run.duration + (landing ? landingTime(now) : WATER_RUNOUT_SECONDS);
-      const recovery = reaction && screen === 'result' && motion.matches && waterRun && session.aircraftId !== 'ren'
+      const recovery = reaction && screen === 'result' && motion.matches && waterRun
         ? Math.max(0,(now-reaction.start)/1000) : 0;
       return { samples: run.samples, time, stopTime: run.duration, recovery, celebrate:reaction };
     },
@@ -812,11 +794,11 @@ export function setupTrials({
       return sceneSeconds();
     },
     get contactRun() {
-      return landing ? waterRun : review ? resultRecord.run : undefined;
+      return landing ? waterRun : review ? waterRun : undefined;
     },
     contactAge(now) {
       if (landing) return landingTime(now);
-      if (review) return replay.time - resultRecord.run.duration;
+      if (review && waterRun) return replay.time - resultRecord.run.duration;
       return -1;
     },
   };

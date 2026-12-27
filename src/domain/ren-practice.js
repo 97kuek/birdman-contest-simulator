@@ -1,9 +1,35 @@
+import { renDriveRating, propTurnsPerCrank } from './ren-drive.js';
+import { trialById, trialNavigation } from './time-trial.js';
 import { clamp } from './simulation.js';
 import { courseById } from './courses.js';
 
 export const flightRings = courseById().gates;
 export const ringRadius = flightRings[0].radius;
 export const reserveCapacityJ = 15000;
+const fadeSeconds = 22;
+// A shorter usable sprint budget for the game. Laboratory runs retain the
+// measured-work model. The saving rate never exceeds the load forgone.
+export const sprintBudget = 4500;
+export const paceWatts = Object.freeze({ rest:110, cruise:renDriveRating.power, sprint:390 });
+export const recoveryFraction = .20;
+export function stamina(reserve) {
+  return clamp(reserve/sprintBudget, 0, 1);
+}
+export function needsRecovery(reserve, locked) {
+  return locked ? stamina(reserve)<recoveryFraction : stamina(reserve)<=.01;
+}
+// Two alternating downstrokes per revolution. These amplitudes and cadence
+// response are game parameters, normalised to the rated 72 rpm at cruise.
+export function strokeDemand(mean, angle, cadence) {
+  const target = renDriveRating.rpm / propTurnsPerCrank + .075 * (mean - paceWatts.cruise);
+  const load = clamp(1 + .24 * (cadence / target - 1), .84, 1.04);
+  return mean * load * (1 - .115 * Math.cos(2 * angle));
+}
+
+export function recoverSprint(watts,reserve,dt,critical) {
+  const margin=critical-watts;
+  return clamp(reserve + dt*margin*(margin>0 ? .8 : 1),0,sprintBudget);
+}
 
 export { scenarioClimate as riderClimate } from './atmosphere.js';
 
@@ -14,10 +40,10 @@ export function riderCriticalPower(climate, airspeed) {
   return 210 * (1 - heat * (.025 + .025 * humid + .06 * (1 - ventilation)));
 }
 
-export function availablePower(requested, reserve, dt, criticalPower = 210) {
-  // A rider can spend at most the remaining work over a final 22 s effort.
+export function availablePower(requested, reserve, dt, criticalPower = 210, trial = false) {
+  // A rider can spend at most the remaining work over the final fade interval.
   // Integrate the exponential exactly to avoid a cliff at the end of a sprint.
-  const excessLimit = reserve * -Math.expm1(-dt / 22) / dt;
+  const excessLimit = reserve * -Math.expm1(-dt / (trial ? 4 : fadeSeconds)) / dt;
   return Math.min(requested, criticalPower + excessLimit);
 }
 
@@ -55,7 +81,9 @@ export function correctionArrow(target) {
   return '';
 }
 
-export function navigation({ courseId, courseLeg, forward, right = 0, track = 0, height }) {
+export function navigation(sample) {
+  if(trialById(sample.courseId)) return trialNavigation(sample);
+  const { courseId, courseLeg, forward, right = 0, track = 0, height }=sample;
   const gates = courseById(courseId).gates;
   const mark = gates[courseLeg];
   if (!mark) return null;

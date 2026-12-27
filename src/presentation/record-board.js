@@ -1,5 +1,4 @@
 import { metres, toCm } from '../application/marks.js';
-import { centerSeconds, missSeconds } from '../domain/ring-race.js';
 import { GLIDER_RECORDS } from '../application/flight-records.js';
 import { landingBeat } from '../application/lake-games.js';
 import { aircraftCards } from './aircraft-picker.js';
@@ -77,26 +76,24 @@ function scoredBoard(run, score) {
 
 function resultBoard({ kind, run, score, frame, side }) {
   if (kind === 'scored') return scoredBoard(run, score);
-  if (kind === 'rings') return {
-    title: frame.course.name + ' 完走！', value: (Math.round(frame.seconds * 100) / 100).toFixed(2),
-    detail: frame.centers === frame.total ? '★ 全て中心' : '通過 ' + frame.count + '/' + frame.total +
-      '　中心 ' + frame.centers + '　ミス ' + (frame.missed ?? 0),
-    award: frame.elapsed == null ? '' : '実測 ' + frame.elapsed.toFixed(2) + '秒' +
-      (frame.centers ? ' − ' + frame.centers*centerSeconds + '秒' : '') + (frame.missed ? ' + ' + frame.missed*missSeconds + '秒' : '') +
-      (frame.delta == null ? '' : frame.delta < -.005 ? '　自己ベスト更新！' : '　自己比 +' + Math.max(0,frame.delta).toFixed(2) + '秒'),
-    highlight: 'personal',
-  };
-  if (kind === 'miss') return {
-    title: frame.side ? '通過数不足' : '着水',
-    value: frame.count + ' / ' + frame.total,
-    detail: frame.side ? '最後は' + frame.side + 'に外れました　' + frame.course.required + '個で完走' : frame.course.hint,
-  };
+  if (frame?.course?.trial) {
+    if (kind==='miss') return {title:frame.side?'タイムトライアル':'着水',value:frame.side?'失格':'記録なし',detail:frame.side || ['計時前','往路','復路'][frame.count]};
+    const gap=frame.rival && Math.round(frame.seconds*100)-Math.round(frame.rival.score*100);
+    const duel=frame.rival && (gap===0?'同タイム':(Math.abs(gap)/100).toFixed(2)+' 秒差で'+(gap<0?'勝利！':'惜敗'));
+    return {
+      title:frame.course.name+'　完走！',value:frame.seconds.toFixed(2),
+      detail:'',
+      target:duel || (frame.delta==null ? '' : frame.delta<-.005 ? '自己ベスト更新！' :
+        frame.delta<.005 ? '自己ベストタイ' : '自己ベストまで '+frame.delta.toFixed(2)+' 秒'),
+      highlight:frame.delta==null || frame.delta<0?'personal':'',
+    };
+  }
   const wing = { left: '左主翼', right: '右主翼', both: '両翼' }[side];
   return {
     title: 'ただ今の記録',
     value: kind === 'disqualified' ? '失格' : '記録なし',
     detail: kind === 'structural-failure' ? wing + 'の桁が破断（推定）' :
-      kind === 'platform-contact' ? 'プラットフォームに接触' : '飛行禁止区域侵入',
+      kind === 'platform-contact' ? 'プラットホームに接触' : '飛行禁止区域侵入',
   };
 }
 
@@ -114,8 +111,8 @@ export function showRecordBoard(outcome) {
   $('result-score').hidden = board.value == null;
   $('result-value').textContent = board.value ?? '';
   $('result-unit').textContent = scored ? 'm' : '秒';
-  $('result-unit').hidden = !scored && outcome.kind !== 'rings';
-  $('record-detail').textContent = outcome.replayAvailable === false ? board.detail + ' ／ リプレイの保存対象外' : board.detail;
+  $('result-unit').hidden = !scored && outcome.kind !== 'trial';
+  $('record-detail').textContent = outcome.replayAvailable === false ? [board.detail, 'リプレイの保存対象外'].filter(Boolean).join(' ／ ') : board.detail;
   $('record-official').textContent = board.award ?? '';
   $('record-official').hidden = !board.award;
   const target = $('record-target');
@@ -123,11 +120,11 @@ export function showRecordBoard(outcome) {
     target.textContent = board.target ?? '';
     target.hidden = !board.target;
   }
-  const canReplay = scored && outcome.replayAvailable !== false;
+  const canReplay = outcome.replayAvailable ?? scored;
   $('result-replay').hidden = !canReplay;
   $('return-to-setup').hidden = false;
   const share = $('share-result');
-  share.hidden = !scored && outcome.kind !== 'rings';
+  share.hidden = !scored && outcome.kind !== 'trial';
   share.onclick = null;
   delete share.dataset.text;
   if (share.hidden) return;

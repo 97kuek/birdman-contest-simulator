@@ -1,3 +1,4 @@
+import { stamina, paceWatts, sprintBudget } from '../domain/ren-practice.js';
 import { propTurnsPerCrank } from '../domain/ren-drive.js';
 
 // Both loops represent one crank revolution per second at their native rate.
@@ -22,7 +23,7 @@ export function createPedalSound(context, destination) {
     const bladePhase = 2 * Math.PI * t * propTurnsPerCrank * 2;
     const passage = (.5 + .5 * Math.cos(bladePhase)) ** 3;
     air += .047 * (2 * Math.random() - 1 - air);
-    return air * (.40 + 1.7 * passage) + .045 * passage * Math.sin(6 * bladePhase);
+    return air * (.40 + 1.7 * passage) + .024 * passage * Math.sin(6 * bladePhase);
   });
   const chain = voice(t => {
     // A short metallic contact at each roller, accented with alternating strokes.
@@ -33,16 +34,25 @@ export function createPedalSound(context, destination) {
     const click = Math.exp(-5 * tooth) * (.16 * Math.sin(2 * Math.PI * 8 * tooth) + .36 * chainNoise);
     return click * stroke;
   });
+  // Two filtered bursts per breath. This bus is silent away from the pilot.
+  let pressure=0;
+  const breathing=voice(t=>{
+    const envelope=Math.sin(Math.PI*t)**2;
+    pressure+=.13*(Math.random()*2-1-pressure);
+    return pressure*envelope*(t<1?.55:1);
+  });
   function set(voice, rate, volume) {
     const now = context.currentTime;
     voice.source.playbackRate.setTargetAtTime(Math.max(.02, rate), now, .055);
     voice.gain.gain.setTargetAtTime(volume, now, .045);
   }
-  return function update(rpm, watts, distance, cadence = rpm / propTurnsPerCrank) {
+  return function update(rpm, watts, distance, cadence = rpm / propTurnsPerCrank, reserve=sprintBudget) {
     const rate = Math.max(0, rpm) / (60 * propTurnsPerCrank);
     const range = 1 / (1 + distance / 6);
-    const strength = Math.sqrt(Math.max(0, watts) / 203);
-    set(propeller, rate, Math.min(1.5, rate ** 1.5) * .36 * range);
-    set(chain, cadence / 60, cadence > 0 ? .65 * Math.min(1.5, strength) * range : 0);
+    const strength = Math.sqrt(Math.max(0, watts) / paceWatts.cruise);
+    const fatigue=Math.max(0,1-stamina(reserve)/.3);
+    set(breathing,.95+.46*fatigue, rpm>0 ? .095*fatigue*range*range : 0);
+    set(propeller, rate, Math.min(1.5, rate ** 1.5) * (.048+.028*strength) * range);
+    set(chain, cadence / 60, cadence > 0 ? .15 * Math.min(1.35, strength) * range : 0);
   };
 }

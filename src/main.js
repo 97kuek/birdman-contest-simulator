@@ -12,7 +12,7 @@ import { setupMenuSound } from './presentation/menu-sound.js';
 import { setupPhonePortrait } from './presentation/phone-portrait.js';
 import { setupGlideCourse } from './presentation/glide-course.js';
 import { courseMarkers } from './rendering/glide-rings.js';
-import { selectedWeather, setupTrials } from './presentation/flight-screen.js';
+import { previewGhost, selectedWeather, setupTrials } from './presentation/flight-screen.js';
 import { bindViewerControls, setupViewerShell, showCameraMode, trackViewportFraction } from './presentation/viewer-shell.js';
 import { createAircraftPose } from './rendering/aircraft-pose.js';
 import { loadAircraftTemplate } from './rendering/aircraft/model.js';
@@ -21,7 +21,7 @@ import { addSkyReflection } from './rendering/sky.js';
 import { marshalLaunch, regatta } from './rendering/regatta.js';
 import { lakeFestival } from './rendering/lake-festival.js';
 import { createDaylight } from './rendering/daylight.js';
-import { createFlightRings } from './rendering/flight-rings.js';
+import { createTrialBuoys } from './rendering/trial-buoys.js';
 import { recoveryScene } from './rendering/recovery.js';
 import { crewStyle, prepareCrewStyle } from './rendering/crew-style.js';
 import { finishPilot } from './rendering/people.js';
@@ -29,12 +29,13 @@ import { createChaseBoat } from './rendering/chase-boat.js';
 import { modelHull } from './rendering/collision-hull.js';
 import { loadAuthoredModel, loadVenueModel } from './rendering/authored-models.js';
 import { createLaunchCrew } from './rendering/crew.js';
-import { glideCues, splashCues } from './application/flight-feel.js';
+import { departureCues, glideCues, splashCues } from './application/flight-feel.js';
 import { canopyFrame } from './rendering/canopy-rain.js';
 import { createFlightLens } from './rendering/flight-lens.js';
 import { createFlightCamera } from './rendering/flight-camera.js';
 import { courseFleet } from './rendering/course-fleet.js';
 import { distanceCourse } from './rendering/distance-course.js';
+import { createTrialGhost } from './rendering/trial-ghost.js';
 import { createFlightTrail } from './rendering/flight-trail.js';
 import { addLakeAndSky, lakeReflectionLayer, sunDirection } from './rendering/lake.js';
 import { renderBudget, gpuClock, adaptiveQuality } from './rendering/render-budget.js';
@@ -149,6 +150,7 @@ async function start() {
     loadAuthoredModel('ground-crew'), loadVenueModel('chase-boat'),
     import('./rendering/aircraft.js'),
     terrainAssets('terrain').json('flight-shore.json'),
+    import('./workshop.js'),
     prepareCrewStyle(),
   ];
   // Count resolved assets and the first rendered frame, independently of streaming scenery.
@@ -161,7 +163,7 @@ async function start() {
     byId('startup').style.setProperty('--route', (100 * step / progress.max) + '%');
   }
   showStep(0);
-  const [platformModel, crewModel, boatModel, { createAircraft }, shoreRings] = await Promise.all(
+  const [platformModel, crewModel, boatModel, { createAircraft }, shoreRings, { setupWorkshop }] = await Promise.all(
     assets.map(async asset => {
       const loaded = await asset;
       showStep(progress.value + 1);
@@ -170,6 +172,10 @@ async function start() {
   );
   const platform = createPlatform({ shoreDistance: 168 }, platformModel);
   const flag = createPlatformFlag(platform);
+  let club;
+  import('./rendering/lake-club.js').then(({lakeClub})=>{
+    club=lakeClub(facility);
+  }).catch(error=>console.warn('吹き流しを読み込めませんでした',error));
   const festival=lakeFestival();
   const sails=regatta();
   const marshal=marshalLaunch();
@@ -196,7 +202,7 @@ async function start() {
   const ryukai = createAircraft();
   let current;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let marks, spectators;
+  let marks, spectators, ghost;
   const boat = createChaseBoat(boatModel);
   const driver=crewStyle?.dressHelmsman(boatModel);
   facility.add(boat.group);
@@ -304,6 +310,12 @@ async function start() {
     workshop?.invalidate();
     const exposure = .5 * frameSeconds * trials.motionRate;
     const visualTime = reduceMotion.matches ? 0 : trials.waveTime();
+    // Bake the single opponent mesh before launch, away from the timing line.
+    if (!ghost && trials.hasGhost) {
+      ghost = createTrialGhost(current.model);
+      facility.add(ghost.mesh);
+    }
+    ghost?.update(sample, trials.gliding ? sample.ghost : null, view() !== 'pilot');
     marks?.update(trials.ringLeg, sceneTime, reduceMotion.matches, trials.courseId);
     const shot = trials.crewShot;
     const deckShot = shot && !shot.wing;
@@ -330,6 +342,7 @@ async function start() {
     const waveClock = reduceMotion.matches ? windTime : trials.surfaceTime(windTime);
     crewStyle?.setRain(weather.rain);
     if (trials.transportTime != null) sound.update(trials.soundPhase,sample,instruments,view(),Infinity,0,0,0,weather.rain);
+    club?.(weatherMode,windTime,offset,reduceMotion.matches);
     flag.update(weatherMode, offset, windTime, visualTime);
     if (trials.transportTime != null) {
       const night = weather.period === 'night';
@@ -355,16 +368,18 @@ async function start() {
     lake.setWake(boat.wakeOrigin, THREE.MathUtils.smoothstep(boatSpeed, 0.4, 6));
     const cues = trials.gliding ? glideCues(sample) : null;
     const wash = trials.cockpitWash;
-    cameraRig.update(cues, wash, impactCues, trials.waterShot, trials.approach, trials.gateShot);
+    const departure = trials.soundPhase==='run' || trials.gliding ? departureCues(sample) : null;
+    cameraRig.update(cues, wash, impactCues, trials.waterShot, trials.approach, trials.gateShot, departure, sample?.ghost);
     current.crew.idle?.(!reduceMotion.matches && !shot && document.body.dataset.stage==='align' ? visualTime : null);
     crewStyle?.watchCourse(current.pilot,driver,visualTime,sample?.bank ?? 0,shot?.wing);
     const restoreCrew = cameraRig.showCrew(current.crew, shot);
+    if(marks?.group.visible)marks.project(camera,byId('course-pins'),trials.ringLeg);
     current.model.userData.exposeRotor?.(camera, sample?.rpm, exposure);
     const range = camera.position.distanceTo(boat.engineOrigin.getWorldPosition(motorPosition));
     listenerRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
     const boatSide = motorPosition.sub(camera.position).dot(listenerRight) / Math.max(range, .01);
     sound.update(trials.soundPhase, sample, instruments, view(), range, boatSpeed,
-      camera.position.distanceTo(modelBase.getWorldPosition(wheelPosition)), boatSide, weather.rain, cues);
+      camera.position.distanceTo(modelBase.getWorldPosition(wheelPosition)), boatSide, weather.rain, cues, departure);
     const period = weather.period ?? 'day';
     if (document.body.dataset.period !== period) document.body.dataset.period = period;
     setNight(period === 'night', landscape, wheelPosition,weather.rain,weather.period);
@@ -387,11 +402,14 @@ async function start() {
       flight: !reduceMotion.matches && cues ? sample : null,
       courseWind: trials.inGlideCourse, visualTime, waveClock, weather, fluctuation, angle, offset, age, splashes: sample?.splashes,
       platformYaw: facility.rotation.y, heading: sample?.heading ?? 0,
-      semiSpan: cues && !sample.rpm ? (current.model.userData.wingSpan??25.1)*.5*Math.cos(sample.bank??0) : 0,
+      semiSpan: cues ? (current.model.userData.wingSpan??25.1)*.5*Math.cos(sample.bank??0) : 0,
       skim: reduceMotion.matches ? 0 : cues?.skim ?? 0,
     });
+    const clearCanopy = view()==='pilot' && !restoreCrew && current.model.userData.showCanopyFrame;
+    if (clearCanopy) clearCanopy(false);
     draw(exposure,canopyFrame(weather,view(),restoreCrew,visualTime,sample,current.display.face,
       wash == null ? null : { ...impactCues, progress:wash }, cues), Boolean(restoreCrew && deckShot));
+    if (clearCanopy) clearCanopy(true);
     restoreCrew?.();
   }
 
@@ -399,7 +417,6 @@ async function start() {
   const firstLand = createShoreline(shoreRings, facility.rotation.y);
   const describe = text => renderer.domElement.setAttribute('aria-description', text);
   const fleet = new Map();
-  const { setupWorkshop } = await import('./workshop.js');
   workshop = setupWorkshop(syncPause,facility,crewModel,host);
   async function loadAircraft(id, design) {
     let model = ryukai;
@@ -409,12 +426,13 @@ async function start() {
     } else if (id === 'qx25') {
       const [builder, template] = await Promise.all([import('./rendering/aircraft/qx25-model.js'), loadAircraftTemplate(id)]);
       model = builder.createQx25Aircraft(template);
-    } else if (import.meta.env.DEV && id === 'ren') {
-      const [builder, template] = await Promise.all([
-        import('./rendering/aircraft/ren-model.js'), loadAircraftTemplate(id),
+    } else if (id === 'ren') {
+      const [builder, template, {coachPortrait}] = await Promise.all([
+        import('./rendering/aircraft/ren-model.js'), loadAircraftTemplate(id), import('./rendering/crew-study/coach-portrait.js'),
       ]);
       model = builder.createRenAircraft(template);
-      marks = createFlightRings();
+      coachPortrait(renderer,driver,byId('coach-face'));
+      marks = createTrialBuoys();
       enableReflection(marks.group);
       facility.add(marks.group);
     }
@@ -470,8 +488,7 @@ async function start() {
       facility.add(course.group);
       return course;
     },
-    ...await selectAircraft('ryukai'), selectAircraft, setLaunchState, workshop, setView, view, startLandingCamera,
-    distanceToBoat: s => Math.hypot(s.right - boat.group.position.x, s.forward + boat.group.position.z),
+    ...await selectAircraft(previewGhost ? 'ren' : 'ryukai'), selectAircraft, setLaunchState, workshop, setView, view, startLandingCamera,
     crewAnswer: (side, time) => current.crew.answer(side, time),
     crewTime: time => current.crew.update(current.session.launch, time, (side, contact) => sound.step(side, contact, view())),
     playSplash(sample) {

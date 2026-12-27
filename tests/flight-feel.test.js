@@ -1,10 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Mesh,PerspectiveCamera,PlaneGeometry,Vector2} from 'three';
-import {glideCues,splashCues} from '../src/application/flight-feel.js';
+import {departureCues,glideCues,splashCues} from '../src/application/flight-feel.js';
 import {landingBeat,landingClock} from '../src/application/lake-games.js';
 import {createFlightCamera} from '../src/rendering/flight-camera.js';
 import {canopyFrame,createCanopyRain} from '../src/rendering/canopy-rain.js';
+
+test('滑空機の台端と聯の早い離台で視線・風音が連続し、巡航に戻る',()=>{
+  assert.equal(departureCues({rampTravel:0}),null);
+  assert.equal(departureCues({rampTravel:0, releaseTravel:0}),null);
+  for (const releaseTravel of [10, 8.35]) {
+    const running=departureCues({rampTravel:releaseTravel/2,releaseTravel});
+    assert.equal(running.wide,.5);
+    assert.ok(running.dip>0 && running.heave<0 && running.air<.1);
+    const edge=departureCues({rampTravel:releaseTravel,releaseTravel});
+    const lift=departureCues({t:0});
+    assert.equal(edge.wide,1);
+    assert.equal(edge.air,1);
+    for (const key of Object.keys(edge)) assert.ok(Math.abs(edge[key]-lift[key])<1e-8);
+  }
+  const free=departureCues({t:.34});
+  assert.ok(free.dip<0 && free.heave>0 && free.air<1);
+  assert.equal(departureCues({t:.8}).air,0);
+  assert.equal(departureCues({t:1.2}),null);
+  assert.deepEqual(departureCues({t:.34}),free);
+});
 
 const sample = Object.freeze({t:4.51,speed:11,groundSpeed:10,bottomHeight:1,stallExcess:-.18,rollRate:.15,
   wing:Object.freeze({leftTipRate:-.2,rightTipRate:.85})});
@@ -121,4 +141,12 @@ test('視点の慣性は機体に書き戻さず、停止中の繰り返し描�
   const zoomed=rig.camera.position.clone();
   rig.update(null,null,null,.86);
   assert.ok(rig.camera.position.distanceTo(zoomed)<.001);
+});
+
+test('聯は加速してもペダルの位相や出力だけで視点が揺れない',()=>{
+  const cruise={...sample,watts:203,effort:203,reserve:3500};
+  const steady=glideCues(cruise);
+  for(let i=0;i<24;i++){
+    assert.deepEqual(glideCues({...cruise,watts:390,effort:390,crankAngle:i*Math.PI/12}),steady);
+  }
 });

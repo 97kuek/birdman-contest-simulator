@@ -2,7 +2,7 @@ import { finishPilot } from '../src/rendering/people.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Ray, Triangle, Vector3 } from 'three';
-import { loadVenueModel } from '../src/rendering/authored-models.js';
+import { panelFixtures } from '../src/rendering/aircraft/panel-fixtures.js';
 import { matchingParts } from '../src/rendering/aircraft/model.js';
 import { createRenAircraft } from '../src/rendering/aircraft/ren.js';
 
@@ -58,7 +58,9 @@ test('聯の左右の脚、靴、クランクとペダルは一周を通して�
   const crank = model.getObjectByName('pedal-crank');
   const mount = model.getObjectByName('cockpit-display-mount');
   const housing = mount.getObjectByName('cockpit-instrument-hardware');
-  mount.add(await loadVenueModel(housing.userData.detailAsset));
+  mount.remove(housing);
+  mount.scale.multiplyScalar(1.19);
+  mount.add(panelFixtures(true));
   model.updateMatrixWorld(true);
   crank.traverse(part => { if (part.isMesh) moving.push([part.name, surface(part)]); });
   mount.traverse(part => { if (part.isMesh) fixed.push(...surface(part)()); });

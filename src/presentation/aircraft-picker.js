@@ -11,7 +11,7 @@ const gliders = {
   },
 };
 
-const powered = import.meta.env?.PROD ? {} : {
+const powered = {
   ren: {
     name: '聯', shortTeam: '東北大学 Windnauts',
     year: 2023, category: '人力プロペラ機', pitchLabel: '水平尾翼',
@@ -60,11 +60,16 @@ export function bindAircraftPicker(initialId, isPreparing, select, glideOnly = f
     following.setAttribute('aria-label', '次の機体　' + following.title);
   }
   let loading = false;
-  const create = byId('create-glider');
+  const controls = [previous, following, byId('create-glider'), byId('show-ranking'),
+    byId('mode-distance'), byId('mode-rings')];
+  function setLoading(value) {
+    loading = value;
+    for (const control of controls) control.disabled = value;
+  }
   async function step(direction) {
     if (!isPreparing() || loading) return;
     const next = neighbour(direction);
-    loading = previous.disabled = following.disabled = create.disabled = true;
+    setLoading(true);
     try {
       if (await select(next)) {
         current = next;
@@ -75,7 +80,7 @@ export function bindAircraftPicker(initialId, isPreparing, select, glideOnly = f
         }
       }
     } finally {
-      loading = previous.disabled = following.disabled = create.disabled = false;
+      setLoading(false);
     }
   }
   // Only the nameplate swipes. A drag on the glider still orbits the hangar camera.

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Group} from 'three';
+import {Group,Box3,Raycaster,Vector3} from 'three';
+import {createRenAircraft} from '../src/rendering/aircraft/ren.js';
+import {parkedWing} from '../src/domain/powered-launch.js';
+import {REN_STRUCTURE} from '../src/domain/ren-wing.js';
 import {createAircraft} from '../src/rendering/aircraft.js';
 import {createQx25Aircraft} from '../src/rendering/aircraft/qx25.js';
 import {inspectionTools,workshopEquipment} from '../src/rendering/workshop/tools.js';
@@ -64,4 +67,34 @@ test('工具台は点検ごとに形状を共有し、作業中の機材は床�
   }
   const {min,max}=gear.geometry.boundingBox;
   assert.ok(max.x<-3.5 && min.z<-1 && max.z>4.8);
+});
+
+test('聯の前後の台は外装とプロペラの回転面を避けて桁を支え、翼台は張線の外に置く',()=>{
+  const bay=new Group(), stands=[new Group(),new Group(),new Group()];
+  const model=createRenAircraft();
+  bay.add(model);
+  model.position.y=model.userData.rollingClearance;
+  model.userData.poseMechanisms({t:1,wing:parkedWing(aircraftProfile('ren'))});
+  fitStands(bay,stands)(model,0);
+  assert.ok(!stands[2].visible);
+  const trestles=bay.getObjectByName('ren-beam-stands');
+  assert.ok(trestles.visible);
+  bay.updateMatrixWorld(true);
+  const bounds=new Box3().setFromObject(trestles);
+  assert.ok(Math.abs(bounds.min.y)<.001);
+  const shell=new Box3();
+  model.traverse(o=>{if(o.name==='foam-fairing')shell.expandByObject(o);});
+  assert.ok(bounds.min.z>new Box3().setFromObject(model.getObjectByName('propeller-swept-disk')).max.z);
+  const v=new Vector3(), points=trestles.geometry.attributes.position;
+  for(let i=0;i<points.count;i++) assert.ok(!shell.containsPoint(v.fromBufferAttribute(points,i)));
+  const spar=model.getObjectByName('drive-shaft-carbon');
+  for(const z of [-1.80,1.76]) for(const x of [-.039,.039]){
+    const foot=new Raycaster(new Vector3(x,0,z),new Vector3(0,1,0)).intersectObject(spar)[0];
+    const top=new Raycaster(new Vector3(x,2,z),new Vector3(0,-1,0)).intersectObject(trestles)[0];
+    assert.ok(Math.abs(top.point.y-foot.point.y)<.005);
+  }
+  for (const stand of stands.slice(0,2)){
+    assert.ok(stand.visible && Math.abs(stand.position.x)>REN_STRUCTURE.wireStation);
+    assert.ok(stand.scale.y>1.8);
+  }
 });

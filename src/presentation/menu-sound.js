@@ -3,7 +3,7 @@ import { menuEffects, soundBank } from './sound-assets.js';
 import { byId } from './dom.js';
 import { resultSound, teamSound } from './team-sound.js';
 
-import { menuCue, menuSounds } from './menu-cues.js';
+import { menuCue, menuSounds, trialSounds } from './menu-cues.js';
 
 // The menu mix stays independent of the aircraft's instrument and wind buses.
 export function setupMenuSound() {
@@ -92,7 +92,7 @@ export function setupMenuSound() {
     volume.gain.cancelScheduledValues(now);
     volume.gain.setTargetAtTime(duck ? .055 : level, now, !audible ? .06 : airborne ? .68 : .32);
     if (duck) volume.gain.setTargetAtTime(level, musicReturn, .4);
-    if (scoring || (stage !== lastStage && stage === 'result' && board.outcome === 'rings')) {
+    if (scoring || (lastStage !== 'replay' && stage !== lastStage && stage === 'result' && board.outcome === 'trial')) {
       if (board.reaction === 'podium') cue('finish', .52, 1.14);
       else if (board.reaction === 'lead') cue('finish', .54, 1.21);
       else if (board.reaction === 'close') cue('near-miss', .48, 1);
@@ -119,7 +119,7 @@ export function setupMenuSound() {
     refresh();
     if (effects.checked) for (const name of menuEffects) load(name);
   }
-  async function cue(name, level, rate, side = 0) {
+  async function cue(name, level, rate, side = 0, race) {
     if (!context || !effects.checked) return;
     const start = performance.now(), buffer = await load(name);
     if (context.state !== 'running' || !buffer || !effects.checked || !allowed() || performance.now() - start > 400) return;
@@ -134,7 +134,14 @@ export function setupMenuSound() {
       pan.pan.linearRampToValueAtTime(-side * .4, context.currentTime + .44);
       gain.connect(pan).connect(context.destination);
     } else gain.connect(context.destination);
-    if (name === 'count' || name === 'go') {
+    if (race) {
+      // A crossing and its stage transition can occur in the same frame.
+      const stage=document.body.dataset.stage;
+      const valid=stage==='flight' || (race==='finish' && ['landing','result'].includes(stage)) ||
+        (race==='miss' && ['finish','landing','result'].includes(stage));
+      if (!live() || !valid) return;
+    }
+    if (!race && (name === 'count' || name === 'go')) {
       if (!live() || document.body.dataset.stage !== (name==='go'?'flight':'countdown')) return;
       starter?.stop();
       starter = source;
@@ -169,6 +176,7 @@ export function setupMenuSound() {
   document.addEventListener('liftoff', () => {
     airborne = true;
     refresh();
+    cue('wind-pass', .42, 1.12, 0, 'departure');
   });
   document.addEventListener('start-signal', ({detail}) => cue(detail, detail==='go'?.51:.34, 1));
   document.addEventListener('team-cheer', () => {
@@ -208,6 +216,12 @@ export function setupMenuSound() {
   document.addEventListener('design-sound',({detail}) => respond(menuSounds[detail]));
   document.addEventListener('design-launch', () => respond(menuSounds.start));
   document.addEventListener('flight-confirm', () => cue('confirm', .23, 1.16));
+  document.addEventListener('trial-cue', ({detail:{cue:id,pan}}) => {
+    if (!live()) return;
+    if(context && (id==='turn' || id==='return')) buoyHorn(context,id==='return');
+    for(const [name,gain,rate] of trialSounds[id]??[]) cue(name,gain,rate,pan,id);
+    if(id==='return' || id==='last')team?.milestone(id);
+  });
   document.addEventListener('ring-pass', ({ detail }) => {
     if (detail?.gate && live()) {
       cue('wind-pass', .52, .91+.11*detail.gate, detail.side);
@@ -225,4 +239,29 @@ export function setupMenuSound() {
   observer.observe(byId('camera-hud-toggle'), { attributes: true, attributeFilter: ['aria-expanded'] });
   byId('sound-options').addEventListener('toggle', refresh);
   for (const id of ['source-dialog', 'graphics-recovery', 'leave-match']) observer.observe(byId(id), { attributes: true, attributeFilter: ['open'] });
+}
+
+// Air horn: two slightly detuned reeds with a soft pressure drop.
+// One held blast on entry and two short replies on the return leg.
+function buoyHorn(ctx,reply){
+  if(!ctx.createOscillator)return;
+  const start=ctx.currentTime;
+  for(const delay of reply?[0,.22]:[0]){
+    const end=start+delay+(reply?.15:.39);
+    for(const [freq,volume] of [[332,.067],[416,.04],[665,.017]]){
+      const tube=ctx.createOscillator(),amp=ctx.createGain();
+      const t=start+delay;
+      tube.type='triangle';
+      tube.frequency.setValueAtTime(freq*.96,t);
+      tube.frequency.exponentialRampToValueAtTime(freq,t+.034);
+      tube.frequency.linearRampToValueAtTime(freq*.987,end);
+      amp.gain.setValueAtTime(0,t);
+      amp.gain.linearRampToValueAtTime(volume,t+.022);
+      amp.gain.exponentialRampToValueAtTime(volume*.74,end-.06);
+      amp.gain.linearRampToValueAtTime(0,end);
+      tube.connect(amp).connect(ctx.destination);
+      tube.start(t);
+      tube.stop(end+.01);
+    }
+  }
 }

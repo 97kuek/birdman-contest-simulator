@@ -49,3 +49,50 @@ test('操縦席から着水時に機外に切り替え、機体が反転して�
   rig.startLandingCamera();
   assert.equal(rig.view(),'boat');
 });
+
+async function replayCamera() {
+  const { createFlightCamera } = await import('../src/rendering/flight-camera.js');
+  const facility = new Group(), modelBase = new Group(), boat = { eye: new Group() };
+  modelBase.userData.wingSpan = 32.2;
+  modelBase.position.set(0,12,-300);
+  facility.add(modelBase);
+  boat.eye.position.set(25,2,-50);
+  const canvas = { clientWidth:1280,clientHeight:800,style:{},addEventListener(){},removeEventListener(){},getRootNode(){return this;} };
+  const rig = createFlightCamera({ canvas,facility,modelBase,boat,aircraft:modelBase,
+    preparing:()=>false,replaying:()=>true,onViewChange(){},reduceMotion:{matches:false} });
+  rig.setAspect(1.6);
+  rig.setView('aircraft');
+  return rig;
+}
+
+function frameRival(rig, right, forward) {
+  rig.update({time:50},null,null,null,0,null,0,{right,forward,height:12});
+  rig.camera.updateMatrixWorld();
+  for (const point of [new Vector3(0,12,-300),new Vector3(right,12,-forward)]) {
+    point.project(rig.camera);
+    assert.ok(Math.abs(point.x)<1 && Math.abs(point.y)<1 && Math.abs(point.z)<1, point.toArray().join(', '));
+  }
+}
+
+test('リプレイでボートマンから俯瞰に戻すと、再び2機を同じ構図で追う', async t => {
+  let now = 0;
+  t.mock.method(performance,'now',()=>now);
+  const rig = await replayCamera();
+  frameRival(rig,40,300);
+  const eye = rig.camera.position.clone();
+  rig.setView('boat');
+  now += 2000;
+  rig.update();
+  rig.setView('aircraft');
+  now += 2000;
+  rig.update();
+  frameRival(rig,40,300);
+  assert.ok(eye.distanceTo(rig.camera.position)<.01);
+});
+
+test('リプレイを縦画面に切り替えてもゴーストを追い続ける', async () => {
+  const rig = await replayCamera();
+  rig.update({time:50});
+  rig.setAspect(.5);
+  frameRival(rig,0,340);
+});

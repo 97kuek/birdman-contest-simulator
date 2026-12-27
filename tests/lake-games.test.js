@@ -167,3 +167,12 @@ test('最終手番の勝ち、負け、同順位、記録なしを区別する',
     assert.equal(match.lastWon,won);
   }
 });
+
+test('聯のスタンプは難易度・旋回・終盤の加速・自己更新を完走時だけ判定する',()=>{
+  const run={aircraftId:'ren',weather:'day-normal'};
+  const frame={course:{trial:true},seconds:126,rounding:35,sprintFinish:true,delta:-.5};
+  assert.deepEqual(earnedStamps(run,frame),['trial-normal','hairpin','sprint','rival']);
+  assert.deepEqual(earnedStamps(run,{...frame,seconds:null}),[]);
+  assert.deepEqual(earnedStamps(run,{...frame,rounding:36,sprintFinish:false,delta:null}),['trial-normal']);
+  assert.equal(nextStamp(new Set(),run)[0],'trial-normal');
+});

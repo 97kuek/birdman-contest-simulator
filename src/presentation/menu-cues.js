@@ -1,6 +1,6 @@
 // Button roles are shared by the menu and flight mixers. A cue describes
 // [sample, gain, rate, optional stereo pan]. No audio state lives here.
-export const flightStart = '#launch, #retry, #next-course, #relay-start button';
+export const flightStart = '#launch, #retry, #relay-start button';
 export const flightAudioTriggers = flightStart + ', #design-fly, [data-launch], #confirm-heading, #result-replay, #replay-play, [data-view]';
 
 export const menuSounds = {
@@ -19,7 +19,7 @@ export const menuSounds = {
 export function menuCue(button) {
   const { id, dataset, type, checked } = button;
   const sound = menuSounds;
-  if (button.disabled || button.closest('#confirm-heading, #touch-controls, #pedal-controls, [type=range]')) return null;
+  if (button.disabled || button.closest('#confirm-heading, #touch-controls, #pedal-controls, #pedal-modes, [type=range]')) return null;
   if (type === 'checkbox') return checked ? sound.open : sound.back;
   if (type === 'radio' || type === 'color' || button.tagName === 'SELECT') return sound.select;
   if (button.tagName === 'INPUT') return null;
@@ -48,3 +48,26 @@ export function menuCue(button) {
   if (button.matches('[aria-haspopup=dialog]')) return sound.open;
   return sound.select;
 }
+
+// Shared sound bank. Pan the approach call towards the upcoming turn.
+export const trialSounds = {
+  ready:[['count',.32,1.24]],
+  start:[['go',.46,1.22],['wind-pass',.46,1.1]],
+  rest:[['switch',.31,.72]],
+  empty:[['plip',.44,.58]],
+  recharged:[['confirm',.3,1.35]],
+  steady:[['confirm',.41,1.25]],
+  sprint:[['swish',.46,1.32]],
+  cruise:[['switch',.35,.83]],
+  split:[['plip',.36,1.38]],
+  prepare:[['count',.34,.94]],
+  turn:[['swish',.58,.83],['confirm',.35,.88]],
+  half:[['plip',.42,1.04]],
+  level:[['switch',.36,1.14]],
+  return:[['confirm',.54,1.21],['wind-pass',.55,1.2]],
+  low:[['plip',.32,.68]],
+  last:[['plip',.39,1.59]],
+  land:[['wind-pass',.48,1.15],['confirm',.41,1.35]],
+  finish:[['go',.42,1.44],['cheer',.52,1]],
+  miss:[['near-miss',.49,.91]],
+};

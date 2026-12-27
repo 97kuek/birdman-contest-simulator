@@ -1,3 +1,5 @@
+import { RAMP_LENGTH } from '../domain/launch.js';
+import { stamina } from '../domain/ren-practice.js';
 import { RADIANS_PER_DEGREE as rad } from '../domain/units.js';
 
 const limit = n => Math.max(-1, Math.min(1, n));
@@ -13,10 +15,35 @@ export function buffetAt(s) {
   return Math.max(0,limit((s.stallExcess / rad + 2) / 2.5));
 }
 
+// One release envelope for the eye and stereo airflow. Run along the
+// actual deck (including early lift-off), then follow aircraft time so
+// seeking and variable frame rates never stretch the impulse.
+export function departureCues(s) {
+  if (s?.rampTravel != null) {
+    const length = s.releaseTravel ?? RAMP_LENGTH;
+    if (!(length > 0 && s.rampTravel > 0)) return null;
+    const run = s.rampTravel/length;
+    const tuck = rise(run,0,.19)*(1-rise(run,.56,1));
+    return {
+      wide:rise(run,0,1), air:rise(run,.46,1),
+      dip:.075*tuck, heave:-.009*tuck,
+    };
+  }
+  if (!(s?.t >= 0 && s.t < 1.18)) return null;
+  const rebound = Math.sin(Math.PI*rise(s.t,0,.74));
+  return {
+    wide:1-rise(s.t,.08,1.18), air:1-rise(s.t,.07,.73),
+    dip:-.032*rebound, heave:.006*rebound,
+  };
+}
+
 export function glideCues(s) {
   if (!(s?.t >= 0)) return null;
   const t = s.t, air = Math.max(0,s.speed ?? 0);
-  const pressure = rise(air,3,14);
+  const powered=s.watts!=null;
+  const pressure = rise(air,3,powered?10:14);
+  const tired = s.effort != null ? 1-rise(stamina(s.reserve),.015,.24) : 0;
+  const shudder = tired*(.6+.4*rise(s.effort??0,120,250))*(.7+.3*Math.sin(9*t));
   const skim = (1-rise(s.bottomHeight ?? 10,.12,3.7))*rise(s.groundSpeed ?? air,2,10);
   const drift = limit((s.sideslipDeg ?? 0)/9);
   const buffet = buffetAt(s);
@@ -29,7 +56,7 @@ export function glideCues(s) {
   const flutter = .78 + .22*Math.sin(13.4*t+.8);
   const vibration = .67*Math.sin(58.43*t)+.33*Math.sin(79.3*t+.56);
   const release = Math.exp(-t*3.1)*Math.sin(t*16);
-  const amplitude = .00038*pressure+.0016*loading+.0056*buffet*flutter;
+  const amplitude = .00038*pressure+.0016*loading+.0056*buffet*flutter+.0015*shudder;
   const riseRate = limit((s.pitchRate ?? 0)/.35);
   // The pilot rig already moves the eye fore and aft. Let the neck tuck
   // as the pilot leans forward and open slightly on the pull back.

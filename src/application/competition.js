@@ -1,9 +1,24 @@
 import { rankingClasses } from './ranking-classes.js';
 import { toCm } from './marks.js';
+import { trialById, trialVersion } from '../domain/time-trial.js';
 import { courseVersion } from '../domain/courses.js';
 import { glideVersion, validRingScore } from '../domain/glide-rings.js';
 export const RANKED_WIND = 0;
-const limit = 5;
+export const rankingLimit = 5;
+const units = {
+  cs: {key:'cs', suffix:'秒', scale:100, order:1},
+  cm: {key:'cm', suffix:'m', scale:100, order:-1},
+  points: {key:'points', suffix:'点', scale:1, order:-1},
+};
+export function rankingRules(category) {
+  const key=unitFor(category);
+  const version = key==='cs' ? (trialById(category.courseId) ? trialVersion : courseVersion) :
+    key==='points' ? glideVersion : 'v1';
+  return {...units[key],version};
+}
+export function formatMark(rules, mark) {
+  return rules.scale===1 ? String(mark) : (mark/rules.scale).toFixed(2);
+}
 
 function unitFor(category) {
   return category.aircraftId === 'ren' ? 'cs' : category.activity === 'rings' ? 'points' : 'cm';
@@ -14,7 +29,7 @@ export function rankingMark(category, score) {
 }
 export function scoreValue(row) { return row.points ?? row.cs ?? row.cm; }
 export function compareScores(a, b) {
-  return a.cs == null ? scoreValue(b) - scoreValue(a) : a.cs - b.cs;
+  return (a.cs == null ? units.cm.order : units.cs.order) * (scoreValue(a) - scoreValue(b));
 }
 
 // Store centimetres for distance, integer points for glider rings and
@@ -22,18 +37,19 @@ export function compareScores(a, b) {
 export function leaderboard(getStorage) {
   const local = new Map();
   function key({ aircraftId, weather, rotorMode, activity, wind, date, courseId = 1 }) {
+    if (aircraftId==='ren' && trialById(courseId)) return ['birdman',trialVersion,courseId,weather].join('.');
     const version = aircraftId === 'ren' ? 'rings.' + courseVersion + (courseId > 1 ? '.' + courseId : '') : activity === 'rings' ? glideVersion + '.' + date + '.wind' + wind : 'v1';
     return ['birdman.ranking', version, aircraftId, weather, rotorMode || 'standard'].join('.');
   }
   function read(category) {
-    return rankingClasses(category).flatMap(readOne).sort(compareScores).slice(0,limit);
+    return rankingClasses(category).flatMap(readOne).sort(compareScores).slice(0,rankingLimit);
   }
   function readOne(category) {
     const name = key(category);
     if (local.has(name)) return local.get(name).slice();
     try {
       const saved = JSON.parse(getStorage().getItem(name));
-      if (Array.isArray(saved)) return saved.filter(row => valid(category, row)).sort(compareScores).slice(0, limit);
+      if (Array.isArray(saved)) return saved.filter(row => valid(category, row)).sort(compareScores).slice(0, rankingLimit);
     } catch { /* Blocked storage or a broken entry. */ }
     return [];
   }
@@ -49,10 +65,10 @@ export function leaderboard(getStorage) {
     if (!valid(category, entry)) return null;
     const rows = readOne(category);
     const place = read(category).filter(row => compareScores(row, entry) < 0).length + 1;
-    if (place > limit) return null;
+    if (place > rankingLimit) return null;
     rows.unshift(entry);
     rows.sort(compareScores);
-    rows.splice(limit);
+    rows.splice(rankingLimit);
     const name = key(category);
     local.set(name, rows);
     try { getStorage().setItem(name, JSON.stringify(rows)); } catch { /* Keep it in this tab. */ }

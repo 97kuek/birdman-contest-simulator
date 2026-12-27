@@ -1,3 +1,5 @@
+import { trialById } from './time-trial.js';
+
 // Forward, right, centre height and clear radius in metres from the ramp.
 function route(id, name, hint, points) {
   const gates = points.map(([forward, right, height = 9, radius = 9]) =>
@@ -32,5 +34,5 @@ export const courses = Object.freeze([
 ]);
 
 export function courseById(id = 1) {
-  return courses[id - 1];
+  return trialById(id) ?? courses[id - 1];
 }

@@ -10,6 +10,7 @@ import {
   WATER_RUNOUT_SECONDS,
   waterRunoutPose,
 } from '../domain/flight.js';
+import { trialById } from '../domain/time-trial.js';
 import { trainerLaunch } from '../domain/trainer-launch.js';
 import { aircraftShoreContact } from '../domain/shoreline.js';
 import { aircraftProfile } from '../domain/aircraft-profiles.js';
@@ -53,7 +54,7 @@ export function rampSample(launch, weather, elapsed, gustOffset, profile, windTi
     wing, bottomHeight, height,
     right, forward, windTime, gustOffset, windSurface,
     heading: launch.heading,
-    rampTravel: ramp.travel,
+    rampTravel: ramp.travel, releaseTravel: launch.releaseTravel ?? launch.length ?? RAMP_LENGTH,
     ...(profile.trainer && {boardingTime:ramp.boardingTime}),
     shift: profile.trainer ? cgShiftFromBody(0,profile,ramp.boardingTime) : profile.releaseCgShift,
     bodyShift: profile.trainer ? 0 : bodyShiftFromCg(profile.releaseCgShift, profile), elevatorDeg: 0, rudderDeg: 0,
@@ -97,8 +98,9 @@ export class FlightSession {
     return this.#resolvedLaunch ?? this.#baseLaunch;
   }
 
-  resolveLaunch() {
-    if (this.#profile.propulsion) this.#resolvedLaunch ??= poweredLaunch(this.#profile, this.#baseLaunch, this.weather, this.#gustOffset);
+  resolveLaunch(trial=false) {
+    if (this.#profile.propulsion && this.#resolvedLaunch?.trial !== trial)
+      this.#resolvedLaunch = poweredLaunch(this.#profile, this.#baseLaunch, this.weather, this.#gustOffset, undefined, trial);
     return this.launch;
   }
   #shoreContact;
@@ -181,15 +183,15 @@ export class FlightSession {
     return rampSample(base, this.weather, 0, this.#gustOffset, this.#profile, -prelaunchPedalSeconds);
   }
 
-  onDeckAt(spinSeconds) {
+  onDeckAt(spinSeconds, trial=false) {
     const time = this.#profile.propulsion ? Math.min(0, Math.max(0, spinSeconds) - prelaunchPedalSeconds) : undefined;
-    return rampSample(this.resolveLaunch(), this.weather, time ?? 0, this.#gustOffset, this.#profile, time);
+    return rampSample(this.resolveLaunch(trial), this.weather, time ?? 0, this.#gustOffset, this.#profile, time);
   }
 
   startAttempt({ keepHistory = true, ringCourse = false, courseId } = {}) {
     if (!this.#prepared) this.prepareAttempt();
     this.#prepared = false;
-    const launch = this.resolveLaunch();
+    const launch = this.resolveLaunch(ringCourse && !!trialById(courseId));
     const weather = this.weather;
     const key = this.conditionKey;
     const options = this.options;
@@ -230,8 +232,9 @@ export class FlightSession {
     };
     return {
       number,
-      wreckAt: flight.wreckAt,
+      trialRun: () => flight.trialRun(),
       coastAfterFinish: seconds => flight.coastAfterFinish(seconds),
+      wreckAt: flight.wreckAt,
       samples: flight.samples,
       // Time starts with the GO cue. The solver and recorded inputs start at release.
       advance(elapsed, pitchInput, rudder, watts) {

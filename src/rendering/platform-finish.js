@@ -42,8 +42,14 @@ const paint = `
   float marks=track*smoothstep(.53,.9,rubber)*(.3+.7*roller);
   float grit=(grainHash(floor(p*280.))-.5)*(1.-smoothstep(.002,.009,px));
   vec2 joint=abs(fract(p/vec2(1.4,2.)+.5)-.5)*vec2(1.4,2.);
-  float groove=(1.-smoothstep(.002,.006+px,min(joint.x,joint.y)))*(.012/(.012+px));
-  diffuseColor.rgb*=1.+.075*(roller-.5)+.074*grit-.12*marks-.28*groove;
+  // Recessed seams and short strips of grip tape at two-metre intervals
+  // provide parallax on the run without additional geometry or overlays.
+  float edge=min(joint.x,joint.y);
+  float groove=(1.-smoothstep(.005,.012+px,edge))*(.025/(.025+px));
+  float lip=(1.-smoothstep(.003,.008+px,abs(edge-.019)))*(.012/(.012+px));
+  vec2 strip=vec2(abs(abs(p.x)-.94)-.105,abs(joint.y-.09)-.034);
+  float grip=(1.-smoothstep(0.,.005+px,max(strip.x,strip.y)))*(1.-smoothstep(.03,.14,px));
+  diffuseColor.rgb*=1.+.075*(roller-.5)+.074*grit-.12*marks-.42*groove+.18*lip-.28*grip;
   float polish=.094+.062*marks+.06*grit;
 `;
 

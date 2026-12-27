@@ -237,10 +237,11 @@ function mixer(context) {
       play(wood, frame, false, .10+.22*tension, offset, duration).playbackRate.value = 1.09-.24*tension-.06*slide;
       nextCreak = context.currentTime + 1.55 - .55*tension;
     },
-    surroundings(height, distance, speed, cockpit, boatRange, boatSpeed, boatSide, wet, rain, sink, cues, sample) {
+    surroundings(height, distance, speed, cockpit, boatRange, boatSpeed, boatSide, wet, rain, sink, cues, sample, departure) {
       if (rain && !rainRequested) load('rain');
       rainRequested = rain;
-      const rush = clamp(speed/14,0,1);
+      const racing=sample.courseId && sample.watts!=null;
+      const rush = clamp(speed/(racing ? 10 : 14),0,1);
       const breeze = clamp((sample.headwind ?? 0)/2,0,1);
       if (rain) {
         const {level, cutoff} = drizzleMix(speed, cockpit, wet, context.currentTime);
@@ -259,16 +260,17 @@ function mixer(context) {
       const clock = sample.t ?? context.currentTime;
       const sweep = Math.sin(clock*3.4)+.5*Math.sin(clock*7.13);
       const drift = cues?.drift ?? 0;
+      const release = departure?.air ?? 0;
       const separation = (cues?.buffet ?? 0)*(cues?.flutter ?? 1);
       for (const {side,filter,input} of edges) {
         const near = skim*(.86+.14*Math.sin(clock*(3.4+side)+side));
         const pressure = cues?.pressure ?? 0;
         const lift = cues?.pull ?? 0;
-        const air = gust*(1+side*cross)+.056*Math.abs(lift)+.043*pressure+.06*dive*pressure+.105*separation;
+        const air = gust*(1+side*cross)+.056*Math.abs(lift)+.043*pressure+.06*dive*pressure+.105*separation+.10*release;
         const level = cockpit && !wet ? air*(1+side*drift*.34)+.155*near : 0;
         smooth(input.gain,level,.085);
         if(level) smooth(filter.frequency,Math.max(180,
-          (520-300*lift+880*pressure+1950*near+740*draft+side*drift*280)*(1-.43*separation)),.08);
+          (520+1250*release-300*lift+880*pressure+1950*near+740*draft+side*drift*280)*(1-.43*separation)),.08);
       }
       smooth(pass.pan,clamp(.06*sweep+.24*drift+pan,-1,1),.16);
       smooth(slip.frequency,1200+1300*rush+1120*skim+620*draft+240*sweep,.09);
@@ -281,11 +283,11 @@ function mixer(context) {
         lastRate = rate;
       }
       level(shore, (wet ? .54 : .39) / (1 + Math.max(0,height) / 9 + distance / 145));
-      level(wind, wet ? 0 : (rain ? .72 : 1) * Math.round(clamp(speed / 13, 0, 1) ** 2 * (cockpit ? 23 + skim*12 + 6*dive : 14 + 4*dive)) / 100);
+      level(wind, wet ? 0 : (rain ? .72 : 1) * Math.round(clamp(speed / (racing ? 10 : 13), 0, 1) ** 2 * (cockpit ? 23 + skim*12 + 6*dive : 14 + 4*dive)) / 100);
     },
     drive(sample, range, moving) {
       if (sample.rpm > 0 && moving) pedalSound ??= createPedalSound(context, ambience);
-      pedalSound?.(moving ? sample.rpm ?? 0 : 0, moving ? sample.watts ?? 0 : 0, range, sample.cadence);
+      pedalSound?.(moving ? sample.rpm ?? 0 : 0, moving ? sample.watts ?? 0 : 0, range, sample.cadence, sample.reserve);
     },
     footfall(side, contact, view) {
       const buffer = recordings.get('deck-run');
@@ -379,7 +381,7 @@ export function setupFlightSound() {
 
   return {
     silence,
-    update(nextPhase, sample, reading, view, boatRange, boatSpeed, aircraftRange = 0, boatSide = 0, rain = false, cues) {
+    update(nextPhase, sample, reading, view, boatRange, boatSpeed, aircraftRange = 0, boatSide = 0, rain = false, cues, departure) {
       const cockpit = view === 'pilot';
       if (nextPhase === 'setup' && view === 'boat') nextPhase = 'align';
       if (phase !== nextPhase) lastPulse = -Infinity;
@@ -391,7 +393,7 @@ export function setupFlightSound() {
         if (phase === 'transfer') mix.carry();
         if (cockpit && phase === 'glide') mix.airframe(sample,cues);
         mix.drive(sample, aircraftRange, phase === 'run' || phase === 'glide' || phase === 'countdown');
-        mix.surroundings(sample.bottomHeight, sample.distance ?? 0, reading.airspeed, cockpit, boatRange, boatSpeed, boatSide, phase === 'landing' || phase === 'result', rain, -(sample.verticalSpeed ?? 0),cues,sample);
+        mix.surroundings(sample.bottomHeight, sample.distance ?? 0, reading.airspeed, cockpit, boatRange, boatSpeed, boatSide, phase === 'landing' || phase === 'result', rain, -(sample.verticalSpeed ?? 0),cues,sample,departure);
       }
       if (phase === 'glide' && cockpit && instrument.checked) {
         const cue = instrumentCue(reading,sample.t);

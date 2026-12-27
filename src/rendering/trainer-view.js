@@ -72,11 +72,11 @@ export function hangarView(surface) {
   controls.maxDistance=12.5;
   controls.minPolarAngle=1.19;
   controls.maxPolarAngle=Math.PI*.495;
-  const build=trainerModel(), ray=new T.Raycaster();
+  const ray=new T.Raycaster();
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
   let transition, geometryRevision=0;
   controls.addEventListener('start',()=>{transition=null;dirty=true;});
-  let preview, profile, tip, focus, drawHandles, stamp, selected, neutralZ, pending, targets = [];
+  let build, preview, profile, tip, focus, drawHandles, stamp, selected, neutralZ, pending, targets = [];
   function pick({x,y},key,part) {
     const w=surface.clientWidth,h=surface.clientHeight;
     ray.setFromCamera({x:2*x/w-1,y:1-2*y/h},camera);
@@ -147,7 +147,7 @@ export function hangarView(surface) {
     balanced=context.balanced;
     profile=next;
     geometryRevision++;
-    const model=build(profile);
+    const model=(build ??= trainerModel())(profile);
     if(preview!==model) crewStyle?.dressPilot(model,'custom');
     preview=model;
     const target=loaded?loads.wing.leftTip:0;
@@ -180,6 +180,8 @@ export function hangarView(surface) {
 
   function markers(w,h) {
     const { trainer:d,cg,boomDelta,wingAft,seatOffset }=profile;
+    // Project handles before the renderer updates the rest of the workshop.
+    preview.updateWorldMatrix(true,false);
     function project(x,y,z) {
       const p=new T.Vector3(x,y,z).applyMatrix4(preview.matrixWorld).project(camera);
       return {x:w*(1+p.x)/2,y:h*(1-p.y)/2};
@@ -265,9 +267,9 @@ export function hangarView(surface) {
         // Enter the workshop at bench height. Show the team beside the
         // cockpit; the designer still gets a full-span overview.
         controls.minPolarAngle=1.08;
-        controls.target.set(-2.8,1.58,-.6);
-        camera.position.set(-9.1,3.65,-5.8);
-        const width=8.6;
+        controls.target.set(-1.68,1.39,-.46);
+        camera.position.set(-8.85,3.15,-5.15);
+        const width=7.25;
         camera.fov=2*Math.atan(Math.max(width*h/w,5.9*h/usableH)/(2*camera.position.distanceTo(controls.target)))*180/Math.PI;
         camera.setViewOffset(w,h,0,(h-usableH)/2-34,w,h);
         camera.updateProjectionMatrix();
@@ -396,10 +398,9 @@ export function hangarView(surface) {
       if (ducts) ducts.visible=camera.position.y<=4.8 && Math.hypot(Math.abs(camera.position.x)-13,camera.position.y-6.29)>2.3;
       bay.visible=true;
       bay.add(model);
-      model.position.y=.865;
+      model.position.y=model.userData.rollingClearance ?? .865;
       controls.enabled=!editing;
       try {
-        bay.updateMatrixWorld(true);
         update(model,editing?geometryRevision:null);
         camera.updateMatrixWorld(true);
         if(editing) {

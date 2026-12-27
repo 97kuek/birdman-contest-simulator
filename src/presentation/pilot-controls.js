@@ -54,7 +54,7 @@ function onPointerEnd(element, release) {
 
 export function bindPilotControls({
   isFlying,
-  isAiming,
+  isAiming, canSkip, skip,
   view,
   readHeading,
   setHeading,
@@ -159,6 +159,11 @@ export function bindPilotControls({
     const command = arrows[e.key];
     const aiming = isAiming();
     const turn = aiming && Math.abs(command) === 2;
+    if (e.code === 'Space' && canSkip?.() && !e.target.closest?.('button')) {
+      e.preventDefault();
+      if (!e.repeat) skip();
+      return;
+    }
     const launch = aiming && e.code === 'Space' && !e.target.closest?.('button:not(#confirm-heading)');
     if (!turn && !launch && !(isFlying() && command)) return;
     e.preventDefault();

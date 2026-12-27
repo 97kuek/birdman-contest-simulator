@@ -4,19 +4,19 @@ import * as THREE from 'three';
 import { LAUNCH, RAMP_LENGTH, rampAt } from '../domain/launch.js';
 import { aircraftProfile } from '../domain/aircraft-profiles.js';
 import { parkedWing } from '../domain/powered-launch.js';
-import { sparAt } from '../domain/ren-wing.js';
+import { sparAt, handlingStation } from '../domain/ren-wing.js';
 import { createCrewMembers } from './crew-model.js';
 import { braking, runnerHandoff } from '../domain/launch-crew.js';
 import { deckHeight, deckRun, deckSlope } from './launch-deck.js';
 import { poseRunner, reachHand, resetRunner } from './crew-motion.js';
-import { createWingHandlingLine } from './wing-handling-line.js';
+import { createWingHandlingLine, holdLine } from './wing-handling-line.js';
 import { expression, waitingFaces } from './crew-study/movement.js';
 
 export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
   const group = new THREE.Group();
   const members = createCrewMembers(model, team);
   prepareCrew?.(members,team);
-  group.name = 'プラットフォームのプッシャー';
+  group.name = 'プラットホームのプッシャー';
   group.add(...members.map(member => member.root));
   let previousTime = -1, previousLaunch = null;
   const target = new THREE.Vector3();
@@ -31,7 +31,7 @@ export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
   const stations = {
     ryukai: [{ lateral: 3.12, aft: 1.15, y: .535, z: .565 }, { lateral: .29, aft: 1.79, y: .34, z: 1.32 }],
     qx25: [{ lateral: .58, aft: 1.31, y: .38, z: .93, grip: .23 }, { lateral: .18, aft: 1.96, y: .43, z: 1.43 }],
-    ren: [{ lateral: 3.85, aft: .38, y: .84, z: .03 }, { lateral: .21, aft: 1.85, y: .62, z: 1.31 }],
+    ren: [{ lateral: 5.15, aft: .38, y: .84, z: .03 }, { lateral: .21, aft: 1.85, y: .62, z: 1.31 }],
   };
   const [sideStation, rearStation] = stations[team];
 
@@ -47,7 +47,7 @@ export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
     for (const member of members) {
       // At oblique headings the outside wing runner moves inboard onto the fan.
       const station = member.side ? sideStation : rearStation;
-      const inboard = member.side && !fuselageCrew ? 1.65 * Math.abs(sin) : 0;
+      const inboard = member.side && !fuselageCrew ? 1.65 * Math.abs(sin) + (member.line ? .24 : 0) : 0;
       const runner = launch.crew?.[member.side+1];
       const lateral = runner?.x ?? (member.side || 1) * (station.lateral - inboard);
       const aft = runner?.behind ?? station.aft - releaseWheelAft;
@@ -86,10 +86,7 @@ export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
           const back=runner.z*Math.cos(rolling.pitch)+high*Math.sin(rolling.pitch);
           arm.grip.set(across-lateral,rolling.height+lift-member.root.position.y,back-aft+.056).divideScalar(member.scale);
         }
-        if (member.line) {
-          arm.grip.x = .04 * sign;
-          arm.grip.y += sign * .075;
-        }
+        if (member.line) holdLine(arm,member.side*.13);
       }
       // Ryukai's aft skin rises roughly 20 mm over the last 60 mm.
       // Centre the pads above it. The design rig supports the underside.
@@ -150,8 +147,8 @@ export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
       if (member.line) {
         // A removable handling line stays with the runner after release.
         const tip = (member.side < 0 ? rolling.leftTip : rolling.rightTip) ?? parkedTip;
-        target.set((member.side * sideStation.lateral - lateral) / member.scale,
-          (aircraftY + sparAt(sideStation.lateral, tip) - member.root.position.y) / member.scale, -station.aft / member.scale);
+        target.set((member.side * handlingStation - lateral) / member.scale,
+          (aircraftY + sparAt(handlingStation, tip) - member.root.position.y) / member.scale, -station.aft / member.scale);
         member.line.pose(target, relax, speed);
       }
     }

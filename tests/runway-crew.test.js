@@ -15,7 +15,7 @@ import { createRunwayCrew, wingLineAnchor } from '../src/rendering/runway-crew.j
 import { rampSample } from '../src/application/flight-session.js';
 import { aircraftProfile } from '../src/domain/aircraft-profiles.js';
 import { poweredLaunch } from '../src/domain/powered-launch.js';
-import { sparAt } from '../src/domain/ren-wing.js';
+import { sparAt, handlingStation, REN_STRUCTURE } from '../src/domain/ren-wing.js';
 import { catcherStations, waitingTeam, wingGripSpan, rearCatchPoints } from '../src/domain/runway-support.js';
 const [groundCrewModel, vanModel] = await Promise.all([readModel('ground-crew.glb'), readModel('chase-van.glb.gz')]);
 const cord = groundCrewModel.getObjectByName('WingHandlingLine');
@@ -295,8 +295,14 @@ test('聯の台上の索は斜め発進でも翼と両手につながり、離�
     placeAircraft(base, pose);
     for (const side of [-1, 1]) {
       const member = crew.group.children[side < 0 ? 0 : 2];
-      const anchor = base.localToWorld(new Vector3(side * 3.85, sparAt(3.85, side < 0 ? pose.wing.leftTip : pose.wing.rightTip), 0));
+      assert.ok(handlingStation>REN_STRUCTURE.wireStation);
+      assert.ok(Math.abs(member.position.x)<6);
+      const anchor = base.localToWorld(new Vector3(side * handlingStation, sparAt(handlingStation, side < 0 ? pose.wing.leftTip : pose.wing.rightTip), 0));
       checkHeldCord(member, anchor, 'R_ArmEnd', 'L_ArmEnd');
+      const actor=crew.members[side<0?0:2];
+      const face=actor.root.worldToLocal(actor.head.getWorldPosition(new Vector3()));
+      for (const arm of actor.arms) assert.ok(arm.end.position.distanceTo(face)>.23);
+      assert.ok(actor.arms[0].lower.position.x<actor.arms[1].lower.position.x);
     }
   }
   crew.update(launch, Infinity);

@@ -122,3 +122,40 @@ body[data-stage=replay] .shot-tag {
   @keyframes glint {from{translate:-70% 0}to{translate:70% 0}}
 }
 @media (prefers-reduced-motion:reduce) {#launch-call.counting::after {display:none}}
+
+/* The clock freezes at the flags. Reserve the finish fanfare for water contact. */
+#race-hud[data-stopped] #race-time {color:#ffed77}
+body.trial #commentary #commentary-text[data-skill=finish] {
+  --stripe:clamp(38px,13vw,134px);
+  color:#ffea66;font-size:clamp(39px,12vmin,85px);line-height:1.25;
+  -webkit-text-stroke:.14em #064561;paint-order:stroke fill;
+  filter:drop-shadow(0 .055em #042e52) drop-shadow(0 3px 5px #00315165);
+  transform:skewX(-10deg) rotate(-4deg);padding-left:.2em;
+}
+body.trial #commentary #commentary-text[data-skill=finish]::before,
+body.trial #commentary #commentary-text[data-skill=finish]::after {
+  inset:40% 100% auto auto;height:.6em;width:var(--stripe);border-radius:0;transform:none;
+  background:conic-gradient(#fff 25%,#0086ab 0 50%,#fff 0 75%,#0086ab 0) 100% 0/.4em .4em;
+  mask-image:linear-gradient(90deg,transparent,#000 80%);
+}
+body.trial #commentary #commentary-text[data-skill=finish]::after {
+  left:99%;right:auto;rotate:180deg;
+}
+body.trial #commentary-text[data-skill=finish]+#commentary-detail {
+  font:900 clamp(21px,5vmin,37px)/1.2 var(--title-face);font-variant-numeric:tabular-nums;
+  margin-top:.5em;color:white;paint-order:stroke fill;-webkit-text-stroke:.17em #064561;
+}
+@media(prefers-reduced-motion:no-preference) {
+  body.trial #commentary #commentary-text[data-skill=finish] {animation:finish-call 2.15s both}
+  body.trial #commentary-text[data-skill=finish]+#commentary-detail {animation:finish-time 1.95s .2s both}
+  @keyframes finish-call {
+    0% {opacity:0;translate:-8vw 0;scale:.6}
+    11% {opacity:1;scale:1.1;translate:0}
+    19%,89% {opacity:1;scale:1}
+    100% {opacity:0;translate:0 -12px}
+  }
+  @keyframes finish-time {
+    0%,100% {opacity:0;translate:0 8px}
+    12%,90% {opacity:1;translate:0}
+  }
+}

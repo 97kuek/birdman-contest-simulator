@@ -184,7 +184,7 @@ test('配色を独立して保存し、機体の性能と他部品に影響さ�
   near(designLoads(custom(edited)).stallSpeed,designLoads(custom(original)).stallSpeed);
 });
 
-test('桟橋の進行方向に主翼を沿わせ、右翼は岸側、左翼は発進台側になる', async () => {
+test('桟橋の進行方向に主翼を沿わせ、右翼は岸側、左翼はプラットホーム側になる', async () => {
   const { transportPose }=await import('../src/rendering/transport.js');
   const { Vector3,Euler }=await import('three');
   const start=transportPose(0),end=transportPose(6.5);

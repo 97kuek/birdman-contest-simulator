@@ -89,6 +89,39 @@ export function inspectionTools(){
 export function workshopEquipment() {
   const {paint,box,line,finish}=paintedParts();
   const orange=0xf06b25, cream=0xffebbd;
+  // An uncovered half-built stabilizer on a low assembly jig. The ribs
+  // share the spar and trailing strip instead of floating on the bench.
+  const bx=-4.54,bz=-3.28;
+  const ply=0xe0ac65;
+  for (const s of [-1,1]) {
+    for(const d of [-1,1]){
+      box(navy,bx+s*.68,.37,bz+d*.30,.05,.74,.05);
+      box(dark,bx+s*.68,.019,bz+d*.30,.072,.038,.072);
+    }
+    box(enamel,bx,.63,bz+s*.30,1.4,.075,.044);
+    box(steel,bx+s*.68,.24,bz,.04,.04,.63);
+  }
+  box(ply,bx,.74,bz,1.57,.045,.81,.009);
+  box(cream,bx,.766,bz,1.48,.009,.735);
+  const rib=new T.Shape();
+  rib.moveTo(-.33,0);
+  rib.bezierCurveTo(-.46,.068,-.12,.15,.36,.009);
+  rib.lineTo(.36,0);
+  rib.closePath();
+  for(const [z,y,r] of [[-.263,.037,.022],[-.044,.041,.03],[.096,.031,.018]]) {
+    const hole=new T.Path();
+    hole.absarc(z,y,r,0,Math.PI*2,true);
+    rib.holes.push(hole);
+  }
+  const section=new T.ExtrudeGeometry(rib,{depth:.009,bevelEnabled:false,curveSegments:6}).rotateY(-Math.PI/2);
+  for(let i=-4;i<=4;i++)paint(section.clone(),ply,bx+i*.162,.77,bz);
+  box(ply,bx,.778,bz+.357,1.33,.016,.015);
+  paint(new T.CylinderGeometry(.022,.022,1.43,12).rotateZ(Math.PI/2),dark,bx,.815,bz-.159);
+  for (const s of [-1,1]) {
+    box(steel,bx+s*.57,.747,bz-.398,.016,.14,.021);
+    box(enamel,bx+s*.57,.815,bz-.357,.043,.03,.115);
+    box(yellow,bx+s*.57,.728,bz-.44,.032,.033,.097,.008);
+  }
   const x=-5.88,z=1.48;
   // Extension reel on a bent tube stand.
   line(navy,.023,[[x-.22,.28,z],[x-.22,.043,z-.18],[x-.22,.043,z+.18],

@@ -12,7 +12,7 @@ const version = bytes => createHash('sha256').update(bytes).digest('hex').slice(
 function sceneAssets(build) {
   const versions = {}, photos = {}, assets = new Map();
   const models = [
-    'aircraft-ryukai.glb.gz','aircraft-qx25.glb.gz','biwa-platform.glb.gz','biwa-scenery.glb.gz',
+    'aircraft-ryukai.glb.gz','aircraft-qx25.glb.gz','aircraft-ren.glb.gz','biwa-platform.glb.gz','biwa-scenery.glb.gz',
     'chase-boat.glb.gz','ground-crew.glb','workshop.glb.gz',
   ];
   for (const directory of ['models', 'terrain']) {
@@ -97,6 +97,7 @@ export default defineConfig(async ({ command }) => {
     }],
     base: './',
     publicDir: 'assets',
+    server: { proxy: { '/api/ranking': 'http://127.0.0.1:8788' } },
     build: {
       copyPublicDir: false,
       rollupOptions: {
@@ -108,6 +109,7 @@ export default defineConfig(async ({ command }) => {
             if (id.endsWith('/presentation/menu-sound.js') || id.endsWith('/presentation/flight-sound.js')) return 'audio';
             // Cache the cast independently when only menus or physics change.
             if (id.endsWith('/rendering/course-fleet.js') || id.endsWith('/rendering/marine-gear.js') ||
+                id.endsWith('/rendering/regatta.js') || id.endsWith('/rendering/trial-buoys.js') ||
                 id.endsWith('/rendering/painted-parts.js')) return 'marine';
             if (id.includes('/src/rendering/crew-study/')) return 'crew';
             if (id.endsWith('/three/build/three.core.js')) return 'three-core';
