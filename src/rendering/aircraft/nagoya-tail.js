@@ -105,11 +105,9 @@ function tailboom(model) {
   }
   const parts=paintedParts();
   parts.paint(collar,0xc6cfcd);
-  // Tape at the boom joints and the white spinner's seam. Batch it with
-  // the existing fittings rather than adding one draw per tape ring.
-  for(const z of [-2.189,1.05,1.10,1.57,2.18,2.56,2.71,3.13,3.44,3.85,4.33,5.11,5.20]) {
-    const radius=z<0?.059:.056;
-    const band=new CylinderGeometry(radius,radius,z<0?.025:.018,12,1,true);
+  // Tape at the boom joints shares the existing fittings draw.
+  for(const z of [1.05,1.10,1.57,2.18,2.56,2.71,3.13,3.44,3.85,4.33,5.11,5.20]) {
+    const band=new CylinderGeometry(.056,.056,.018,12,1,true);
     parts.paint(band.rotateX(Math.PI/2),0xc43a31,0,axis,z);
   }
   fittings.geometry=parts.finish();

@@ -2,6 +2,7 @@ import {
   BufferGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Mesh, MeshStandardMaterial,
 } from 'three';
 import { paintedParts } from '../painted-parts.js';
+import { finishGlazing, finishShell, spinnerCuff } from './cabin-finish.js';
 import { renSparHeight, renBend, halfSpan } from '../../domain/ren-wing.js';
 
 // The competition cowl seen on AirCraft's July 16, 2016 test flight.
@@ -58,8 +59,10 @@ function skin(clear) {
       vertices.push(...p);
       if(i===first || !j)continue;
       const a=n-stride-1,b=n-stride,c=n-1;
-      if(reverse)indices.push(a,c,b,b,c,n);
-      else indices.push(a,b,c,b,n,c);
+      // At both tips a whole section collapses to one point. Emit fans
+      // there, without the second (zero area) triangle of each quad.
+      if(sections[i-1][1]) indices.push(a,reverse?c:b,reverse?b:c);
+      if(sections[i][1]) indices.push(b,reverse?c:n,reverse?n:c);
     }
   }
   if(clear)strip(canopy,front,back,true);
@@ -71,7 +74,8 @@ function skin(clear) {
   const g=new BufferGeometry();
   g.setAttribute('position',new Float32BufferAttribute(vertices,3));
   g.setIndex(indices);
-  g.computeVertexNormals();
+  if(clear)g.computeVertexNormals();
+  else finishShell(g);
   return g;
 }
 
@@ -79,37 +83,61 @@ function doorEdges(rim,braces) {
   const ivory=0xf6f7f4, seam=0x748c99;
   for(const i of [front,back]) {
     rim.line(seam,.009,canopy[i],24);
-    rim.line(ivory,.008,canopy[i].map(([x,y,z])=>[x,y,z+(i===front?-.008:.008)]),24);
+    rim.line(ivory,.008,canopy[i].map(([x,y,z])=>[x,y,z+(i===front?-.008:.008)]),24,false,5);
   }
   for(const side of [-1,1]) {
     const at=(i,j)=>canopy[i][steps+side*j];
     const edge=canopy.map((_,i)=>at(i,steps));
     // A recessed joint on the nose, a rolled lip on the door, and the
     // shoulder crease which continues up to the aft cutoff.
-    rim.line(0xbccec9,.0027,edge.slice(0,front+1),22);
+    rim.line(0xbccec9,.0027,edge.slice(0,front+1),18,false,5);
     rim.line(seam,.009,edge.slice(front,back+1),26);
     rim.line(ivory,.007,edge.slice(front,back+1).map(([x,y,z])=>[x,y+.009,z]),26);
-    rim.line(0xd8e2dc,.004,edge.slice(back),12);
+    rim.line(0xd8e2dc,.004,edge.slice(back),12,false,5);
     // Clear film follows two narrow splines. Keep the cockpit view clear.
     braces.line(0xa2c3cb,.004,Array.from({length:back-front+1},(_,j)=>at(front+j,9)),24);
     braces.line(0xe2eeec,.005,[at(front,12),at(9,10),at(10,8),at(11,6),at(12,4),at(13,2),at(14,0)],20);
     braces.line(0xa0b9bf,.005,[at(11,12),at(12,11),at(13,10),at(14,9),at(15,8),at(back,7)],16);
-    rim.box(0x445860,side*.356,.142,-.303,.012,.012,.063,.004);
+    const x=side*.364;
+    rim.box(0x455c68,x,.14,-.303,.012,.022,.086);
+    rim.line(0xe6e8dd,.006,[[x,.14,-.333],[x+side*.012,.14,-.33],[x+side*.012,.14,-.282],[x,.14,-.272]],8);
   }
 }
 
 function mounts(parts) {
   // The photograph shows slim exposed posts, with red tape at the top
   // and a white raised collar where the rear post enters the shell.
-  for(const [z,slope,base] of [[-1.04,0,.54],[.72,.43/1.6,1.053]]) {
+  for(const [z,slope,base] of [[-1.04,0,.55],[.72,.43/1.6,1.06]]) {
     const band=(y,r1,r2,h,c)=>{
       const g=new CylinderGeometry(r1,r2,h,16,1,true).rotateX(Math.atan(slope));
       parts.paint(g,c,0,y,z+(y-1.375)*slope);
     };
     band(1.300,.033,.033,.032,0xbb362c);
     band(1.275,.032,.032,.006,0xe69468);
-    band(base+.006,.037,slope?.090:.060,.060,0xecf1ef);
-    band(base+.037,.036,.038,.01,0x748997);
+    // Blend the collar onto the sloping door and ease it into the post.
+    const foot=slope ? .088 : .066;
+    const points=[], faces=[], steps=16;
+    for(const [radius,rise,tilt] of [[foot,-.012,1],[foot,.003,1],[.05,.012,.65],[.039,.026,.2],[.036,.043,0]]) {
+      for(let i=0;i<steps;i++) {
+        const a=2*Math.PI*i/steps;
+        const x=radius*Math.sin(a), dz=radius*Math.cos(a);
+        const crown=slope
+          ? .026*Math.min(0,dz)-.08*Math.max(0,dz-.01)-x*x
+          : .35*dz-2*x*x;
+        const y=base+rise+tilt*crown;
+        const k=points.length/3;
+        points.push(x,y,z+dz+(y-1.375)*slope);
+        const next=i===steps-1?k-steps+1:k+1;
+        if(k>=steps)faces.push(k-steps,next-steps,k,k,next-steps,next);
+      }
+    }
+    const collar=new BufferGeometry();
+    collar.setAttribute('position',new Float32BufferAttribute(points,3));
+    collar.setIndex(faces);
+    collar.computeVertexNormals();
+    parts.paint(collar,0xecf1ef);
+    band(base+.044,.036,.037,.01,0x748997);
+    band(base+.051,.028,.036,.005,0x455c68);
   }
   // Small lugs at the rear axle, under the cut-away tail.
   for(const s of [-1,1]){
@@ -162,18 +190,19 @@ export function fitCabin(model) {
   const shell=model.getObjectByName('foam-fairing').material.clone();
   shell.color.setHex(0xf9fbf8);
   shell.roughness=.57;
+  shell.vertexColors=true;
   shell.side=DoubleSide;
   const glass=model.getObjectByName('windshield').material.clone();
   glass.color.setHex(0xc4ecf9);
   glass.opacity=.24;
   glass.roughness=.22;
-  glass.forceSinglePass=true;
   for(const part of [...model.children]) {
     if(['foam-fairing','windshield','ren-cockpit-frame-trim','ren-cockpit-frame-laminates',
       'ren-cockpit-frame-','ren-cockpit-frame-foam'].includes(part.name))part.removeFromParent();
   }
   for(const clear of [false,true]) {
     const piece=new Mesh(skin(clear),clear?glass:shell);
+    if(clear)finishGlazing(piece);
     piece.name=clear?'windshield':'foam-fairing';
     piece.castShadow=!clear;
     piece.receiveShadow=true;
@@ -183,6 +212,7 @@ export function fitCabin(model) {
   const rail=paintedParts(), braces=paintedParts();
   doorEdges(rail,braces);
   mounts(rail);
+  spinnerCuff(rail.paint,0xc43a31);
   trim(model,rail,'名大・窓の縁');
   const hoops=trim(model,braces,'名大・透明扉の骨組み');
   model.userData.showCanopyFrame=visible=>{hoops.visible=visible;};

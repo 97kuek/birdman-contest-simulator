@@ -34,6 +34,8 @@ test('聯の操縦席では風防枠を隠し、両支柱の翼型外装と計�
     plane.userData.showCanopyFrame(external);
     assert.ok(visible('ren-cockpit-frame-foam'));
     assert.equal(visible('ren-cockpit-frame-'),external);
+    assert.equal(visible('ren-cockpit-frame-trim'),external);
+    assert.ok(visible('ren-canopy-sill'));
     assert.ok(visible('ren-cockpit-frame-carbon') && visible('cockpit-screen'));
   }
 });

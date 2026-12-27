@@ -43,7 +43,11 @@ export function strutFairings() {
         const z = station + (y-shaftY)*rake + along;
         const k = vertices.length / 3;
         vertices.push(x,y,z);
-        colours.push(light,light,light);
+        // Cooler return on the trailing seam. The root sits below the
+        // transparent cover and takes on a little of its blue tint.
+        const edge=.17*u*u;
+        const shade=1-light;
+        colours.push(light*(1-edge),light*(1-.65*edge)+.14*shade,light*(1-.29*edge)+.27*shade);
         if (i && fraction>=0) {
           const j = k-steps-1;
           indices.push(j-1,k-1,k, j-1,k,j);

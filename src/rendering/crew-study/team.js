@@ -82,6 +82,7 @@ export function dressPilot(model,team,kit) {
       /^(pants|shorts)$/.test(type)||['thigh','calf'].includes(node.name)?deep:null;
     if(!shade)return;
     node.material=crewMaterial(type==='skin'?surface.skin:surface.knit);
+    if (seated && node.isSkinnedMesh && node.geometry.attributes.color) node.material.vertexColors=true;
     node.material.name=type;
     node.material.color.set(shade);
   });
