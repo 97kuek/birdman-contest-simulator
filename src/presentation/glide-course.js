@@ -45,7 +45,11 @@ export function setupGlideCourse(courseMarkers) {
     const next = course[splits.length], last = splits.at(-1);
     const all = passed === course.length;
     const stretch = Math.floor(judge.stretch(sample));
-    const note = next ? 'あと ' + Math.max(0, Math.ceil(gateDistance(sample,next))) + ' m' : stretch >= 5 ? '最後の輪から '+stretch+' m' : splits.reduce((n,s)=>n+s.points,0)+' 点';
+    const remaining = next && Math.max(0, Math.ceil(gateDistance(sample,next)));
+    const cue = next && remaining > 12 && remaining < 72 ?
+      (next.height < 3 && sample.height > next.height+2 ? '低い輪' :
+        Math.abs(next.right-sample.right) > 7 ? (next.right > sample.right ? '右の輪' : '左の輪') : '') : '';
+    const note = next ? (cue ? cue+'　' : 'あと ') + remaining + ' m' : stretch >= 5 ? '最後の輪から '+stretch+' m' : splits.reduce((n,s)=>n+s.points,0)+' 点';
     const flash = last && t-last.t < (replay || all ? 1.8 : 1.15)
       ? (last.pass ? (last.accuracy>=16?'ど真ん中！ ':'')+'+'+last.points : missText(last)) : '';
     if (feedback.textContent !== flash) feedback.textContent = flash;

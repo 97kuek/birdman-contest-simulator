@@ -134,8 +134,10 @@ async function start() {
   scene.add(facility);
   // The collision boundary is small and independent of the scenery mesh.
   // Let the pilot inspect the aircraft while the shoreline streams in.
-  let landscape;
+  let landscape, beginScenery;
+  const firstFrame = new Promise(resolve => { beginScenery = resolve; });
   const setLaunchState = bindLaunchButton(byId('launch'), async () => {
+    await firstFrame;
     const group = await loadLandscape(compact);
     enableReflection(group);
     lake.setShallows(group.userData.shallows);
@@ -155,6 +157,7 @@ async function start() {
   function showStep(step) {
     if (progress.hidden) return;
     progress.value = step;
+    byId('startup-message').textContent = step < assets.length ? '機体とチームを準備中' : '組立場を準備中';
     byId('startup').style.setProperty('--route', (100 * step / progress.max) + '%');
   }
   showStep(0);
@@ -266,7 +269,7 @@ async function start() {
     }
     // Keep the action on display cadence. Don't spend a second frame on an
     // idle/pause view. The fixed-step flight integrator still owns simulation time.
-    const idle = trials.idleView && !workshop?.open;
+    const idle = (trials.idleView || (compact && document.body.dataset.stage === 'setup' && !host.matches(':active'))) && !workshop?.open;
     if (portraitNotice.open || timestamp - lastFrame < (idle ? 30 : 14.5)) return;
     monitor?.(document.hidden || flightClock.paused && !workshop?.open ? null :
       workshop?.open ? 'design' : document.body.dataset.stage,timestamp);
@@ -482,6 +485,7 @@ async function start() {
   });
   renderFrame(performance.now());
   renderer.setAnimationLoop(renderFrame);
+  requestAnimationFrame(() => requestAnimationFrame(beginScenery));
   showStep(progress.max);
   byId('startup-message').textContent = '準備完了';
   byId('startup').inert = true;

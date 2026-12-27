@@ -54,7 +54,6 @@ test('同じ時刻の高度を比較し、入力のある失速を優先する�
   assert.equal(gap.compare.diff,1.5);
   const stall=decisiveMoment({...run,samples:samples.map(s=>({...s,stallExcess:.1})),inputs:[{start:.4,end:1.4,direction:1}]},{last});
   assert.equal(stall.kind,'stall');
-  assert.match(momentLines(stall,'tilt').aria,/傾き/);
   assert.equal(decisiveMoment({...run,duration:.6}),null);
   assert.equal(decisiveMoment({...run,aircraftId:'ren'}),null);
 });

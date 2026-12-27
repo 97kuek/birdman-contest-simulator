@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#007c80">
-  <link rel="icon" href="/lake-mark.png">
-  <link rel="apple-touch-icon" href="/lake-mark.png">
+  <link rel="icon" href="./src/presentation/glide.svg">
+  <link rel="apple-touch-icon" href="./src/presentation/glide.svg">
   <title>竜海 | びわ湖グライド</title>
   <link rel="stylesheet" href="./src/presentation/styles.css">
   <link rel="stylesheet" href="./src/presentation/sound.css">
@@ -30,7 +30,7 @@
   <section id="startup" aria-label="飛行準備">
     <div class="startup-info">
       <div class="start-lockup">
-        <img src="/lake-mark.png" alt="" width="96" height="96" fetchpriority="high">
+        <img src="./src/presentation/glide.svg" alt="" width="96" height="96" fetchpriority="high">
         <div><span aria-hidden="true">BIWA GLIDE</span><strong>びわ湖グライド</strong></div>
       </div>
       <div class="start-route" aria-hidden="true">
@@ -51,7 +51,7 @@
   <header class="topbar" inert>
     <div class="shot-tag" aria-hidden="true"><span>リプレイ</span><i></i></div>
     <div class="brand">
-      <img class="flight-mark" src="/lake-mark.png" alt=""><div><h1>びわ湖グライド</h1><span class="broadcast-class"><span id="broadcast-division">滑空機部門</span> <b>／</b> <span id="broadcast-team">東京理科大学・鳥科</span></span></div></div>
+      <img class="flight-mark" src="./src/presentation/glide.svg" alt=""><div><h1>びわ湖グライド</h1><span class="broadcast-class"><span id="broadcast-division">滑空機部門</span> <b>／</b> <span id="broadcast-team">東京理科大学・鳥科</span></span></div></div>
   </header>
   <div id="sound-options" popover aria-label="設定">
     <h2>設定 <small id="pause-note">一時停止中</small><button popovertarget="sound-options" popovertargetaction="hide" aria-label="設定を閉じる">×</button></h2>
@@ -78,6 +78,16 @@
       <label><input type="checkbox" id="show-arrows">操縦席に方向ボタンを表示</label>
       <small>小さく動かすと微調整。指を離すと中立に戻ります。</small>
     </div>
+    <details class="notice">
+      <summary>プライバシーポリシー</summary>
+      <p>設定、機体の設計、スタンプと飛行履歴はこのブラウザに保存されます。対戦の名前と結果はその場限りです。</p>
+      <p>ランキングで公開すると、ニックネーム、記録、機体、飛行条件、日時をサーバーに保存します。名前と記録、日時は他の人にも表示されます。記録の照合には1年間有効な識別用Cookieを使います。</p>
+      <p>サイトデータの消去で端末の記録とCookieが消えます。公開済みの記録は残ります。配信とランキングの保存には<a href="https://www.cloudflare.com/ja-jp/privacypolicy/" target="_blank" rel="noreferrer">Cloudflare</a>を利用しています。</p>
+    </details>
+    <details class="notice">
+      <summary>ライセンス</summary>
+      <p>3D描画　<a href="/three-license.txt" target="_blank" rel="noopener">Three.js（MIT）</a><br>人物のベースモデル　Quaternius（CC0）<br>音楽　Gabriel Gundacker<br>地形・水域　<a href="/terrain/source.md" target="_blank" rel="noopener">国土地理院・国土数値情報</a></p>
+    </details>
     <button id="open-sources" aria-haspopup="dialog">機体の資料・出典</button>
   </div>
 <!-- powered-preview -->
@@ -149,8 +159,8 @@
           <div id="flight-help" hidden>
             <div class="flight-speed">巡航 <strong id="cruise-band"></strong></div>
             <div class="pitch-pair">
-              <span><b>↑</b><b>上へ</b><b>奥へ</b>機首下げ・加速</span>
-              <span><b>↓</b><b>下へ</b><b>手前へ</b>機首上げ・減速</span>
+              <span><b>↑</b><b>上へ</b>機首下げ・加速</span>
+              <span><b>↓</b><b>下へ</b>機首上げ・減速</span>
             </div>
             <div class="gate-rule">1輪 100点　中心なら 120点</div>
           </div>
@@ -164,7 +174,6 @@
             <button id="camera-reset" title="視点を戻す" aria-label="現在の視点に戻す">標準に戻す</button>
             <button id="zoom-in" title="拡大" aria-label="拡大"><i data-icon="plus"></i></button>
           </div>
-          <div id="pilot-options"></div>
           <div class="camera-tools" id="pedal-modes" hidden>
           <button type="button" data-watts="0" aria-keyshortcuts="1" aria-pressed="false"><kbd>1</kbd>停止</button>
           <button type="button" data-watts="203" aria-keyshortcuts="2" aria-pressed="true"><kbd>2</kbd>巡航</button>
@@ -192,13 +201,6 @@
           <span>手前に起こすと機首上げ　左右で旋回</span>
         </div>
         <button id="confirm-heading" aria-keyshortcuts="Space"><span class="keyboard-launch"><kbd>Space</kbd> で発進</span><span class="swipe-launch">発進</span><i aria-hidden="true"></i></button>
-      </div>
-      <div id="tilt-dock" hidden>
-        <button id="tilt-toggle" type="button" aria-pressed="false">ジャイロ</button>
-        <button id="tilt-zero" type="button" hidden aria-label="今の持ち方を水平に合わせる">
-          <span class="tilt-level" aria-hidden="true"><i></i></span>水平合わせ
-        </button>
-        <small id="tilt-hint" role="status"></small>
       </div>
       <div id="drag-stick" hidden aria-hidden="true"><i></i></div>
       <span id="drag-hint" aria-hidden="true">指を少し動かして微調整</span>

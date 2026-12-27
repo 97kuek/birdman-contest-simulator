@@ -53,7 +53,7 @@ button:hover {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible {
-  outline: 3px solid #e08a43;
+  outline: 3px solid #006581;
   outline-offset: 3px;
 }
 
@@ -923,7 +923,6 @@ dialog a {
 }
 
 #mobile-input-settings { border-top: 1px solid var(--rule); }
-body[data-stage=flight][data-tilt=active] #touch-controls { display: none; }
 
 /* Flight setup and stage changes */
 .identity {

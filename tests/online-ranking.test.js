@@ -28,7 +28,7 @@ function fixture(t, preview = true) {
   };
 }
 
-test('D1はブラウザごとの最高距離だけを更新し、機種、風、時間を分ける', async t => {
+test('D1はブラウザごとの最高距離だけを更新し、難易度別に機種と時間をまとめる', async t => {
   const send = fixture(t);
   const first = await send('ryukai',12000);
   const cookie = first.headers.get('Set-Cookie').split(';')[0];
@@ -38,8 +38,10 @@ test('D1はブラウザごとの最高距離だけを更新し、機種、風、
   assert.equal(rows[0].mine,true);
   assert.equal(JSON.stringify(rows).includes(cookie.split('=')[1]),false);
   assert.equal((await (await send('ryukai',12001,cookie)).json()).rows.length,1);
-  assert.deepEqual((await (await send('qx25')).json()).rows,[]);
-  assert.deepEqual((await (await send('ryukai',undefined,cookie,'night-easy')).json()).rows,[]);
+  assert.equal((await (await send('qx25')).json()).rows[0].cm,12001);
+  await send('qx25',13000,cookie,'night-easy');
+  assert.deepEqual((await (await send('ryukai',undefined,cookie,'rain-easy')).json()).rows.map(r=>r.cm),[13000]);
+  assert.deepEqual((await (await send('ryukai',undefined,cookie,'night-hard')).json()).rows,[]);
   for (let i=0;i<7;i++) await send('ren',4000-i);
   const times = await (await send('ren')).json();
   assert.deepEqual(times.rows.map(row => row.cs),[3994,3995,3996,3997,3998]);
@@ -92,27 +94,27 @@ test('公開環境では聯の取得・投稿を止め、滑空機の記録を�
   assert.equal((await send('ryukai')).status,200);
 });
 
-test('小雨の記録は昼や夜の順位に混入しない',async t=>{
+test('小雨の記録も同じ難易度に集計する',async t=>{
   const send=fixture(t,false);
   const saved=await send('ryukai',27310,'','rain-normal');
   assert.equal(saved.status,200);
-  for(const weather of ['day-normal','night-normal','rain-hard']){
+  for(const weather of ['day-easy','night-easy','rain-hard']){
     const board=await send('ryukai',undefined,'',weather);
     assert.deepEqual((await board.json()).rows,[]);
   }
-  const rain=await send('ryukai',undefined,'','rain-normal');
+  const rain=await send('ryukai',undefined,'','night-normal');
   assert.equal((await rain.json()).rows[0].cm,27310);
 });
 
-test('朝と夕方の記録は同じ機体・同じ難易度でも別に集計する',async t=>{
+test('朝と夕方の記録は難易度ごとにまとめる',async t=>{
   const send=fixture(t,false);
   for(const level of ['easy','normal','hard']){
     const first=await send('ryukai',21000,'','dawn-'+level);
     assert.equal(first.status,200);
-    assert.deepEqual((await (await send('ryukai',undefined,'','sunset-'+level)).json()).rows,[]);
+    assert.deepEqual((await (await send('ryukai',undefined,'','sunset-'+level)).json()).rows.map(r=>r.cm),[21000]);
     assert.equal((await send('ryukai',22000,'','sunset-'+level)).status,200);
     const result=await send('ryukai',undefined,'','dawn-'+level);
-    assert.deepEqual((await result.json()).rows.map(r=>r.cm),[21000]);
+    assert.deepEqual((await result.json()).rows.map(r=>r.cm),[22000,21000]);
   }
 });
 

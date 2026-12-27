@@ -1,13 +1,17 @@
+import { rankingClasses } from '../../src/application/ranking-classes.js';
 import { glideVersion, validRingScore, dailyCourse } from '../../src/domain/glide-rings.js';
 import { publicName } from '../../src/domain/nickname.js';
 import { courseById, courseVersion } from '../../src/domain/courses.js';
 
 // Casual leaderboard. Reject invalid classes, cross-site posts and outliers.
 // Scores are client-reported, not verified competition results.
-const board = `SELECT s.pilot, s.score, s.recorded, p.nickname FROM best_scores s
+const board = events => `WITH ranked AS (
+    SELECT *, ROW_NUMBER() OVER(PARTITION BY pilot ORDER BY score,recorded,event) AS place
+    FROM best_scores WHERE event IN (${events.map(() => "?").join(",")})
+  ) SELECT s.pilot, s.score, s.recorded, p.nickname FROM ranked s
   LEFT JOIN published_events e ON e.pilot=s.pilot AND e.event=s.event
   LEFT JOIN pilot_profiles p ON p.pilot=e.pilot
-  WHERE s.event=? ORDER BY s.score, s.recorded, s.pilot LIMIT 5`;
+  WHERE s.place=1 ORDER BY s.score, s.recorded, s.pilot LIMIT 5`;
 const register = 'INSERT OR IGNORE INTO pilot_profiles(pilot,nickname,name_key) VALUES(?,?,?)';
 const publish = `INSERT OR IGNORE INTO published_events(pilot,event)
   SELECT pilot, ? FROM pilot_profiles WHERE pilot=? AND nickname=?`;
@@ -37,11 +41,14 @@ export async function onRequest({ request, env }) {
     // A launch just before midnight can still submit to its original board.
     if (request.method === 'POST' && date !== dailyCourse(weather,now-600000).date && date !== today.date) return error(410);
   } else if (wind !== null || date !== null) return error(400);
-  const event = [glide ? glideVersion : rings ? courseVersion : 'v1', aircraft, weather].join('/') +
+  const eventKey = ({aircraftId,weather}) => [glide ? glideVersion : rings ? courseVersion : 'v1', aircraftId, weather].join('/') +
     (glide ? '/'+date : id === '1' ? '' : '/' + id);
   const cookie = request.headers.get('Cookie') ?? '';
   let pilot = cookie.match(/(?:^|;\s*)__Host-flight=([0-9a-f-]{36})(?:;|$)/)?.[1];
-  const read = env.DB.prepare(board).bind(event);
+  const category = {aircraftId:aircraft,weather,activity:glide ? 'rings' : 'distance'};
+  const event = eventKey(category);
+  const events = rankingClasses(category).map(eventKey);
+  const read = env.DB.prepare(board(events)).bind(...events);
   const profile = () => env.DB.prepare('SELECT nickname FROM pilot_profiles WHERE pilot=?').bind(pilot ?? '');
   let result, owner;
   if (request.method === 'POST') {

@@ -2,7 +2,7 @@ import { toCm } from '../application/marks.js';
 import { MAX_LAUNCH_HEADING_DEGREES, WATER_RUNOUT_SECONDS } from '../domain/flight.js';
 import { cruiseBand } from '../domain/glide-state.js';
 import { dailyCourse } from '../domain/glide-rings.js';
-import { drawSky } from '../application/forecast.js';
+import { skyAt } from '../application/forecast.js';
 import { setupCompetition } from './competition.js';
 import { navigation, reserveCapacityJ } from '../domain/ren-practice.js';
 import { createRaceCommentary } from '../application/race-commentary.js';
@@ -36,7 +36,7 @@ function advanceTimer(timer, now) {
 }
 
 let ringMode = new URLSearchParams(globalThis.location?.search).get('rings') === '1';
-let distanceSky = drawSky();
+let distanceSky = skyAt();
 const sky = () => ringMode ? 'day' : distanceSky;
 export function selectedWeather() {
   return sky() + '-' + $('difficulty').value;
@@ -85,7 +85,7 @@ export function setupTrials({
   const captions = setupCaptions();
   const shownControls = new Set();
   function inputMode() {
-    return tilt.active ? 'tilt' : globalThis.matchMedia?.('(any-pointer: coarse)').matches ? 'touch' : 'keys';
+    return globalThis.matchMedia?.('(any-pointer: coarse)').matches ? 'touch' : 'keys';
   }
   function introducePitch() {
     if (competition.rings || view() !== 'pilot') return;
@@ -93,7 +93,7 @@ export function setupTrials({
     if (!games.match && shownControls.has(mode)) return;
     if (!games.match) shownControls.add(mode);
     active.lesson = !glideCourse && !games.match && session.weather.endsWith('-easy');
-    const hint = {keys:'↓ で機首を上げる　↑ で下げる',touch:'指を下に引くと機首が上がる',tilt:'手前に傾けて機首を上げる'};
+    const hint = {keys:'↓ で機首を上げる　↑ で下げる',touch:'指を下に引くと機首が上がる'};
     captions.show(hint[mode],1700,'','guide');
   }
   const advanceToInputTime = () => tick(flightClock.now());
@@ -112,16 +112,11 @@ export function setupTrials({
       ], { duration: 340, easing: 'cubic-bezier(.2,.7,.2,1)' });
     }
     stopHeading();
-    if (name !== 'flight' && name !== 'countdown') tilt.end();
     if (name !== 'transfer') {
       transfer = null;
       document.body.removeAttribute('data-transport');
     }
     screen = name;
-    // Keep calibration directly accessible before launch, then inside the pause menu.
-    const dock = $('tilt-dock');
-    if (name === 'align') $('align-panel').after(dock);
-    else $('pilot-options').append(dock);
     competition.stage(name);
     games.stage(name);
     glideCourse?.stage(name, session);
@@ -145,7 +140,7 @@ export function setupTrials({
     $('flight-action').hidden = !['transfer','align', 'countdown', 'flight'].includes(name);
     $('flight-action').textContent = games.match ? '対戦を終了' : name === 'flight' ? '飛行をやめる' : '機体を変更';
   }
-  const { tilt, pilotInput, clearInput, releaseInput, advanceHeading, stopHeading } = bindPilotControls({
+  const { pilotInput, clearInput, releaseInput, advanceHeading, stopHeading } = bindPilotControls({
     readTime: flightClock.now,
     isFlying: () => !flightClock.paused && Boolean(active),
     isAiming: () => !flightClock.paused && screen === 'align',
@@ -154,7 +149,7 @@ export function setupTrials({
     setHeading,
     confirmHeading,
     advanceToInputTime,
-    advanceToTiltTime: () => advanceAttempt(flightClock.now()),
+    advanceToDragTime: () => advanceAttempt(flightClock.now()),
   });
   const directionControl=$('heading-slider');
   directionControl.min=-MAX_LAUNCH_HEADING_DEGREES;
@@ -275,7 +270,7 @@ export function setupTrials({
     document.querySelector('.setup-title').focus({ preventScroll: true });
   }
   function returnToSetup() {
-    if (!ringMode) distanceSky = drawSky(distanceSky);
+    if (!ringMode) distanceSky = skyAt();
     changeConditions();
     prepare();
     forecast();
@@ -300,7 +295,6 @@ export function setupTrials({
       $('canvas-host').style.setProperty('--boarding',0);
       document.body.setAttribute('data-transport','');
     }
-    tilt.prepare();
     turnNumber++;
     // Lock the date from aiming through the result, including every turn of a match.
     const continuingMatch = games.match && games.match.current.id > 0;
@@ -333,7 +327,6 @@ export function setupTrials({
   }
   function beginCountdown() {
     if (!quickRetry) document.dispatchEvent(new Event('flight-confirm'));
-    tilt.calibrate();
     countdown = { seconds: quickRetry ? (session.aircraftId === 'ren' ? spinCue : retryStart) : 0, last: flightClock.now() };
     stage('countdown');
     displayCall(launchCue(countdown.seconds, session.aircraftId));
@@ -386,7 +379,6 @@ export function setupTrials({
     } else {
       resultRecord = session.latest;
       const score=records.record(resultRecord.summary, run, session.cruiseSpeed);
-      // Save the active input before landing ends the gyro session.
       if (glideCourse) {
         score.gates = glideCourse.score();
         score.official = null;
@@ -478,9 +470,21 @@ export function setupTrials({
     }
     return '';
   }
+  let nextSkyCheck = 0;
   function tick(now) {
     if (flightClock.paused) return;
     switch (screen) {
+      case 'setup': {
+        if (ringMode || games.match || now < nextSkyCheck || document.querySelector('dialog[open]')) return;
+        nextSkyCheck = now + 1000;
+        const current = skyAt();
+        if (current !== distanceSky) {
+          distanceSky = current;
+          changeConditions();
+          forecast();
+        }
+        return;
+      }
       case 'transfer':
         if (advanceTimer(transfer,now) >= 4.8) finishTransfer();
         else $('canvas-host').style.setProperty('--boarding',Math.min(1,transfer.seconds/.45,(4.8-transfer.seconds)/.32));
@@ -547,8 +551,7 @@ export function setupTrials({
     if (!games.match) competition.record(resultRecord.gates?.points ?? resultRecord.summary.distance, session.launch.direction);
     showResult(resultRecord);
   }
-  // Sensor updates can outnumber display frames. Apply the previous tilt
-  // until the event without reposing the model or updating the UI.
+  // Apply the previous drag up to the event time, without rendering.
   function advanceAttempt(now) {
     const elapsed = advanceTimer(active, now);
     return active.attempt.advance(elapsed, pilotInput(), pilotInput(2), pedals.watts);
@@ -622,7 +625,7 @@ export function setupTrials({
         if (active.lesson && !warning && !active.shoreAhead && s.t<7 && view()==='pilot') {
           if (pitch>.25 && !active.pullTime) {
             active.pullTime=s.t;
-            captions.show(inputMode()==='tilt'?'傾きを戻そう':'いったん離そう',950,'','guide');
+            captions.show('いったん離そう',950,'','guide');
           } else if (active.pullTime && Math.abs(pitch)<.15) {
             active.lesson=false;
             if (s.t-active.pullTime<1) captions.show('ナイス！',1050,'','guide');
@@ -637,7 +640,7 @@ export function setupTrials({
         if (timing && !active.prompted && !call && !warning) {
           active.prompted=true;
           active.guiding=s.t;
-          const prompt={keys:'↓ を短く押して機首上げ',touch:'下にサッと引いて機首上げ',tilt:'手前に少し傾けて機首上げ'};
+          const prompt={keys:'↓ を短く押して機首上げ',touch:'下にサッと引いて機首上げ'};
           captions.show(prompt[inputMode()],1100,'','guide');
           document.dispatchEvent(new CustomEvent('flight-milestone',{detail:'flare'}));
         }

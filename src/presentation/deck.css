@@ -257,8 +257,6 @@
 @media(any-pointer:coarse) {
   #pilot-guide span:first-of-type { display:none; }
   #pilot-guide span:nth-of-type(2) { display:inline; }
-  body:has(#tilt-toggle[aria-pressed=true]) #pilot-guide span:nth-of-type(2) { display:none; }
-  body:has(#tilt-toggle[aria-pressed=true]) #pilot-guide span:last-child { display:inline; }
 }
 @media(max-height:540px) and (orientation:landscape) {
   #pilot-guide { top:auto; bottom:var(--edge-bottom); left:var(--edge-left); transform:none; max-width:45vw; }

@@ -33,7 +33,7 @@
 }
 #sound-options input:checked {background:var(--selected)}
 #sound-options input:checked::before {transform:translateX(16px)}
-#sound-options input:focus-visible {outline:3px solid var(--press);outline-offset:2px}
+#sound-options input:focus-visible {outline:3px solid #006581;outline-offset:2px}
 @media (prefers-reduced-motion:no-preference) {
   #sound-options input::before {transition:transform .15s ease-out}
 }
@@ -69,3 +69,8 @@
   font-weight: 700;
   color: var(--link);
 }
+#sound-options {overflow-y:auto;overscroll-behavior:contain}
+#sound-options details.notice {border-top:1px solid var(--rule);font-size:13px;line-height:1.65}
+.notice summary {cursor:pointer;min-height:44px;line-height:44px;font-weight:700}
+.notice p {margin:0 0 12px}
+.notice a {color:#006579;text-underline-offset:3px}

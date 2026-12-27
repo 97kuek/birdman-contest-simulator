@@ -57,7 +57,7 @@ export default defineConfig(async ({ command }) => {
       buildStart() {
         if (command !== 'build') return;
         for (const [fileName, source] of assets) this.emitFile({type:'asset',fileName,source});
-        for (const fileName of ['_routes.json','_redirects','lake-mark.png','terrain/source.md',
+        for (const fileName of ['_routes.json','_redirects','three-license.txt','terrain/source.md',
           ...soundFiles.map(name=>'sound/'+name+'.mp3')]) {
           this.emitFile({ type: 'asset', fileName, source: readFileSync(new URL('./assets/'+fileName, import.meta.url)) });
         }

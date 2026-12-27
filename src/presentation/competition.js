@@ -32,8 +32,10 @@ export function setupCompetition() {
     category.wind=wind;
   }
   function updateHeading() {
-    $('ranking-class').textContent = (glide ? category.date.slice(5).replace('-','/')+'　輪くぐり　' : '') + aircraftCards[category.aircraftId].name +
-      (powered ? '・' + progress.current.name : '') + '　' + WEATHER[category.weather].label;
+    const level = {easy:'初級',normal:'中級',hard:'上級'}[category.weather.split('-')[1]];
+    const name = glide ? category.date.slice(5).replace('-','/')+'　輪くぐり' : '距離飛行';
+    $('ranking-class').textContent = powered ? aircraftCards.ren.name+'・'+progress.current.name+'　'+WEATHER[category.weather].label :
+      (category.aircraftId === 'custom' ? '自作機　' : '') + name + '　' + level;
   }
   function display(rows, online) {
     $('ranking-empty').hidden = rows.length > 0;

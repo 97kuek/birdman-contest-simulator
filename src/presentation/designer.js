@@ -17,7 +17,7 @@ const isPosition = id => id==='seat' || id==='mount';
 const focusFor = id => isTrim(id)?'trim':id==='incidence'?'section':
   ['angle','joint','wall'].includes(id)?'bend':trainerSettings[id].part;
 const partLabels={wing:'主翼',body:'コックピット',tail:'尾翼'};
-const groups={
+const labels={
   wing:{span:'翼幅',angle:'上反角',joint:'折れ点',incidence:'取付角',wall:'桁厚'},
   body:{seat:'搭乗位置',mount:'主翼位置',pilot:'体重'},
   tail:{tailIncidence:'取付角',designSpeed:'設計速度',tail:'尾翼幅',boom:'ブーム長'},
@@ -242,7 +242,9 @@ export function createDesigner(createView, read, apply, syncPause, plans, trials
     $('tools-title').textContent=partLabels[part]+'の調整';
     const list=$('design-parameters');
     list.replaceChildren();
-    for (const [id,text] of Object.entries(groups[part])) {
+    const choices={wing:['span','angle'],body:['seat','mount'],tail:['tailIncidence','designSpeed']};
+    for (const id of choices[part]) {
+      const text=labels[part][id];
       const {step,unit,label}=trainerSettings[id];
       const button=document.createElement('button');
       button.dataset.key=id;
@@ -391,7 +393,7 @@ export function createDesigner(createView, read, apply, syncPause, plans, trials
     dialog.classList.toggle('overview',overview);
     dialog.querySelector('.design-main').hidden=overview;
     more.querySelector('small').textContent=partLabels[part];
-    more.querySelector('span').textContent=groups[part][id];
+    more.querySelector('span').textContent=labels[part][id];
     $('design-overview').hidden=overview && !viewport.hasAttribute('data-orbit');
     Object.assign(slider,{min,max,step});
     slider.setAttribute('aria-label',label);

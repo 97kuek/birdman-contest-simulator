@@ -14,7 +14,7 @@ test('半センチ付近でも結果とランキングの距離が一致する',
   assert.equal(board.read(event)[0].cm, score.best);
 });
 
-test('ランキングは上位5試技をcm単位で残し、同点、別機、別の風を区別する', () => {
+test('ランキングは上位5試技をcm単位で残し、機種と時間帯をまとめても重複しない', () => {
   const memory = new Map();
   const store = () => ({ getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value) });
   const board = leaderboard(store);
@@ -22,8 +22,12 @@ test('ランキングは上位5試技をcm単位で残し、同点、別機、�
   assert.equal(board.add(event, 85.004, 1), 2);
   assert.equal(board.add(event, 30, 2), null);
   assert.deepEqual(leaderboard(store).read(event).map(r => r.cm), [8600,8500,8500,7600,3100]);
-  assert.deepEqual(board.read({ ...event, aircraftId: 'qx25' }), []);
-  assert.deepEqual(board.read({ ...event, weather: 'night-easy' }), []);
+  const other = { ...event, aircraftId: 'qx25', weather:'night-easy' };
+  assert.deepEqual(board.read(other),board.read(event));
+  assert.equal(board.add(other,90,0),1);
+  assert.deepEqual(leaderboard(store).read(event).map(r=>r.cm),[9000,8600,8500,8500,7600]);
+  assert.deepEqual(board.read({...event,weather:'night-hard'}),[]);
+  assert.deepEqual(board.read({...event,aircraftId:'custom'}),[]);
 });
 
 test('保存が禁止されていても同じタブの試技は比較できる', () => {

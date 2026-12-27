@@ -18,8 +18,6 @@ test('輪くぐりは距離の自己ベストに関係なく通過数で着水�
 test('着水後のヒントは操縦方法に合わせて短く表示する',()=>{
   assert.equal(pilotHint('↑を早めに離そう','keys'),'↑を早めに離そう');
   assert.equal(pilotHint('→を早めに離そう','touch'),'指を早めに離そう');
-  assert.equal(pilotHint('↓を早めに離そう','tilt'),'傾きを早めに戻そう');
-  assert.equal(pilotHint('↓を短く入れて機首を少し上げよう','tilt'),'少し手前に傾けよう');
 });
 
 const run = {aircraftId:'qx25',weather:'rain-easy',distance:300};

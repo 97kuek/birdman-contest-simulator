@@ -26,7 +26,7 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  body[data-stage=flight]:is(:not([data-camera=pilot]),[data-arrows]):not([data-tilt=active]) #pedal-controls {
+  body[data-stage=flight]:is(:not([data-camera=pilot]),[data-arrows]) #pedal-controls {
     bottom:calc(var(--pad-bottom) + var(--pad-height) + 36px);
   }
 }
@@ -52,7 +52,7 @@ body[data-camera=pilot]:not([data-arrows]) #touch-controls { display:none; }
 }
 #drag-hint { display:none; }
 @media (any-pointer:coarse) {
-  [data-camera=pilot][data-stage=flight]:not([data-tilt=active],[data-arrows]) #drag-hint {
+  [data-camera=pilot][data-stage=flight]:not([data-arrows]) #drag-hint {
     display:block;
     position:absolute;
     left:max(16px,var(--edge-left));

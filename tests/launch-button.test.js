@@ -32,7 +32,7 @@ test('湖岸読み込み中はクリックしても発進せず、機体の準�
   const { button, requests, select } = game;
   select();
   assert.equal(button.disabled, true);
-  assert.equal(button.textContent, '飛行準備中');
+  assert.equal(button.textContent, '湖岸を準備中');
   button.onclick();
   assert.equal(game.launches, 0);
   assert.equal(button.disabled, true);

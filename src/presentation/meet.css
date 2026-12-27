@@ -21,12 +21,12 @@
 .flight-lab .brand .flight-mark {display:none}
 body.flight-lab[data-stage=setup] .topbar {background:none;align-items:start;padding:calc(13px + var(--edge-top)) 0 0}
 body[data-stage=setup] .brand {
-  padding:6px 26px 6px max(20px,var(--edge-left));background:linear-gradient(112deg,white 70%,#e3fffa);
-  border-radius:0 8px 52px 0;gap:8px;box-shadow:0 3px 0 #36e2c0,0 6px 0 #007a9e,0 9px 14px #10344136;
+  padding:6px 26px 6px max(20px,var(--edge-left));background:white;
+  border-radius:0 8px 52px 0;gap:8px;box-shadow:0 3px 0 #00adad,0 6px 12px #10344129;
 }
 body[data-stage=setup] .brand .flight-mark {display:block;width:44px;height:auto}
 body.flight-lab[data-stage=setup] .brand h1 {
-  font-size:clamp(19px,2vw,28px);font-weight:800;text-shadow:none;transform:skewX(-9deg);padding-inline:3px;
+  font-size:clamp(19px,2vw,28px);font-weight:800;text-shadow:none;transform:none;padding-inline:3px;
   -webkit-text-stroke:0;letter-spacing:-.025em;
 }
 body.flight-lab[data-stage=setup] .camera-hud #camera-hud-toggle {
@@ -238,7 +238,7 @@ body #commentary:has(#commentary-text[data-warning]) {font-size:16px;transform:n
 body.flight-lab :is(button,select,a,input,label) {-webkit-tap-highlight-color:transparent}
 body.flight-lab :is(button,select,a):focus:not(:focus-visible) {outline:none}
 body.flight-lab :is(button,select,a):focus-visible {
-  outline:3px solid #ffb329;outline-offset:2px;
+  outline:3px solid #006581;outline-offset:2px;box-shadow:0 0 0 3px white;
 }
 body #flight-settings #setup-summary button:is(:hover,:focus-visible) {
   background:none;box-shadow:none;color:white;
@@ -374,8 +374,6 @@ body #comparison .result-actions :is(#retry,#return-to-setup) {min-height:48px}
 body #sound-options h2 {display:flex;align-items:center;gap:8px;padding-block:5px;min-height:54px}
 body #sound-options h2 button {margin-left:auto;background:white;color:var(--deep);width:44px;height:44px;border-radius:50%;font-size:23px;padding:0;box-shadow:var(--rim)}
 body #stamp-goal {margin:12px 0 2px;font-weight:700;color:var(--pool);text-align:center;font-size:14px}
-body #stamp-book #stamp-collection li.next-seal {border-bottom:3px solid var(--pool)}
-body #stamp-book #stamp-collection li.new-seal {background:#fff0b5;border-radius:18px}
 @media(max-width:740px) {
   body #comparison .result-actions:has(#result-ranking[hidden]):not(:has(#redesign:not([hidden]))) :is(#result-replay,#share-result) {grid-column:span 3}
   body #comparison #record-detail {font-size:clamp(11px,3.25vw,14px);text-wrap:balance}

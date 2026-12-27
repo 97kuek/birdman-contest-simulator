@@ -1,10 +1,9 @@
 export function pilotHint(note, mode) {
   if (mode === 'keys') return note;
-  const tilt = mode === 'tilt';
-  return note.replace(/[↑↓←→]を早めに離そう/, tilt ? '傾きを早めに戻そう' : '指を早めに離そう')
-    .replace('↑で少し下げよう', tilt ? '少し奥に傾けよう' : '少し上にスワイプ')
-    .replace('↓で機首を少し上げよう', tilt ? '少し手前に傾けよう' : '少し下にスワイプ')
-    .replace('↓を短く入れて機首を少し上げよう', tilt ? '少し手前に傾けよう' : '下に短くスワイプ');
+  return note.replace(/[↑↓←→]を早めに離そう/, '指を早めに離そう')
+    .replace('↑で少し下げよう', '少し上にスワイプ')
+    .replace('↓で機首を少し上げよう', '少し下にスワイプ')
+    .replace('↓を短く入れて機首を少し上げよう', '下に短くスワイプ');
 }
 
 const one = n => n.toFixed(1);
@@ -12,16 +11,15 @@ const one = n => n.toFixed(1);
 const INPUT_WORDS = {
   keys: { pull: '↓', push: '↑' },
   touch: { pull: '下スワイプ', push: '上スワイプ' },
-  tilt: { pull: '手前への傾き', push: '奥への傾き' },
 };
 const ACTIONS = {
-  'pull-short': { keys: '↓を短く入れよう', touch: '下へ短くスワイプ', tilt: '少し手前に傾けよう' },
-  'pull-earlier': { keys: '↓を少し早めに短く', touch: '少し早めに下へスワイプ', tilt: '少し早めに手前へ傾けよう' },
-  'release-pull': { keys: '↓を早めに離そう', touch: '指を早めに離そう', tilt: '傾きを早めに戻そう' },
-  'release-push': { keys: '↑を早めに離そう', touch: '指を早めに離そう', tilt: '傾きを早めに戻そう' },
-  'push-small': { keys: '↑で少し下げよう', touch: '少し上へスワイプ', tilt: '少し奥に傾けよう' },
-  rudder: { keys: '←→で早めに当て舵', touch: '左右スワイプで早めに当て舵', tilt: '左右の傾きで早めに当て舵' },
-  'hold-small': { keys: '入力は小さく', touch: '入力は小さく', tilt: '入力は小さく' },
+  'pull-short': { keys: '↓を短く入れよう', touch: '下へ短くスワイプ' },
+  'pull-earlier': { keys: '↓を少し早めに短く', touch: '少し早めに下へスワイプ' },
+  'release-pull': { keys: '↓を早めに離そう', touch: '指を早めに離そう' },
+  'release-push': { keys: '↑を早めに離そう', touch: '指を早めに離そう' },
+  'push-small': { keys: '↑で少し下げよう', touch: '少し上へスワイプ' },
+  rudder: { keys: '←→で早めに当て舵', touch: '左右スワイプで早めに当て舵' },
+  'hold-small': { keys: '入力は小さく', touch: '入力は小さく' },
 };
 
 function momentPlace(m) {

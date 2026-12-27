@@ -1,5 +1,4 @@
 import { MAX_LAUNCH_HEADING_DEGREES } from '../domain/launch.js';
-import { setupTiltControl } from './tilt-control.js';
 import { byId as $ } from './dom.js';
 
 const TAP_HEADING_DEGREES = 0.1;
@@ -60,9 +59,8 @@ export function bindPilotControls({
   readHeading,
   setHeading,
   confirmHeading,
-  advanceToInputTime, advanceToTiltTime, readTime,
+  advanceToInputTime, advanceToDragTime, readTime,
 }) {
-  const tilt = setupTiltControl(() => { if (isFlying()) advanceToTiltTime(); });
   const held = new Map();
   const padPointers = new Map();
   const pads = $('touch-controls');
@@ -82,7 +80,7 @@ export function bindPilotControls({
       command = value;
     }
     if (command) return Math.sign(command);
-    return touch ? (axis === 1 ? touch.pitch : touch.turn) : tilt.value(axis);
+    return touch ? (axis === 1 ? touch.pitch : touch.turn) : 0;
   }
   function showInput() {
     for (const button of padButtons) {
@@ -215,7 +213,7 @@ export function bindPilotControls({
   }, true);
   // In flight, a held drag on the pilot's viewport controls both axes.
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch' || !isFlying() || view() !== 'pilot' || touch || tilt.active) return;
+    if (e.pointerType !== 'touch' || !isFlying() || view() !== 'pilot' || touch) return;
     touch = { id: e.pointerId, x: e.clientX, y: e.clientY, pitch:0, turn:0 };
     stick.style.left = e.clientX+'px';
     stick.style.top = e.clientY+'px';
@@ -230,7 +228,7 @@ export function bindPilotControls({
     const pitch = stickAxis(dy), turn = stickAxis(dx);
     if (pitch === touch.pitch && turn === touch.turn) return;
     // Commit both axes at the same instant, without rendering per pointermove.
-    advanceToTiltTime?.();
+    advanceToDragTime?.();
     if (!touch || !isFlying()) return;
     touch.pitch = pitch;
     touch.turn = turn;
@@ -253,5 +251,5 @@ export function bindPilotControls({
   // During rotation the buttons move away from the fingers. Some browsers
   // keep pointer capture across this change without sending pointercancel.
   matchMedia('(orientation: portrait)').addEventListener('change', releaseInput);
-  return { tilt, pilotInput, clearInput, releaseInput, advanceHeading: heading.advance, stopHeading: heading.cancel };
+  return { pilotInput, clearInput, releaseInput, advanceHeading: heading.advance, stopHeading: heading.cancel };
 }

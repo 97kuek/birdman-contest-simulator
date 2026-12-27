@@ -11,7 +11,8 @@ export function wingContactTree(vertices) {
   function partition(start, end) {
     const min = Array(10).fill(Infinity), max = Array(10).fill(-Infinity);
     let children, points;
-    if (end - start > 96) {
+    // Small leaves bound the exact vertex scan near the water, especially on dense wings.
+    if (end - start > 16) {
       const middle = Math.floor((start + end) / 2);
       children = [partition(start, middle), partition(middle, end)];
       for (let j = 0; j < 10; j++) {

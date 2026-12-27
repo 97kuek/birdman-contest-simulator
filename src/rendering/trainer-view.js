@@ -107,8 +107,6 @@ export function hangarView(surface) {
     if(region==='wing' && part==='body')return {id:'mount',direct:true,side};
     if(region==='wing')return {id:part==='wing'?key:'span',direct:part==='wing',side};
     if(region==='body')return {id:'seat',direct:part==='body',side};
-    if(region==='boom')return {id:'boom',direct:focus==='tail',side};
-    if(focus==='tail')return {id:'tail',direct:true,side};
     return {id:'tailIncidence',direct:focus==='trim',side};
   }
   function rotate(dx,dy) {

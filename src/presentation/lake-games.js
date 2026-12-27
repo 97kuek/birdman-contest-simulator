@@ -25,7 +25,6 @@ export function setupLakeGames(records, begin, leave, conditions) {
       const item = document.createElement('li');
       item.classList.toggle('earned', book.owned.has(id));
       item.classList.toggle('new-seal',recent.includes(id));
-      item.classList.toggle('next-seal',next?.[0]===id);
       item.innerHTML = seal(id) + '<b>'+title+'</b><small>'+goal+'</small>';
       item.setAttribute('aria-label',title+' '+goal+(book.owned.has(id)?' 達成':' 未達成'));
       return item;

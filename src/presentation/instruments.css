@@ -98,7 +98,7 @@
   text-shadow:0 1px 4px #06203899;
 }
 
-.flight-lab:has(#camera-hud-toggle[aria-expanded=true]) :is(#pedal-controls,#touch-controls,#pilot-guide,#turn-name,#glide-course,#align-panel + #tilt-dock) {
+.flight-lab:has(#camera-hud-toggle[aria-expanded=true]) :is(#pedal-controls,#touch-controls,#pilot-guide,#turn-name,#glide-course) {
   visibility:hidden;
 }
 #camera-hud-panel {
@@ -338,35 +338,8 @@
 #course-brief small, #gate-feedback small { display:block; font-size:12px; margin-top:2px; }
 #gate-feedback small:empty { display:none; }
 #race-time { color:#ffdf84; font-weight:700; margin-left:10px; font-size:13px; }
-#tilt-dock { display:none; }
-[data-stage=align] #tilt-dock:not([hidden]) {
-  position:absolute; display:flex; align-items:flex-start;
-  left:max(10px,var(--edge-left)); bottom:calc(var(--edge-bottom) + 10px);
-  z-index:3; gap:6px;
-}
-#tilt-dock button {
-  font-size:12px; padding:0 10px; min-height:48px; gap:7px; color:white;
-  background:#082b40ab; border:1px solid #fff5; border-radius:12px;
-  backdrop-filter:blur(8px); touch-action:manipulation;
-}
-#tilt-dock #tilt-zero { padding:3px 9px 3px 5px; }
-.tilt-level {
-  width:36px; height:36px; display:grid; place-items:center; border-radius:50%;
-  border:1px solid #c9fbff88;
-  background:radial-gradient(circle,transparent 5px,#ffffff85 5px 6px, transparent 6px),
-    linear-gradient(90deg, transparent 48%, #fff4 48% 52%,transparent 52%),
-    linear-gradient(transparent 48%, #fff4 48% 52%,transparent 52%);
-}
-.tilt-level i { background:#ffdb71; width:8px; height:8px; border-radius:50%; transform:translate(var(--tilt-x),var(--tilt-y)); }
-#tilt-hint:not(:empty) {
-  position:absolute; bottom:calc(100% + 5px); background:#082b40dc; color:white;
-  font-size:12px; padding:5px 10px; width:max-content; max-width:72vw; border-radius:8px;
-}
 @media (orientation:portrait) and (max-width:740px) {
-  [data-stage=align] #tilt-dock:not([hidden]) { bottom:auto; top:calc(var(--edge-top) + 61px); }
-  [data-stage=align] #tilt-hint:not(:empty) { bottom:auto; top:calc(100% + 5px); }
   #course-brief { top:calc(var(--edge-top) + 159px); font-size:14px; }
-  [data-stage=align] #tilt-dock:has(#tilt-zero:not([hidden])) { flex-direction:row; }
 }
 @media (max-width:430px) {
   #ring-hud #race-time { display:block; margin:0; line-height:1.1; font-size:11px; }
@@ -380,18 +353,10 @@
   #gate-feedback { left:22%; top:calc(var(--edge-top) + 60px); font-size:15px; padding:4px 10px; }
   #gate-feedback small { font-size:11px; }
   #course-brief small { font-size:11px; }
-  [data-stage=align] #tilt-dock:not([hidden]) { bottom:auto; top:calc(var(--edge-top) + 62px); flex-direction:column; }
-  [data-stage=align] #tilt-hint:not(:empty) { bottom:auto; top:calc(100% + 4px); }
 }
 
 /* Only the menu and the current pedal action stay within thumb reach. */
 #pedal-modes kbd { margin-right:4px; opacity:.75; }
-:is([data-stage=flight],[data-stage=countdown]) #pilot-options #tilt-dock:not([hidden]) {
-  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
-  padding:5px 0; border-bottom:1px solid #16405b1c;
-}
-#pilot-options #tilt-dock button { background:none; border:0; backdrop-filter:none; }
-#pilot-options #tilt-hint:not(:empty) { color:var(--ink); background:none; text-shadow:none; position:static; flex-basis:100%; text-align:center; }
 .flight-lab:is([data-stage=flight],[data-stage=landing],[data-stage=countdown],[data-stage=finish]) .topbar { background:none; }
 [data-stage=landing] .camera-hud { visibility:hidden; }
 #pedal-controls {
@@ -451,6 +416,5 @@
 #flight-help .gate-rule {margin-top:4px;text-align:left}
 @media (any-pointer:coarse) {
   .pitch-pair b:first-child {display:none}
-  body:not([data-tilt=active]) .pitch-pair b:nth-child(2),
-  body[data-tilt=active] .pitch-pair b:last-child {display:inline}
+  .pitch-pair b:nth-child(2) {display:inline}
 }

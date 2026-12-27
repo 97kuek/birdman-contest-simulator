@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {drizzleMix} from '../src/presentation/flight-sound.js';
-import {drawSky} from '../src/application/forecast.js';
+import {skyAt} from '../src/application/forecast.js';
 import {canopyFrame,createCanopyRain,panelBounds} from '../src/rendering/canopy-rain.js';
 import {Mesh,PlaneGeometry,Scene,PerspectiveCamera,Texture,Vector2,Vector4} from 'three';
 import {scenarioClimate,flightDensity,moistAirDensity} from '../src/domain/atmosphere.js';
@@ -37,12 +37,11 @@ test('小雨の粒子はカメラ切替で伸び続けず、動きを減らす�
   assert.equal(drops.visible,false);
 });
 
-test('組立場で毎回異なる空を引き、どの難易度でも同じ空で飛べる',()=>{
-  for (const previous of [undefined,'day','rain','night','dawn','sunset']) {
-    const skies = new Set([0,.25,.5,.75,.999].map(n=>drawSky(previous,()=>n)));
-    assert.equal(skies.size,previous ? 4 : 5);
-    assert.ok(!skies.has(previous));
-    for (const sky of skies) for (const level of ['easy','normal','hard']) assert.ok(WEATHER[sky+'-'+level]);
+test('湖の一日は10分で巡り、同じ時刻なら同じ天候',()=>{
+  for(const [t,sky] of [[0,'dawn'],[89999,'dawn'],[90000,'day'],[300000,'rain'],[360000,'sunset'],[470000,'night'],[600000,'dawn']]) {
+    assert.equal(skyAt(t),sky);
+    assert.equal(skyAt(t+600000),sky);
+    for(const level of ['easy','normal','hard']) assert.ok(WEATHER[sky+'-'+level]);
   }
 });
 

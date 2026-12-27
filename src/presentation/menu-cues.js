@@ -35,7 +35,6 @@ export function menuCue(button) {
     case 'zoom-out': case 'design-less': return sound.decrease;
     case 'camera-hud-toggle': case 'replay-analysis':
       return button.getAttribute('aria-expanded') === 'true' ? sound.back : sound.open;
-    case 'tilt-toggle': return button.getAttribute('aria-pressed') === 'true' ? sound.back : sound.open;
     case 'replay-close': case 'return-to-setup': case 'flight-action': case 'design-close':
     case 'design-undo': case 'design-overview': return sound.back;
     case 'result-replay': case 'camera-reset': case 'chart-switch': case 'design-state': return sound.view;

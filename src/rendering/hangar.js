@@ -241,7 +241,7 @@ export function createHangar(invalidate) {
     c.fillStyle='#fb6749';c.fillRect(0,480,512,32);
   });
   const sign = new T.MeshStandardMaterial({map:board});
-  const emblem=loader.load('/lake-mark.png',invalidate);
+  const emblem=loader.load(new URL('../presentation/glide.svg',import.meta.url).href,invalidate);
   emblem.colorSpace=T.SRGBColorSpace;
   const badge=new T.MeshStandardMaterial({map:emblem,alphaTest:.38});
   for(let side=0;side<4;side++) {

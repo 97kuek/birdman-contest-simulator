@@ -1,3 +1,4 @@
+import { rankingClasses } from './ranking-classes.js';
 import { toCm } from './marks.js';
 import { courseVersion } from '../domain/courses.js';
 import { glideVersion, validRingScore } from '../domain/glide-rings.js';
@@ -25,6 +26,9 @@ export function leaderboard(getStorage) {
     return ['birdman.ranking', version, aircraftId, weather, rotorMode || 'standard'].join('.');
   }
   function read(category) {
+    return rankingClasses(category).flatMap(readOne).sort(compareScores).slice(0,limit);
+  }
+  function readOne(category) {
     const name = key(category);
     if (local.has(name)) return local.get(name).slice();
     try {
@@ -43,8 +47,8 @@ export function leaderboard(getStorage) {
     const unit = unitFor(category);
     const entry = { [unit]: rankingMark(category, score), angle, time: Date.now() };
     if (!valid(category, entry)) return null;
-    const rows = read(category);
-    const place = rows.filter(row => compareScores(row, entry) < 0).length + 1;
+    const rows = readOne(category);
+    const place = read(category).filter(row => compareScores(row, entry) < 0).length + 1;
     if (place > limit) return null;
     rows.unshift(entry);
     rows.sort(compareScores);
