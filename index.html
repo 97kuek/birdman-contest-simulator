@@ -148,7 +148,7 @@
               <span><b>↑</b><b>上へ</b>機首を下げる<small>加速</small></span>
               <span><b>↓</b><b>下へ</b>機首を上げる<small>減速</small></span>
             </div>
-            <div id="turn-help" hidden><div><strong>左右で旋回</strong>逆に少し入れて水平へ</div><div><strong>温存</strong>スタミナを回復</div><div><strong>青旗に戻ったら</strong>18秒以内に着水</div></div>
+            <div id="turn-help" hidden><div><strong>左右で旋回</strong><span id="turn-tip"></span></div><div><strong>温存</strong>スタミナを回復</div><div><strong>青旗に戻ったら</strong>18秒以内に着水</div></div>
             <div class="gate-rule">1輪 100点　中心なら 120点</div>
           </div>
           <nav class="view-switch" aria-label="カメラ視点">
@@ -279,7 +279,7 @@
         <div class="identity" role="group" aria-label="使用する機体">
           <button type="button" class="aircraft-arrow" id="aircraft-prev" aria-label="前の機体" aria-keyshortcuts="ArrowLeft" disabled>‹</button>
           <div class="aircraft-card" aria-live="polite" aria-atomic="true">
-            <div class="model-title"><h3 id="aircraft-name">竜海</h3></div>
+            <div class="model-title"><h3 id="aircraft-name">竜海</h3><span id="aircraft-trait" hidden></span></div>
             <div class="model-year"><span id="aircraft-team">東京理科大学・鳥科　2025年</span></div>
           </div>
           <button type="button" class="aircraft-arrow" id="aircraft-next" aria-label="次の機体" aria-keyshortcuts="ArrowRight" disabled>›</button>

@@ -118,6 +118,7 @@ export function createRenAircraft(template, id='ren') {
   const root = clone(template);
 
   const profile = aircraftProfile(id);
+  root.getObjectByName('cockpit-instrument-hardware').userData.aircraftId = id;
   root.userData.rollingClearance = profile.deckClearance;
   root.userData.wingSpan = profile.span;
   if (id === 'nagoya') {

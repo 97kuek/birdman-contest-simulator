@@ -109,7 +109,7 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
     }
     const north = northInCourse - (next.heading ?? 0);
     const bearing = (Math.round(-north * 180/Math.PI) % 360 + 360) % 360;
-    const route = gps ? gpsRoute(next, runway) : null;
+    const route = gps ? gpsRoute(next, runway, aircraftId) : null;
     // On the platform the first reading precedes the scene's day/night pass.
     const mode = weather?.();
     const night = (WEATHER[mode]?.period ?? document.body?.dataset.period) === 'night';
@@ -132,6 +132,7 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
       description = '対気速度 ' + speed + ' m/s、高度 ' + height + ' m、' + route.label +
         (runway ? '、余力' + route.reserve + '%' : '、'+direction+' '+windSpeed+' m/s'+draftLabel) + '。 機首方位 ' + bearing + '度。';
       fields.push(next.courseId,next.courseLeg,Math.round(next.right),Math.round(next.forward),Math.round(next.track*90));
+      if (lakePanel) fields.push(Math.round(next.bank*115));
       const ghost = next.ghost;
       if (ghost) fields.push(Math.round(ghost.right), Math.round(ghost.forward), Math.round(ghost.heading * 90));
       if (!lakePanel) {

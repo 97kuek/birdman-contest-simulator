@@ -13,7 +13,7 @@ function sceneAssets(build) {
   const versions = {}, photos = {}, assets = new Map();
   const models = [
     'aircraft-ryukai.glb.gz','aircraft-qx25.glb.gz','aircraft-ren.glb.gz','biwa-platform.glb.gz','biwa-scenery.glb.gz',
-    'chase-boat.glb.gz','ground-crew.glb','workshop.glb.gz',
+    'chase-boat.glb.gz','ground-crew.glb','workshop.glb.gz','trial-marks.glb.gz',
   ];
   for (const directory of ['models', 'terrain']) {
     const folder = new URL('./assets/' + directory + '/', import.meta.url);

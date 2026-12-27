@@ -1,4 +1,4 @@
-import { paceWatts, recoveryFraction } from '../domain/ren-practice.js';
+import { trialPace, recoveryFraction } from '../domain/ren-practice.js';
 import { bindButtonShortcuts, byId } from './dom.js';
 
 export function bindPedalControls(advanceToInputTime) {
@@ -6,6 +6,7 @@ export function bindPedalControls(advanceToInputTime) {
   const buttons = [...panel.querySelectorAll('[data-pedal]')];
   const cruise = buttons.find(button => button.dataset.pedal==='cruise');
   const meter=byId('sprint-meter');
+  meter.style.setProperty('--restart',recoveryFraction*100+'%');
   let charge,selected=cruise,exhausted=false;
 
   function update(fraction,recovering=false) {
@@ -17,9 +18,8 @@ export function bindPedalControls(advanceToInputTime) {
     if (locked!==exhausted) display(exhausted ? null : cruise);
     for(const button of buttons)button.disabled=exhausted;
     meter.setAttribute('aria-valuenow',String(count));
-    const fill=exhausted ? Math.min(1,fraction/recoveryFraction) : count/100;
-    meter.setAttribute('aria-valuetext',exhausted ? '回復中 '+Math.round(100*fill)+'%' : count+'%');
-    meter.style.setProperty('--charge',fill);
+    meter.setAttribute('aria-valuetext',exhausted ? '回復中 '+count+'%、'+recoveryFraction*100+'%で再開' : count+'%');
+    meter.style.setProperty('--charge',count/100);
     panel.dataset.tired=count<recoveryFraction*100 ? 'yes' : 'no';
     meter.dataset.level=count<=5?'empty':count<=recoveryFraction*100?'low':'ready';
     byId('sprint-left').textContent=exhausted ? '回復中' : 'スタミナ　'+count+'%';
@@ -59,6 +59,8 @@ export function bindPedalControls(advanceToInputTime) {
       display(cruise);
       update(fraction);
     },
-    get watts() { return !selected || panel.hidden || selected===cruise ? undefined : paceWatts[selected.dataset.pedal]; },
+    wattsFor(aircraftId) {
+      if (selected && !panel.hidden && selected!==cruise) return trialPace(aircraftId)[selected.dataset.pedal];
+    },
   };
 }

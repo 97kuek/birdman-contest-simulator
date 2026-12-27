@@ -69,6 +69,10 @@ body #flight-settings .aircraft-card {
 
 body #flight-settings .model-title {grid-column:1;display:flex;flex-direction:row;align-items:center;gap:8px;justify-content:center;flex-wrap:wrap;row-gap:0}
 body #flight-settings .model-title h3 {transform:skewX(-8deg);font-weight:850;line-height:1.22;letter-spacing:.01em;font-size:clamp(30px,3vw,44px)}
+body #flight-settings #aircraft-trait {
+  font:750 clamp(12px,1.1vw,14px)/1.4 var(--title-face);color:#adffef;
+  white-space:nowrap;text-shadow:0 1px 4px #002f48;
+}
 body #flight-settings .model-year {grid-column:1;text-wrap:balance;color:white;justify-content:center;font-size:clamp(12px,1.1vw,14px);font-weight:600}
 body #flight-settings .aircraft-arrow {
   height:48px;border:0;border-radius:50%;background:white;color:#007f87;box-shadow:var(--rim)

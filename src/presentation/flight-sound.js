@@ -285,9 +285,10 @@ function mixer(context) {
       level(shore, (wet ? .54 : .39) / (1 + Math.max(0,height) / 9 + distance / 145));
       level(wind, wet ? 0 : (rain ? .72 : 1) * Math.round(clamp(speed / (racing ? 10 : 13), 0, 1) ** 2 * (cockpit ? 23 + skim*12 + 6*dive : 14 + 4*dive)) / 100);
     },
-    drive(sample, range, moving) {
+    drive(sample, range, moving, aircraftId) {
       if (sample.rpm > 0 && moving) pedalSound ??= createPedalSound(context, ambience);
-      pedalSound?.(moving ? sample.rpm ?? 0 : 0, moving ? sample.watts ?? 0 : 0, range, sample.cadence, sample.reserve);
+      pedalSound?.(moving ? sample.rpm ?? 0 : 0, moving && !sample.recovering ? sample.watts ?? 0 : 0,
+        range, sample.cadence, sample.reserve, aircraftId);
     },
     footfall(side, contact, view) {
       const buffer = recordings.get('deck-run');
@@ -348,7 +349,7 @@ export function setupFlightSound() {
     environment.checked = saved?.environment ?? true;
   } catch { /* Storage is optional in private browsing. */ }
 
-  let context, mix, phase, lastPulse = -Infinity;
+  let context, mix, phase, aircraftId, lastPulse = -Infinity;
   function available() {
     return !document.hidden && !dialog.open;
   }
@@ -381,6 +382,7 @@ export function setupFlightSound() {
 
   return {
     silence,
+    selectAircraft(id) { aircraftId = id; },
     update(nextPhase, sample, reading, view, boatRange, boatSpeed, aircraftRange = 0, boatSide = 0, rain = false, cues, departure) {
       const cockpit = view === 'pilot';
       if (nextPhase === 'setup' && view === 'boat') nextPhase = 'align';
@@ -392,7 +394,7 @@ export function setupFlightSound() {
       if (environment.checked) {
         if (phase === 'transfer') mix.carry();
         if (cockpit && phase === 'glide') mix.airframe(sample,cues);
-        mix.drive(sample, aircraftRange, phase === 'run' || phase === 'glide' || phase === 'countdown');
+        mix.drive(sample, aircraftRange, phase === 'run' || phase === 'glide' || phase === 'countdown', aircraftId);
         mix.surroundings(sample.bottomHeight, sample.distance ?? 0, reading.airspeed, cockpit, boatRange, boatSpeed, boatSide, phase === 'landing' || phase === 'result', rain, -(sample.verticalSpeed ?? 0),cues,sample,departure);
       }
       if (phase === 'glide' && cockpit && instrument.checked) {

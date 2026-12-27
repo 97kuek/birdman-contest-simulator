@@ -6,7 +6,7 @@ import { advanceWake, createWake } from './ren-aerodynamics.js';
 import { poweredFlightDynamics, wingFoldFraction } from './powered-flight.js';
 import { ringRace } from './ring-race.js';
 import { courseById } from './courses.js';
-import { ringCrossing, strokeDemand, trialCgShift, trialCriticalPower, sprintBudget, needsRecovery, recoverSprint, availablePower, updateReserve, riderClimate, riderCriticalPower, reserveCapacityJ } from './ren-practice.js';
+import { ringCrossing, strokeDemand, trialCgShift, trialPace, sprintBudget, needsRecovery, recoverSprint, availablePower, updateReserve, riderClimate, riderCriticalPower, reserveCapacityJ } from './ren-practice.js';
 import { carryRotorSpin, coupledRotor } from './ren-rotor-motion.js';
 import { riderReaction } from './ren-rider-motion.js';
 import { wheelPose } from './ren-wheels.js';
@@ -125,7 +125,8 @@ export function createFlight(design, hull, {
   }
   state.rudderDeg = 0;
   let loads = loadsAt(state, 0);
-  let criticalPower = course?.trial ? trialCriticalPower(powered.power) : powered && riderCriticalPower(climate, loads.air.speed);
+  const pace = course?.trial && trialPace(aircraftId);
+  let criticalPower = pace ? pace.critical : powered && riderCriticalPower(climate, loads.air.speed);
   let failure = null, wreckWater = null;
   const shoreContact = aircraftShoreContact(hull, firstLand);
   let origin = 0, step = 0, result = null, disqualified = null;
@@ -227,7 +228,7 @@ export function createFlight(design, hull, {
     if (powered) {
       next.elevatorDeg = endControls.elevatorDeg;
       next.rudderDeg = endControls.rudderDeg;
-      next.reserve = course?.trial ? recoverSprint(paceLoad, state.reserve, DT, criticalPower, recovering)
+      next.reserve = pace ? recoverSprint(paceLoad, state.reserve, DT, pace, recovering)
         : updateReserve(next.workRate, state.reserve, DT, criticalPower);
     } else controlsAt(next, DT);
     step++;
@@ -498,7 +499,7 @@ export function poseAt(run, t) {
     pose.windTime = time + (run.launch?.windTimeOffset ?? 0);
     if (a.reserve !== undefined) Object.assign(pose, { courseLeg: a.courseLeg, courseTime: a.courseTime });
     if (trialById(a.courseId)) {
-      for (const key of ['courseId','splits','turnAt','turnSide','approachSide','criticalPower']) pose[key]=a[key];
+      for (const key of ['courseId','splits','turnAt','turnSide','approachSide','criticalPower','recovering']) pose[key]=a[key];
       Object.assign(pose, blend(['watts','effort']));
     } else pose.watts = wattsAt(pose.reserve, pose.cadence, pose.activation);
   }

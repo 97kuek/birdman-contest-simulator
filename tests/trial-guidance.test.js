@@ -1,0 +1,119 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { trialFor, trialNavigation } from '../src/domain/time-trial.js';
+import { turnForecast, arcPoint } from '../src/domain/trial-turn.js';
+import { trialEvents } from '../src/application/trial-events.js';
+import { trialGuidance } from '../src/application/trial-guidance.js';
+import { RADIANS_PER_DEGREE as rad } from '../src/domain/units.js';
+
+const route=trialFor('day-easy');
+const arc={
+  courseId:route.id, courseLeg:1, turnSide:-1, forward:300, right:85,
+  track:170*rad, groundSpeed:8, bank:8*rad, bottomHeight:4,
+};
+const forecast=(id,changes={})=>{
+  const s={...arc,...changes};
+  return trialGuidance(id,s,trialNavigation(s),route);
+};
+
+function boatman(id,sign=1) {
+  const next=trialEvents(id);
+  const tell=(t,changes)=>{
+    const s={...arc,t,...changes};
+    for(const key of ['turnSide','approachSide','track','right','bank','rudderDeg','rollRate'])
+      if(s[key]) s[key]*=sign;
+    return next(s,trialNavigation(s),()=>null);
+  };
+  assert.equal(tell(1,{turnSide:0,forward:68}).cue,'start');
+  return tell;
+}
+
+test('GPS予測は水平時に対地進路と一致し、旋回では風を機体と一緒に回さない',()=>{
+  const s={track:0,heading:0,forward:13,right:7,bank:0,groundSpeed:8,crosswind:2};
+  const f=turnForecast('ren',s);
+  assert.deepEqual(arcPoint(f,s,5),{right:7,forward:53});
+  s.bank=Math.atan(Math.PI/(2*10*f.omega));
+  // Integrated air arc for 90 degrees, plus 10 s of drift to the left.
+  const end=arcPoint(f,s,10);
+  assert.ok(Math.abs(end.right-(7+10*20/Math.PI-20))<1e-8);
+  assert.ok(Math.abs(end.forward-(13+6*20/Math.PI))<1e-8);
+  const other=arcPoint(turnForecast('ren',{...s,crosswind:-2}),{...s,bank:-s.bank},10);
+  assert.ok(Math.abs(other.right+end.right-14)<1e-8);
+  assert.equal(end.forward,other.forward);
+});
+
+test('同じ速度と進入位置なら聯に先に旋回を促す。ホーンはポール通過時に一度だけ',()=>{
+  for(const sign of [-1,1]) {
+    const ren=boatman('ren',sign), nu=boatman('nagoya',sign);
+    const entry={turnSide:0,approachSide:-1,track:0,bank:0,right:-56,forward:248};
+    const cue=ren(40,entry);
+    assert.equal(cue.cue,'prepare');
+    assert.equal(Math.sign(cue.pan),sign);
+    assert.equal(nu(40,entry),undefined);
+    assert.equal(nu(41,{...entry,forward:256}).title,cue.title);
+    const passed={forward:266,track:0,bank:3*rad,right:-56};
+    const horn=ren(42,passed);
+    assert.equal(horn.cue,'turn');
+    assert.equal(horn.title,'');
+    assert.equal(ren(42.1,passed),undefined);
+  }
+  assert.equal(forecast('ren',{turnSide:0,track:0,bank:0,right:-4,forward:260}).ready,false);
+});
+
+test('ブイに近い進入でも直前に旋回と逆向きの指示を挟まない',()=>{
+  for(const sign of [1,-1]){
+    const tell=boatman('ren',sign);
+    const near={turnSide:0,approachSide:-1,track:0,bank:0,right:-12};
+    assert.equal(tell(22,{...near,forward:208}).cue,'prepare');
+    assert.equal(tell(29,{...near,forward:263}),undefined);
+    const horn=tell(29.4,{...near,forward:266,turnSide:-1});
+    assert.equal(horn.cue,'turn');
+    assert.equal(horn.title,sign===1?'右に回ろう！':'左に回ろう！');
+  }
+});
+
+test('同じ傾きでも水平復帰に時間のかかる聯が先に逆舵。位置・速度・操舵で予測が動く',()=>{
+  assert.equal(forecast('ren').level,true);
+  assert.equal(forecast('nagoya').level,false);
+  assert.equal(forecast('nagoya',{track:175*rad}).level,true);
+  assert.equal(forecast('ren',{right:120}).level,false);
+  assert.equal(forecast('ren',{groundSpeed:10}).level,false);
+  assert.equal(forecast('nagoya',{rudderDeg:12.5,rollRate:3*rad}).level,true);
+  assert.equal(forecast('ren',{right:-20}).level,false);
+  for(const sign of [-1,1]){
+    const tell=boatman('ren',sign);
+    assert.equal(tell(40,{right:-55,track:0,bank:0}).cue,'turn');
+    const exit=tell(65,{});
+    assert.equal(exit.cue,'level');
+    assert.equal(Math.sign(exit.pan),-sign);
+    assert.equal(tell(66,{rudderDeg:-12,rollRate:-2*rad}),undefined);
+  }
+});
+
+test('帰路が膨らむ旋回を褒めず、すでに切り足しているときは指示を重ねない',()=>{
+  const entry={forward:267,right:-52,track:0,bank:0};
+  const wide={right:138,bank:6*rad,groundSpeed:10,track:121*rad};
+  const tight={right:67,bank:10*rad,groundSpeed:9,track:121*rad};
+  const tell=boatman('nagoya');
+  tell(40,entry);
+  assert.equal(tell(59,wide).cue,'half');
+  assert.equal(tell(60,wide).title,'もう少し右へ');
+  for (const t of [62,64,66,68]) assert.equal(tell(t,wide),undefined);
+  assert.equal(tell(70,{...wide,rudderDeg:12}),undefined);
+  assert.equal(tell(73,tight),undefined);
+  assert.equal(tell(75,tight).cue,'steady');
+  assert.equal(tell(78,tight),undefined);
+});
+
+test('復路の青旗は現在の接線よりも水平に戻した後の到達位置で修正を判定する',()=>{
+  const s={courseLeg:2,splits:[{},{score:70}],right:119,forward:260,track:175*rad,bank:10*rad};
+  assert.equal(trialNavigation({...arc,...s}).through,false);
+  assert.equal(forecast('ren',s).through,true);
+  const tell=boatman('ren');
+  assert.equal(tell(70,s).cue,'return');
+  assert.equal(tell(72,s).cue,'level');
+  assert.equal(tell(74,{...s,rudderDeg:-12,rollRate:-2*rad}),undefined);
+  const near=forecast('ren',{...s,forward:route.line+2});
+  assert.ok(near.gateSeconds>0 && near.gateSeconds<.4);
+  assert.ok(Math.abs(near.gate-s.right)<1);
+});

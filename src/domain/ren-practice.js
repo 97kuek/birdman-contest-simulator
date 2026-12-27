@@ -1,4 +1,5 @@
 import { renDriveRating, propTurnsPerCrank } from './ren-drive.js';
+import { CRUISE_AIRCRAFT } from './powered-cruise.js';
 import { trialById, trialNavigation } from './time-trial.js';
 import { clamp } from './simulation.js';
 import { courseById } from './courses.js';
@@ -10,19 +11,23 @@ const fadeSeconds = 22;
 // A shorter usable sprint budget for the game. Laboratory runs retain the
 // measured-work model. The saving rate never exceeds the load forgone.
 export const sprintBudget = 4500;
-export const paceWatts = Object.freeze({ rest:110, cruise:renDriveRating.power, sprint:390 });
+export const launchWatts = 390;
 export const recoveryFraction = .20;
-// Game pacing, not a measured rider limit. At cruise, spend about 1/3
-// of the airborne budget per 100 seconds on either aircraft.
-export function trialCriticalPower(cruise) {
-  return .93 * cruise;
+const stopFraction = .01;
+const trialFadeSeconds = 1.5;
+// Pilot profiles for the game. Keep cruise and the drive model at the
+// aircraft design point. The rider sets peak power and recovery rate.
+const endurance = Object.freeze({ cruise:CRUISE_AIRCRAFT.ren.power, rest:100, sprint:350, critical:193, forcedRecovery:.60 });
+const sprinter = Object.freeze({ cruise:CRUISE_AIRCRAFT.nagoya.power, rest:140, sprint:460, critical:212, forcedRecovery:.42 });
+export function trialPace(aircraftId) {
+  return aircraftId==='nagoya' ? sprinter : endurance;
 }
 // Trial-only lean about the fixed seat, positive aft. The threshold is
 // above the strongest stroke at the aircraft's cruise power. Tuck into a sprint
 // and relax as actual output fades, independent of track and attitude.
-export function sprintPostureRate(displacement, watts, cruise = paceWatts.cruise) {
+export function sprintPostureRate(displacement, watts, cruise = renDriveRating.power) {
   const threshold = Math.max(240, 1.16 * cruise);
-  const push = clamp((watts - threshold) / (paceWatts.sprint - threshold), 0, 1);
+  const push = clamp((watts - threshold) / (launchWatts - threshold), 0, 1);
   return (-.09 * push - displacement) / .75;
 }
 
@@ -36,20 +41,30 @@ export function stamina(reserve) {
   return clamp(reserve/sprintBudget, 0, 1);
 }
 export function needsRecovery(reserve, locked) {
-  return locked ? stamina(reserve)<recoveryFraction : stamina(reserve)<=.01;
+  return locked ? stamina(reserve)<recoveryFraction : stamina(reserve)<=stopFraction;
+}
+// Seconds at the nominated sprint, including the final exponential fade
+// until forced rest. Same work balance and time constant as availablePower.
+export function sprintSeconds(reserve, pace) {
+  const drain = pace.sprint - pace.critical;
+  const fadeAt = drain * trialFadeSeconds;
+  const stop = sprintBudget * stopFraction;
+  if (!(reserve > stop)) return 0;
+  return Math.max(0, (reserve - fadeAt) / drain)
+    + trialFadeSeconds * Math.log(Math.min(reserve, fadeAt) / stop);
 }
 // Two alternating downstrokes per revolution. These amplitudes and cadence
 // response are game parameters, normalised to the rated 72 rpm at cruise.
-export function strokeDemand(mean, angle, cadence, cruise = paceWatts.cruise) {
+export function strokeDemand(mean, angle, cadence, cruise = renDriveRating.power) {
   const target = renDriveRating.rpm / propTurnsPerCrank + .075 * (mean - cruise);
   const load = clamp(1 + .24 * (cadence / target - 1), .84, 1.04);
   return mean * load * (1 - .115 * Math.cos(2 * angle));
 }
 
-export function recoverSprint(watts, reserve, dt, critical, exhausted = false) {
-  const margin = critical - watts;
+export function recoverSprint(watts, reserve, dt, pace, exhausted = false) {
+  const margin = pace.critical - watts;
   // Forced recovery is less efficient than easing off before exhaustion.
-  const efficiency = exhausted ? .5 : .8;
+  const efficiency = exhausted ? pace.forcedRecovery : .8;
   return clamp(reserve + dt * margin * (margin > 0 ? efficiency : 1), 0, sprintBudget);
 }
 
@@ -65,7 +80,7 @@ export function riderCriticalPower(climate, airspeed) {
 export function availablePower(requested, reserve, dt, criticalPower = 210, trial = false) {
   // A rider can spend at most the remaining work over the final fade interval.
   // Integrate the exponential exactly to avoid a cliff at the end of a sprint.
-  const excessLimit = reserve * -Math.expm1(-dt / (trial ? 1.5 : fadeSeconds)) / dt;
+  const excessLimit = reserve * -Math.expm1(-dt / (trial ? trialFadeSeconds : fadeSeconds)) / dt;
   return Math.min(requested, criticalPower + excessLimit);
 }
 

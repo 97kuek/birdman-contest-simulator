@@ -1,4 +1,5 @@
 import { trialById, courseMargin } from '../../domain/time-trial.js';
+import { arcPoint, turnForecast } from '../../domain/trial-turn.js';
 import { projectShore } from '../../domain/shoreline.js';
 import { drawNorth } from './north-indicator.js';
 import { raceSeconds } from '../../domain/ring-race.js';
@@ -6,13 +7,13 @@ import { recess } from './lcd.js';
 import { correctionArrow, navigation, reserveCapacityJ } from '../../domain/ren-practice.js';
 import { courseById } from '../../domain/courses.js';
 
-export function gpsRoute(s, runway) {
+export function gpsRoute(s, runway, aircraftId) {
   const target = runway ? null : navigation(s);
   const route = runway ? '北端まで ' + Math.round(Math.hypot(runway.length - s.forward, s.right)) + ' m' :
     target?.rounding ? target.label :
     target ? (target.label ?? '輪 ' + target.number) + '　' + Math.round(target.metres) + ' m' : s.courseTime != null ? '完走 ' + s.courseTime.toFixed(1) + ' 秒' : s.courseMiss ? '通過失敗' : trialById(s.courseId) && s.courseLeg===3 ? '着水へ' : '自由飛行';
   const time = trialById(s.courseId) ? '' : target && s.t != null ? raceSeconds(Math.max(0,s.t),s.missed,s.centers).toFixed(1) : '';
-  return { target, label: route, cue: correctionArrow(target), time, reserve: Math.round(100 * (s.reserve ?? reserveCapacityJ) / reserveCapacityJ) };
+  return { aircraftId, target, label: route, cue: correctionArrow(target), time, reserve: Math.round(100 * (s.reserve ?? reserveCapacityJ) / reserveCapacityJ) };
 }
 
 // Zoom a cached chart continuously about the current turn. Keep the hull
@@ -98,7 +99,7 @@ export function createLakeChart(rings, yaw) {
   };
 }
 
-export function drawRenGps(ctx, s, instruments, northInCourse, runway, { label: route, reserve, target, cue, time }, chart, night = false, header) {
+export function drawRenGps(ctx, s, instruments, northInCourse, runway, { aircraftId, label: route, reserve, target, cue, time }, chart, night = false, header) {
   const ink = '#10242b', white = '#f0f6e4', aqua = '#b1f3da', gold = '#ffda79';
   const course = courseById(s.courseId), gates = course.gates;
   function text(value,x,y,size,color=white,align='center',width=330) {
@@ -156,6 +157,10 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway, { label: 
     }
     ctx.strokeStyle=aqua;ctx.lineWidth=5;
     ctx.beginPath();ctx.moveTo(left,line);ctx.lineTo(right,line);ctx.stroke();
+    for (const post of [left,right]) {
+      ctx.fillStyle='#0563b3';ctx.strokeStyle=white;ctx.lineWidth=3;
+      ctx.beginPath();ctx.arc(post,line,7,0,Math.PI*2);ctx.fill();ctx.stroke();
+    }
     ctx.fillStyle=gold;ctx.beginPath();ctx.arc(x,y,8,0,2*Math.PI);ctx.fill();
   } else if (s.courseLeg != null) {
     ctx.beginPath();ctx.moveTo(ox,oy);
@@ -195,9 +200,19 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway, { label: 
     ctx.restore();
   }
   const [px,py]=xy(s);
+  // A solid track ahead of the pilot, distinct from the dotted course.
+  // Show the same constant-bank prediction used by the boatman.
+  const forecast=course.trial && s.courseLeg>0 && s.courseLeg<3 && !s.courseMiss && turnForecast(aircraftId,s);
+  if (forecast) {
+    ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(px,py);
+    for (let t=1;t<=9;t++) ctx.lineTo(...xy(arcPoint(forecast,s,t)));
+    ctx.lineWidth=9;ctx.strokeStyle='#064564aa';ctx.stroke();
+    ctx.lineWidth=5;ctx.strokeStyle=white;ctx.stroke();
+  }
   ctx.translate(Math.max(16,Math.min(344,px)),Math.max(132,Math.min(100+chartHeight,py)));
   ctx.scale(.88,.88);ctx.rotate(s.track ?? 0);
-  if(course.trial && s.courseLeg!=null && s.courseLeg<3) {
+  if(!forecast && course.trial && s.courseLeg!=null && s.courseLeg<3 && !s.courseMiss) {
     ctx.strokeStyle='#ffffffb5';ctx.lineWidth=3;
     ctx.beginPath();ctx.moveTo(0,-30);ctx.lineTo(0,-65);ctx.stroke();
   }

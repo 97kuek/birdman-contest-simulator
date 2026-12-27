@@ -3,8 +3,8 @@ import { LOD, Vector3 } from 'three';
 import { cachedModel, loadVenueModel } from '../authored-models.js';
 
 const venueDetail = cachedModel(loadVenueModel);
-const readDetail = name => name==='instrument-air-data' ? panelFixtures() :
-  name==='instrument-gps' ? panelFixtures(true) : venueDetail(name);
+const readDetail = (name, aircraftId) => name==='instrument-air-data' ? panelFixtures() :
+  name==='instrument-gps' ? panelFixtures(true, aircraftId) : venueDetail(name);
 const centre = new Vector3();
 const retryDelayMs = 10000;
 
@@ -43,7 +43,8 @@ export class InstrumentDetail extends LOD {
 
   async load() {
     try {
-      const scene = await this.read(this.housing.userData.detailAsset);
+      const { detailAsset, aircraftId } = this.housing.userData;
+      const scene = await this.read(detailAsset, aircraftId);
       this.detail = scene.clone();
       this.detail.traverse(part => {
         // A broader satin highlight keeps the recessed screw heads visible

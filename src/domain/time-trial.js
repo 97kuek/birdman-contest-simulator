@@ -11,7 +11,8 @@ function route(id,line,metres) {
 }
 export const timeTrial = route('tt',150,500);
 const short = route('tt200',65,200), middle = route('tt350',100,350);
-export const trialVersion = 'trial-v4';
+// Per-aircraft sprint and recovery profiles. Leave v4 times and traces intact.
+export const trialVersion = 'trial-v5';
 export const trialById = id => id==='tt200' ? short : id==='tt350' ? middle : id==='tt' ? timeTrial : null;
 export const trialFor = weather => weather.endsWith('-easy') ? short : weather.endsWith('-normal') ? middle : timeTrial;
 
@@ -20,7 +21,7 @@ export function trialClock(sample) {
 }
 
 export function timeTrialRace(course=timeTrial) {
-  let splits=[], turnSide=0, approachSide=0, turnAt=null, courseTime=null, courseMiss=null;
+  let splits=[], turnSide=0, approachSide=0, turnAt=null, courseTime=null, courseMiss=null, gateCorrection;
   return {
     get finished(){return courseTime!==null || courseMiss!==null;},
     get landing(){return splits.length===3 && !courseMiss;},
@@ -56,12 +57,20 @@ export function timeTrialRace(course=timeTrial) {
           turnAt=elapsed-splits[0].elapsed;
           return;
         } else if (Math.sign(right)===turnSide) courseMiss='ブイの反対側から戻ろう';
-      } else if (Math.abs(right)>halfWidth) courseMiss='青い旗の間を通ろう';
+      } else if (Math.abs(right)>halfWidth) {
+        courseMiss='青い旗の間を通ろう';
+        // Signed correction in the pilot's view at the actual crossing.
+        gateCorrection=(Math.sign(right)*halfWidth-right)*(inbound?-1:1);
+      }
+      // A rejected crossing ends the flight in the current section.
+      // Never advance the replay, clock or ghost past an invalid gate.
+      if (courseMiss) return;
       const score=elapsed-(splits[0]?.elapsed ?? elapsed);
       splits=[...splits,{elapsed,score}];
     },
     snapshot(){
-      return {courseId:course.id,courseLeg:splits.length,courseTime,courseMiss,turnSide,approachSide,turnAt,splits,missed:0,centers:0};
+      return {courseId:course.id,courseLeg:splits.length,courseTime,courseMiss,turnSide,approachSide,turnAt,splits,missed:0,centers:0,
+        ...(gateCorrection!=null && {gateCorrection})};
     },
   };
 }

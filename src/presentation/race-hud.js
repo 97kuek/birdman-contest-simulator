@@ -13,12 +13,14 @@ const sound=(cue,pan)=>document.dispatchEvent(new CustomEvent('trial-cue',{detai
 
 export function raceHud(reference,captions) {
   const clock = $('race-hud'), brief = $('course-brief'), gap=$('race-gap');
-  let nextEvent, pulse, pace, chasing, lastPass, opponent;
+  let nextEvent, pulse, pace, chasing, lastPass, opponent, returnUntil, returnGap;
 
   function compare(s,elapsed) {
     const lead=pace?.(s,elapsed);
     if(lead==null || elapsed<2) {
-      if(gap.textContent)gap.textContent='';
+      const split=!opponent && s.courseLeg===2 && s.t<returnUntil && returnGap;
+      write('race-gap',split?'ベスト比　'+split:'');
+      gap.toggleAttribute('data-ahead',!!split && split.startsWith('−'));
       return;
     }
     const diff=Math.abs(lead);
@@ -41,11 +43,13 @@ export function raceHud(reference,captions) {
   return {
     begin(route, category, rival) {
       const best = reference.load(category);
-      nextEvent=trialEvents();
+      nextEvent=trialEvents(category.aircraftId);
       opponent=!!rival;
       pace=rival?rival.pace:reference.pace;
       chasing=false;
       lastPass=-Infinity;
+      returnUntil=-Infinity;
+      returnGap='';
       gap.textContent='';
       pulse??=coursePulse();
       write('course-name',route.name);
@@ -65,7 +69,13 @@ export function raceHud(reference,captions) {
         const skill=['split','last'].includes(event.cue) ? '' : event.cue==='steady' ? 'steady' :
           lines.includes(event.cue) ? 'best' : 'guide';
         if(event.cue==='land') captions.clear();
-        if(event.title)captions.show(event.title,event.detail?1900:1750,'',skill,event.detail);
+        // At the exit, keep steering instructions in the centre. The
+        // split belongs next to the clock, including when racing a rival.
+        if(event.cue==='return') {
+          returnUntil=sample.t+2;
+          returnGap=event.detail;
+        }
+        else if(event.title)captions.show(event.title,event.detail?1900:1750,'',skill,event.detail);
         if(event.cue==='split' || event.cue==='steady') {
           const detail=event.cue==='steady'?'clean':event.title.match(/\d+/)[0];
           document.dispatchEvent(new CustomEvent('flight-milestone',{detail}));
@@ -85,7 +95,8 @@ export function raceHud(reference,captions) {
       const offTrack=straight && Math.cos(sample.track)*(leg===1?1:-1)<.45;
       write('race-metres',landing ? '着水まで '+Math.max(0,Math.ceil(landingSeconds-(sample.t-sample.splits[2].elapsed)))+' 秒'
         : target?.rounding ? '旋回' : offTrack && target.turn ? (target.turn<0?'← 左へ':'右へ →')
-        : metres ? (leg===1?'往路 ':'残り ')+metres+' m' : '');
+        : sample.t<returnUntil ? '折り返し！' : metres ? (leg===1?'往路 ':'残り ')+metres+' m' : '');
+      clock.toggleAttribute('data-return',leg===2 && sample.t<returnUntil);
       clock.toggleAttribute('data-stopped',landing);
     },
   };

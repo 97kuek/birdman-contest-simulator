@@ -11,7 +11,7 @@ import { releaseState } from './aircraft-dynamics.js';
 import { RAMP_LENGTH } from './launch.js';
 import { advanceWake, createWake } from './ren-aerodynamics.js';
 import { poweredFlightDynamics } from './powered-flight.js';
-import { paceWatts, reserveCapacityJ, availablePower, updateReserve, riderClimate, riderCriticalPower } from './ren-practice.js';
+import { launchWatts, reserveCapacityJ, availablePower, updateReserve, riderClimate, riderCriticalPower } from './ren-practice.js';
 import { advanceDrive, driveSnapshot, pedalPower } from './ren-drive.js';
 
 export const SPINUP_SECONDS = 4.1;
@@ -129,7 +129,7 @@ export function poweredGroundRoll(profile, base, weather, gustOffset, windField,
 export function poweredLaunch(profile, base, weather, gustOffset, separationLag, trial=false) {
   // Spin up against the crew at 300 W. Only after GO does the trial rider
   // sprint. The drive integrates actual work, including the torque limit.
-  const launchPower = trial ? paceWatts.sprint : 300;
+  const launchPower = trial ? launchWatts : 300;
   const groundRoll = poweredGroundRoll(profile, base, weather, gustOffset, undefined, { separationLag });
   const pushed = Math.min(HANDOFF_TRAVEL, base.pushed);
   let s = groundRoll.initialState(-SPINUP_SECONDS);

@@ -60,6 +60,7 @@ body:not(.trial) #replay-gates:not([hidden]) ~ :is(.chart-key,#chart-pilot,#char
 #race-hud span {margin-inline:9px; font-size:clamp(14px,3.9vw,18px)}
 #race-hud .trial-clock {display:flex;gap:5px;align-items:baseline;margin:0 0 6px 6px;line-height:1}
 #race-time {font-size:clamp(35px,5.2vw,55px);letter-spacing:-.03em;font-weight:900}
+#race-hud[data-return] #race-metres {color:#ffed77}
 #glide-course span {display:block; margin:5px; font-size:15px}
 #glide-course span:empty {display:none}
 .ring-trial #record-target {color:#ffdc6e}

@@ -374,8 +374,13 @@ body.trial #commentary #coach-face[data-ready]~#commentary-text[data-skill=guide
 #source-dialog a {display:inline-block;font-size:13px;padding:5px 0;color:#006976;text-underline-offset:3px}
 
 #pedal-controls[data-pace=recover] .pedal-options {visibility:hidden}
-#pedal-controls[data-pace=recover] .sprint-meter i {background:#087b79}
-#pedal-controls[data-pace=recover] .sprint-meter {background:#12435a}
+#pedal-controls[data-pace=recover] .sprint-meter i {background:#1cc8a6}
+#pedal-controls[data-pace=recover] .sprint-meter {
+  background:linear-gradient(to right,#1d6c76 var(--restart),#12435a var(--restart));
+}
+#pedal-controls[data-pace=recover] .sprint-meter::after {
+  content:'';position:absolute;left:var(--restart);top:0;bottom:0;width:2px;background:#b6fff2;
+}
 @media(prefers-reduced-motion:no-preference){
   #pedal-controls[data-pace=sprint] .sprint-meter i::after {
     content:'';position:absolute;inset:0 -40px;

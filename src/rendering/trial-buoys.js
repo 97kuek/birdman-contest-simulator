@@ -1,59 +1,77 @@
-import { Group, Mesh, MeshStandardMaterial, CylinderGeometry, TorusGeometry, Vector3 } from 'three';
+import { Color, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Group, Mesh,
+  MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three';
 import { timeTrial, trialById } from '../domain/time-trial.js';
-import { paintedParts } from './painted-parts.js';
+import { windAt } from '../domain/weather.js';
 
-const blue=0x0081dc, navy=0x063458, orange=0xff640e, white=0xfffdf3;
-
-// One vertex-painted mesh per mark, including the mooring eyes and pennant.
-function buildMark(turn, side) {
-  const {paint,box,oval,finish}=paintedParts();
-  const color=turn?orange:blue;
-  const drum=(top,bottom,y,h,tint)=>paint(new CylinderGeometry(top,bottom,h,24),tint,0,y,0);
-  drum(1.45,1.25,.18,.82,navy);
-  drum(1.17,1.46,.81,.48,color);
-  drum(.49,1.14,1.13,.23,white);
-  paint(new TorusGeometry(1.41,.16,7,28).rotateX(Math.PI/2),white,0,.48,0);
-  for(const s of [-1,1])paint(new TorusGeometry(.12,.039,6,12),navy,s*.83,1.26,0);
-  if(turn) {
-    for(let i=0;i<5;i++)drum(.78-.06*i,.84-.06*i,2.15+1.8*i,1.81,i%2?white:orange);
-    drum(.62,.62,10.31,.32,navy);
-    oval(orange,0,11.05,0,1,1,1,18);
-  } else {
-    drum(.09,.16,5.46,8.52,white);
-    drum(.35,.45,1.68,.87,navy);
-    drum(.27,.27,4.72,5.2,blue);
-    for(let i=0;i<3;i++)drum(.28,.28,4.3+i*.52,.23,white);
-    oval(blue,0,9.8,0,.2,.2,.2);
+// Side-mounted race banners stay readable across the course. Only the free
+// edge flexes in the local wind. The float and its timing plane never drift.
+function banner(body,material) {
+  const turn=!body.position.x, side=Math.sign(body.position.x)||1;
+  const columns=turn?9:12, rows=6;
+  const cloth=new PlaneGeometry(1,1,columns,rows).toNonIndexed();
+  const {position,uv}=cloth.attributes;
+  position.setUsage(DynamicDrawUsage);
+  const pigment=new Color(turn?0xff5505:0x006bef), white=new Color(0xfffef2);
+  const strips=Array.from({length:columns+1},()=>[]);
+  const colors=[];
+  for(let j=0;j<position.count;j++){
+    strips[Math.round(uv.getX(j)*columns)].push(j);
+    const cell=Math.floor(j/6), col=cell%columns, row=Math.floor(cell/columns);
+    const checked=col>=columns-3 && (row+col)%2===0;
+    (checked?white:pigment).toArray(colors,j*3);
   }
-  const height=turn?9.2:9.6;
-  for(let i=0;i<8;i++) {
-    const y=height-.38*i;
-    const w=(turn?2.9:4.5)-.04*i;
-    box(i===7?navy:color,side*w/2,y,0,w,.385,.08);
-    for(let j=0;j<3;j++)if((i+j)%2===0)box(white,side*(w-.2-j*.4),y,0,.405,.385,.1);
-  }
-  return finish();
+  cloth.setAttribute('color',new Float32BufferAttribute(colors,3));
+  const flag=new Mesh(cloth,material);
+  body.add(flag);
+  flag.position.set(side*(turn?.55:.12),turn?10.12:9.95,0);
+  const field={right:body.position.x,height:8.5};
+  return (t,weather,offset,reduced)=>{
+    field.forward=field.pathLength=-body.position.z;
+    field.gustOffset=offset;
+    const {headwind,crosswind=0}=windAt(weather,field,t);
+    const strength=Math.min(1,Math.hypot(headwind,crosswind)/3);
+    const bow=reduced?0:Math.tanh(headwind*.55);
+    const phase=t*5+field.right;
+    for(let col=0;col<=columns;col++){
+      const u=col/columns;
+      const ripple=reduced?0:Math.sin(phase-8*u)*(.1+.22*strength);
+      const x=side*(turn?4.35:5.8)*u;
+      const y=u*(.32-ripple*.5);
+      const z=u*(bow*1.15+ripple);
+      for(const j of strips[col])position.setXYZ(j,x,-(1-uv.getY(j))*3.1-y,z);
+    }
+    position.needsUpdate=true;
+  };
 }
 
-export function createTrialBuoys() {
-  const group=new Group();
+export function createTrialBuoys(template) {
+  const group=new Group(), flags=[];
   const material=new MeshStandardMaterial({vertexColors:true,roughness:.59,emissive:0x15222b});
+  const cloth=new MeshBasicMaterial({vertexColors:true,side:DoubleSide,toneMapped:false});
   const {line,halfWidth,buoy}=timeTrial;
   for(const x of [-halfWidth,halfWidth,0]){
-    const body=new Mesh(buildMark(!x,Math.sign(x)||1),material);
+    const body=new Mesh(template.getObjectByName(x?'timing':'outbound').geometry,material);
     body.position.set(x,0,x?-line:-buoy);
     group.add(body);
+    flags.push(banner(body,cloth));
   }
   const anchor=new Vector3();
-  return {group,update(leg,t,reduced,id){
+  let lastFrame, lastWeather;
+  return {group,update(leg,t,reduced,id,weather='day-easy',offset=0){
     const course=trialById(id);
     group.visible=leg!=null && !!course;
     if (!group.visible) return;
-    for(const b of group.children) {
+    const frame=reduced?-1:Math.floor(t*18);
+    if(lastFrame===frame && lastWeather===weather && -group.children[2].position.z===course.buoy)return;
+    lastFrame=frame;
+    lastWeather=weather;
+    cloth.color.setScalar(weather.startsWith('night')?.65:1);
+    for(const [i,b] of group.children.entries()) {
       b.position.z=b.position.x ? -course.line : -course.buoy;
       const phase=t*1.7+b.position.x;
       b.position.y=reduced?0:.07*Math.sin(phase);
       b.rotation.z=reduced?0:.018*Math.sin(phase+.5);
+      flags[i](t,weather,offset,reduced);
     }
   },project(camera,pins,leg,cockpit=false) {
     // Project in the same lake coordinates as the timing planes, even after

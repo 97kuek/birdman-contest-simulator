@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { bindPilotControls } from '../src/presentation/pilot-controls.js';
+import { trialPace } from '../src/domain/ren-practice.js';
 import { bindPedalControls } from '../src/presentation/pedal-controls.js';
 
 function fixture(t) {
@@ -150,36 +151,42 @@ test('体重移動とラダーを保持したまま別の指でペダルを変�
   const panel = element('pedal-controls');
   panel.dataset={};
   panel.querySelectorAll = () => buttons;
-  Object.assign(element('sprint-meter'),{dataset:{},setAttribute(){}});
+  const meter=Object.assign(element('sprint-meter'),{dataset:{},setAttribute(k,v){this[k]=v;}});
+  meter.style.setProperty=(k,v)=>{meter.style[k]=v;};
   let changes = 0;
   const pedals = bindPedalControls(() => changes++);
   pedals.setActive(true);
-  assert.equal(pedals.watts, undefined);
+  assert.equal(pedals.wattsFor('ren'), undefined);
   const finger = { pointerType: 'touch', isPrimary: false };
   document.hit = buttons[2];
   buttons[2].onpointerup(finger);
   buttons[0].onpointerup(finger);
   buttons[0].onclick(finger);
-  assert.equal(pedals.watts, 390);
+  assert.equal(pedals.wattsFor('ren'), trialPace('ren').sprint);
   assert.equal(changes, 1);
   buttons[2].onpointerup({pointerType:'touch',isPrimary:true});
-  assert.equal(pedals.watts,390);
+  assert.equal(pedals.wattsFor('nagoya'),trialPace('nagoya').sprint);
   document.hit = buttons[1];
   buttons[1].onpointerup(finger);
   buttons[1].onclick({pointerType:'touch',isPrimary:false});
-  assert.equal(pedals.watts,undefined);
+  assert.equal(pedals.wattsFor('ren'),undefined);
   buttons[2].onclick({detail:0});
-  assert.equal(pedals.watts, 390);
+  assert.equal(pedals.wattsFor('ren'), trialPace('ren').sprint);
   pedals.update(.75);
   assert.equal(element('sprint-left').textContent,'スタミナ　75%');
   assert.equal(pedals.update(0,true),'empty');
   pedals.update(.15,true);
+  assert.equal(meter.style['--charge'],.15);
+  assert.equal(meter.style['--restart'],'20%');
+  assert.equal(meter['aria-valuenow'],'15');
+  assert.match(meter['aria-valuetext'],/15%.*20%/);
   assert.equal(element('sprint-left').textContent,'回復中');
   assert.ok(buttons.every(b=>b.disabled));
   assert.equal(buttons[2].disabled,true);
   assert.equal(pedals.update(.20),'recharged');
+  assert.equal(meter.style['--charge'],.20);
   pedals.update(0,true);
-  assert.equal(pedals.watts,undefined);
+  assert.equal(pedals.wattsFor('ren'),undefined);
   assert.equal(buttons[2].disabled,true);
   pedals.update(2);
   assert.equal(buttons[2].disabled,false);
@@ -187,7 +194,7 @@ test('体重移動とラダーを保持したまま別の指でペダルを変�
   window.dispatchEvent(new Event('blur'));
   assert.deepEqual([controls.pilotInput(), controls.pilotInput(2)], [0, 0]);
   buttons[0].onclick({ detail: 0 });
-  assert.equal(pedals.watts, 110);
+  assert.equal(pedals.wattsFor('ren'), trialPace('ren').rest);
 });
 
 test('操縦席で斜めにドラッグし、中断すると方向表示と両軸の入力が消える', t => {

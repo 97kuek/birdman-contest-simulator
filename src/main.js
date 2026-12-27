@@ -323,7 +323,6 @@ async function start() {
       facility.add(ghost.mesh);
     }
     ghost?.update(sample, trials.gliding ? sample.ghost : null, view() !== 'pilot');
-    marks?.update(trials.ringLeg, sceneTime, reduceMotion.matches, trials.courseId);
     const shot = trials.crewShot;
     const deckShot = shot && !shot.wing;
     const weatherMode = trials.weather;
@@ -349,6 +348,7 @@ async function start() {
     const angle = Math.atan2(weather.field?.cross ?? weather.crosswind ?? 0, weather.field?.head ?? weather.headwind ?? 1);
     // Reduced motion freezes decorative ripples, but the physical contact plane still follows the sample.
     const waveClock = reduceMotion.matches ? windTime : trials.surfaceTime(windTime);
+    marks?.update(trials.ringLeg, waveClock, reduceMotion.matches, trials.courseId, weatherMode, offset);
     crewStyle?.setRain(weather.rain);
     if (trials.transportTime != null) sound.update(trials.soundPhase,sample,instruments,view(),Infinity,0,0,0,weather.rain);
     club?.(weatherMode,waveClock,offset,visualTime);
@@ -434,14 +434,15 @@ async function start() {
       const [builder, template] = await Promise.all([import('./rendering/aircraft/qx25-model.js'), loadAircraftTemplate(id)]);
       model = builder.createQx25Aircraft(template);
     } else if (isPowered(id)) {
-      const [builder, template, variant] = await Promise.all([
+      const [builder, template, variant, courseMarks] = await Promise.all([
         import('./rendering/aircraft/ren-model.js'), loadAircraftTemplate('ren'),
         id === 'nagoya' && import('./rendering/aircraft/nagoya.js'),
+        !marks && loadVenueModel('trial-marks'),
       ]);
       model = builder.createRenAircraft(template, id);
       if (variant) variant.fitNagoya(model);
       if (!marks) {
-        marks = createTrialBuoys();
+        marks = createTrialBuoys(courseMarks);
         enableReflection(marks.group);
         facility.add(marks.group);
       }
@@ -483,6 +484,7 @@ async function start() {
       current?.model.removeFromParent();
       current?.crew.group.removeFromParent();
       current = entry;
+      sound.selectAircraft(id);
       modelBase.add(current.model);
       facility.add(current.crew.group);
       cameraRig.setAircraft(current.model);

@@ -15,10 +15,14 @@ const gliders = {
 const powered = {
   nagoya: {
     name: '名大TT', shortTeam: '名古屋大学 AirCraft',
+    trait: '瞬発力と切り返し',
+    turnTip: '短く逆に入れて水平へ',
     year: 2016, category: '人力プロペラ機', pitchLabel: '水平尾翼',
   },
   ren: {
     name: '聯', shortTeam: '東北大学 Windnauts',
+    trait: '持久力と回復',
+    turnTip: '早めに逆に入れて水平へ',
     year: 2023, category: '人力プロペラ機', pitchLabel: '水平尾翼',
   },
 };
@@ -36,6 +40,10 @@ function showAircraft(id) {
   const { name, year, shortTeam, category, pitchLabel } = aircraftCards[id];
   document.title = name + ' | びわ湖グライド';
   byId('aircraft-name').textContent = name;
+  const trait = byId('aircraft-trait');
+  trait.textContent = aircraftCards[id].trait ?? '';
+  trait.hidden = !trait.textContent;
+  byId('turn-tip').textContent = aircraftCards[id].turnTip ?? '';
   byId('aircraft-team').textContent = year ? shortTeam + '　' + year + '年機' : '自由設計';
   byId('broadcast-division').textContent = category + '部門';
   byId('broadcast-team').textContent = shortTeam;

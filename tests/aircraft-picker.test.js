@@ -32,7 +32,12 @@ test('聯の読み込み中は種目変更とランキングを止め、成功�
     await switching;
     for(const control of controls) assert.equal(control.disabled,false);
     assert.equal(element('aircraft-name').textContent,success?'聯':'竜海');
+    assert.equal(element('aircraft-trait').hidden,!success);
+    if(success) assert.match(element('aircraft-trait').textContent,/持久力/);
   }
+  bindAircraftPicker('nagoya',()=>true,()=>true);
+  assert.match(element('aircraft-trait').textContent,/切り返し/);
+  assert.match(element('turn-tip').textContent,/短く/);
 });
 
 test('機体名の左右スワイプは1機ずつ切り替え、短い操作・縦移動・読み込み中の連打は無視する',async t=>{

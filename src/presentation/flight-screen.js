@@ -535,7 +535,7 @@ export function setupTrials({
   // Apply the previous drag up to the event time, without rendering.
   function advanceAttempt(now) {
     const elapsed = advanceTimer(active, now);
-    return active.attempt.advance(elapsed, pilotInput(), pilotInput(2), pedals.watts);
+    return active.attempt.advance(elapsed, pilotInput(), pilotInput(2), pedals.wattsFor(session.aircraftId));
   }
   function advanceFlight(now) {
     const frame = advanceAttempt(now);

@@ -46,9 +46,25 @@ test('ショートカット、同じ側からの復帰、旗の外は完走に�
   const outside=timeTrialRace();
   pass(outside,149,151,160,12);
   assert.ok(outside.snapshot().courseMiss);
-  const marks=createTrialBuoys();
+});
+test('風で旗が動いても計測面は固定し、視差効果を減らす設定では布も止める',async()=>{
+  const marks=createTrialBuoys(await readModel('trial-marks.glb.gz'));
   marks.update(0,0,true,'tt');
   assert.deepEqual(marks.group.children.map(m=>-m.position.z),[150,150,650]);
+  const [left,right,pole]=marks.group.children;
+  assert.equal(left.geometry,right.geometry);
+  for(const mark of [left,pole]){
+    assert.ok(mark.geometry.attributes.color);
+    mark.geometry.computeBoundingBox();
+    assert.ok(mark.geometry.boundingBox.max.y>10);
+  }
+  const points=pole.children[0].geometry.attributes.position;
+  const still=points.array.slice();
+  marks.update(1,3,true,'tt');
+  assert.deepEqual(points.array,still);
+  marks.update(1,3,false,'tt200','day-easy',2);
+  assert.notDeepEqual(points.array,still);
+  assert.deepEqual(marks.group.children.map(m=>-m.position.z),[65,65,265]);
   marks.update(null,2,false,'tt');
   assert.equal(marks.group.visible,false);
 });
@@ -128,9 +144,10 @@ test('踏力はクランク半回転ごとに変化し、休息時だけ速く�
   assert.equal(low,strokeDemand(203,Math.PI,72));
   assert.ok(Math.abs((low+high)/2-203)<.01);
   assert.ok(strokeDemand(203,0,58)<low);
-  assert.equal(recoverSprint(110,0,10,210),800);
-  assert.equal(recoverSprint(110,sprintBudget,10,210),sprintBudget);
-  assert.equal(recoverSprint(390,100,1,210),0);
+  const pace={critical:210};
+  assert.equal(recoverSprint(110,0,10,pace),800);
+  assert.equal(recoverSprint(110,sprintBudget,10,pace),sprintBudget);
+  assert.equal(recoverSprint(390,100,1,pace),0);
 });
 
 test('左右の旋回と区間通過に合わせて合図を一度ずつ鳴らす',()=>{

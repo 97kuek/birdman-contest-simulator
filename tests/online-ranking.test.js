@@ -162,6 +162,9 @@ test('聯の往復は旧コースと別集計し、同じ人の最短タイム�
   const post=(score,cookie='',weather='day-easy')=>send(id,score,cookie,weather,undefined,'飛行1',trialVersion);
   assert.equal((await send(id,9150,'','day-easy',undefined,'旧記録','trial-v3')).status,400);
   const nu='nagoya&mode=trial';
+  for (const plane of [id,nu]) {
+    assert.equal((await send(plane,8800,'','day-easy',undefined,'旧記録','trial-v4')).status,400);
+  }
   assert.equal((await send(nu,7850,'','day-easy',undefined,'名古屋',trialVersion)).status,200);
   assert.deepEqual((await (await send(nu)).json()).rows.map(r=>r.cs),[7850]);
   const saved=await post(9210);
