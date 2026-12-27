@@ -1,0 +1,206 @@
+/* The menu is a full-screen foreground. Keep the workshop sheet measured
+   underneath so its camera is already framed when the player enters. */
+body.flight-lab #flight-settings:has(#division-menu:not([hidden])) {
+  overflow:visible;
+  animation:none;
+}
+body:has(#division-menu:not([hidden])) .topbar {visibility:hidden}
+/* Keep the global settings and load error above the illustration. */
+body:has(#division-menu:not([hidden])) #viewer {isolation:auto}
+#flight-settings:has(#division-menu:not([hidden])) :is(.setup-scroll,.setup-launch) {visibility:hidden}
+#flight-settings:has(#division-menu:not([hidden]))::before,
+#flight-settings:has(#division-menu:not([hidden]))::after {content:none}
+
+#division-menu {
+  --bay:#103857;
+  --angle:-3deg;
+  position:fixed;
+  inset:0;
+  overflow:hidden;
+  display:flex;
+  align-items:center;
+  background:#e4faf9;
+  isolation:isolate;
+  user-select:none;
+  -webkit-user-select:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.lake-panorama, .lake-panorama > div, .lake-panorama::after {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+}
+.lake-panorama {z-index:-2;left:27%}
+.lake-panorama > div {
+  background:url('./lake-race.webp') left center / max(200%,300dvh) auto no-repeat;
+}
+.lake-panorama .evening-flight {background-position:right center;opacity:0}
+#division-menu[data-preview=powered] .evening-flight {opacity:1}
+.lake-panorama img {
+  position:absolute;
+  width:101%;
+  height:auto;
+  left:0;
+  top:46%;
+  transform:translateY(-50%);
+  filter:drop-shadow(0 .8vw .6vw #034d7735);
+}
+.lake-panorama .evening-flight img {width:97%;left:11%;top:46%}
+.lake-panorama::after {
+  content:"";
+  background:linear-gradient(104deg,#eafafa 13%,#e9fbfbc9 20%,transparent 33%);
+}
+#division-menu::before {
+  content:"";
+  z-index:-1;
+  position:absolute;
+  inset:0 33% 0 0;
+  background:radial-gradient(#0e95a210 .9px,transparent 1.3px) 0 0 / 7px 7px,
+    linear-gradient(140deg,white 11%,#e4f8fa 60%,#b6e6ef);
+  mask-image:linear-gradient(103deg,black 53%,transparent 79%);
+}
+.division-choices {
+  --disc:clamp(52px,min(6.8vw,12.6dvh),104px);
+  position:relative;
+  margin-left:max(6vw,var(--edge-left));
+  width:min(43vw,77dvh,660px);
+  display:grid;
+  gap:clamp(12px,3.1dvh,35px);
+  transform:rotate(var(--angle));
+  color:var(--bay);
+}
+.division-choices .lake-name {
+  position:relative;
+  font-size:clamp(26px,min(4.88vw,8.7dvh),74px);
+  color:#085488;
+  letter-spacing:-.035em;
+  justify-content:center;
+  transform:skewX(-9deg);
+  line-height:1.35;
+  padding-bottom:.38em;
+  margin-bottom:.68em;
+  background:linear-gradient(106deg,#1059b1 26%,#006aaa 66%,#008c90 95%);
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+}
+.division-choices .lake-name::before {width:1.64em;height:1.2em}
+.division-choices .lake-name::after {
+  content:"";
+  position:absolute;
+  inset:auto 5% 0 -18%;
+  height:.106em;
+  background:linear-gradient(90deg,#1d71bd 10%,#00c5bb 84%,transparent 84% 86%,#00c5bb 86% 89%,transparent 89% 95%,#ffc344 95%);
+  border-radius:1em;
+  transform:skewX(-30deg);
+}
+.division-choices button {
+  --base:white;
+  --band:var(--bay);
+  --small:white;
+  --large:var(--bay);
+  display:grid;
+  position:relative;
+  grid-template-columns:var(--disc) 1fr auto;
+  grid-template-rows: 1.93em 1.08em;
+  border:clamp(3px,.35vw,6px) solid white;
+  padding:0 1em 0 .27em;
+  gap:0 .64em;
+  border-radius:8em;
+  background:linear-gradient(transparent 64%,var(--band) 64%),var(--base);
+  box-shadow:0 .14em #0e395c36,0 .26em .56em #032c4817;
+  color:var(--large);
+  font:850 clamp(20px,min(2.7vw,4.85dvh),41px)/1.18 var(--title-face);
+  white-space:nowrap;
+  justify-items:start;
+  text-align:left;
+}
+.division-choices button > * {pointer-events:none}
+.division-choices svg {
+  width:var(--disc);
+  height:var(--disc);
+  grid-row:1/-1;
+  border-radius:50%;
+  padding:13%;
+  background:var(--band);
+  color:white;
+}
+.division-choices strong {font-weight:850;letter-spacing:-.018em}
+.division-choices span {
+  grid-area:2/2;
+  font-size:.535em;
+  font-weight:700;
+  letter-spacing:.025em;
+  color:var(--small);
+  padding-bottom:.08em;
+}
+.division-choices button::after {
+  content:"";
+  grid-area:1/3;
+  width:.34em;height:.34em;
+  border:solid currentColor;border-width:.135em .135em 0 0;
+  transform:rotate(45deg);
+  border-radius:.035em;
+}
+#division-menu[data-preview=glider] #choose-glider,
+#division-menu[data-preview=powered] #choose-powered {
+  --base:var(--lanes),linear-gradient(107deg,#007f91,#00998d);
+  --band:#006578;
+  --large:white;
+  scale:1.044;
+  text-shadow:0 .055em #00466866;
+}
+.division-choices button:focus-visible {outline:3px solid var(--bay);outline-offset:4px}
+.division-choices button[aria-busy]::after,.aircraft-card button[aria-busy]::before {
+  content:"";width:.8em;height:.8em;border:2px solid #95d0ce;
+  border-top-color:currentColor;border-radius:50%;
+}
+@media (max-aspect-ratio:4/5), (max-width:680px) and (orientation:portrait) {
+  #division-menu {align-items:flex-end;justify-content:center}
+  .lake-panorama {inset:0 0 16%}
+  .lake-panorama > div {background-size:max(200%,252dvh) auto}
+  .lake-panorama img {width:112%;left:-8%;top:max(43%,26% + 30vw)}
+  .lake-panorama .evening-flight img {width:109%;left:-8%;top:max(46%,28% + 33vw)}
+  .lake-panorama::after {background:linear-gradient(white,#ffffff91 12%,transparent 31%,transparent 68%,#e4faf9)}
+  #division-menu::before {
+    inset:55% 0 0;
+    mask-image:linear-gradient(176deg,transparent 6%,black 56%);
+  }
+  .division-choices {
+    --disc:clamp(44px,min(14.6vw,8.4dvh),82px);
+    width:min(83vw,48dvh,490px);
+    margin:0 0 max(7dvh,calc(var(--edge-bottom) + 18px));
+    gap:clamp(12px,2.45dvh,24px);
+    transform:none;
+  }
+  .division-choices .lake-name {
+    position:fixed;
+    top:calc(var(--edge-top) + max(63px,9dvh));
+    left:0;
+    width:100%;
+    font-size:min(10.1vw,6.1dvh,69px);
+    transform:rotate(var(--angle)) skewX(-9deg);
+  }
+  .division-choices button {
+    transform:rotate(var(--angle));
+    font-size:clamp(18px,min(6.55vw,3.67dvh),36px);
+  }
+}
+@media (min-aspect-ratio:2/1) {
+  .lake-panorama img, .lake-panorama .evening-flight img {top:51%}
+}
+@media (max-width:680px) and (orientation:landscape), (max-height:474px) and (orientation:landscape) {
+  .division-choices {width:max(43vw,280px);--disc:43px}
+  .division-choices button {font-size:18px}
+  .division-choices .lake-name {font-size:clamp(25px,4.8vw,38px);margin-bottom:.28em}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .lake-panorama .evening-flight {transition:opacity .23s}
+  .division-choices .lake-name {animation:race-title .36s ease-out both}
+  #division-menu .division-choices button:enabled {transition:scale .18s cubic-bezier(.16,.84,.25,1.4)}
+  #division-menu .division-choices button:active:enabled {scale:.98}
+  #division-menu[data-preview=glider] .day-flight img,
+  #division-menu[data-preview=powered] .evening-flight img {animation:fly-on .37s cubic-bezier(.22,.72,.2,1) both}
+  .division-choices button[aria-busy]::after,.aircraft-card button[aria-busy]::before {animation:load-spin .7s linear infinite}
+  @keyframes fly-on {from {translate:5% -4%;opacity:.44}}
+  @keyframes race-title {from {translate:-5% 0;opacity:.1}}
+}

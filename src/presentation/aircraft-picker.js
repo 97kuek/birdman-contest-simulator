@@ -77,6 +77,8 @@ export function bindAircraftPicker(initialId, isPreparing, select, direct = fals
 
   function openPicker(open) {
     division.hidden = open;
+    byId('setup-scroll').inert = !open;
+    byId('setup-launch').inert = !open;
     byId('flight-settings').setAttribute('aria-label', open ? '機体選択' : '種目選択');
     if (!open) document.title = 'びわ湖グライド';
   }
@@ -129,6 +131,10 @@ export function bindAircraftPicker(initialId, isPreparing, select, direct = fals
     slots[index < 0 ? Number(dx > 0) : 1 - index].click();
   });
   for (const [i, choice] of choices.entries()) {
+    const preview = () => { if (!loading) division.dataset.preview = i ? 'powered' : 'glider'; };
+    choice.onfocus = preview;
+    choice.onpointerenter = preview;
+    choice.onpointerdown = preview;
     choice.onclick = () => pick(choice, last[i]);
     const button = slots[i];
     button.onclick = event => {
@@ -140,8 +146,10 @@ export function bindAircraftPicker(initialId, isPreparing, select, direct = fals
     openPicker(false);
     choices[group()].focus({preventScroll:true});
   };
-  bindButtonShortcuts([...slots,back], () => isPreparing() && !loading &&
-    !document.querySelector('dialog[open], :popover-open, .workspace[inert]'), button => {
+  const available = () => isPreparing() && !loading &&
+    !document.querySelector('dialog[open], :popover-open, .workspace[inert]');
+  bindButtonShortcuts(choices, () => !division.hidden && available(), button => button.focus({preventScroll:true}));
+  bindButtonShortcuts([...slots,back], available, button => {
     if (division.hidden) {
       button.focus({preventScroll:true});
       button.click();

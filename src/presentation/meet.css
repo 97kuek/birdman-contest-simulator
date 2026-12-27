@@ -14,9 +14,11 @@
   --sea-mint:#72f4d7;
   --key-shadow:0 3px #c68927,0 5px 12px #11365733;
   --rim:0 3px 0 #10355825,0 6px 14px #03364821;
-  --title-face:"Avenir Next","Helvetica Neue","Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;
+  --title-face:"M PLUS 1","Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;
 }
 .flight-lab,.flight-lab button,.flight-lab select,.flight-lab .brand h1 {font-family:var(--title-face)}
+.flight-lab :is(button,select,h1,h2,h3,strong) {font-kerning:normal}
+.flight-lab :is(h2,h3,.primary) {letter-spacing:-.025em}
 .flight-lab .brand h1 {letter-spacing:.01em;transform:none;font-weight:700;filter:none}
 body.flight-lab[data-stage=setup] .topbar {background:none;align-items:start;padding:calc(13px + var(--edge-top)) 0 0}
 body[data-stage=setup] .brand {

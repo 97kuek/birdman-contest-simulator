@@ -7,6 +7,8 @@
   <link rel="icon" href="./src/presentation/glide.svg">
   <link rel="apple-touch-icon" href="./src/presentation/glide.svg">
   <title>びわ湖グライド</title>
+  <link rel="preload" href="./src/presentation/mplus1-game.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./src/presentation/typeface.css">
   <link rel="stylesheet" href="./src/presentation/styles.css">
   <link rel="stylesheet" href="./src/presentation/sound.css">
   <link rel="stylesheet" href="./src/presentation/startup.css">
@@ -14,6 +16,7 @@
   <link rel="stylesheet" href="./src/presentation/instruments.css">
   <link rel="stylesheet" href="./src/presentation/meet.css">
   <link rel="stylesheet" href="./src/presentation/hangar-menu.css">
+  <link rel="stylesheet" href="./src/presentation/division-menu.css">
   <link rel="stylesheet" href="./src/presentation/meet-motion.css">
   <link rel="stylesheet" href="./src/presentation/replay-moment.css">
 </head>
@@ -79,7 +82,7 @@
     </details>
     <details class="notice">
       <summary>ライセンス</summary>
-      <p>3D描画　<a href="/three-license.txt" target="_blank" rel="noopener">Three.js（MIT）</a><br>人物のベースモデル　Quaternius（CC0）<br>音楽　Gabriel Gundacker<br>地形・水域　<a href="/terrain/source.md" target="_blank" rel="noopener">国土地理院・国土数値情報</a></p>
+      <p>3D描画　<a href="/three-license.txt" target="_blank" rel="noopener">Three.js（MIT）</a><br>人物のベースモデル　Quaternius（CC0）<br>書体　<a href="/mplus1-license.txt" target="_blank" rel="noopener">M PLUS 1（SIL OFL 1.1）</a><br>音楽　Gabriel Gundacker<br>地形・水域　<a href="/terrain/source.md" target="_blank" rel="noopener">国土地理院・国土数値情報</a></p>
     </details>
     <button id="open-sources" aria-haspopup="dialog">機体の資料・出典</button>
   </div>
@@ -275,19 +278,33 @@
       </div>
     </section></div>
     <aside id="flight-settings" class="inspector" role="dialog" aria-label="種目選択">
-      <div id="division-menu">
-        <button type="button" id="choose-glider" disabled>
-          <img alt="" src="./src/presentation/division-ryukai.webp" width="600" height="370">
-          <strong>滑空機</strong>
-          <span>距離飛行・輪くぐり</span>
-        </button>
-        <button type="button" id="choose-powered" disabled>
-          <img alt="" src="./src/presentation/division-ren.webp" width="600" height="370">
-          <strong>人力プロペラ機</strong>
-          <span>タイムトライアル</span>
-        </button>
+      <div id="division-menu" data-preview="glider">
+        <div class="lake-panorama" aria-hidden="true">
+          <div class="day-flight"><img alt="" src="./src/presentation/division-ryukai.webp" width="1440" height="888"></div>
+          <div class="evening-flight"><img alt="" src="./src/presentation/division-ren.webp" width="1440" height="888"></div>
+        </div>
+        <div class="division-choices">
+          <div class="lake-name" role="heading" aria-level="1">びわ湖グライド</div>
+          <button type="button" id="choose-glider" aria-keyshortcuts="ArrowUp" disabled>
+            <svg viewBox="0 0 64 64" aria-hidden="true" fill="currentColor">
+              <path d="M6 23 30 19Q37 8 41 9T40 20L59 33 57 37 36 28 27 44 34 50 32 53 22 49 13 47 15 44 23 43 28 26 5 27Z"/>
+              <path d="M6 37 18 34 M38 45 51 41 M39 53 46 51" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+            </svg>
+            <strong>滑空機</strong>
+            <span>距離飛行・輪くぐり</span>
+          </button>
+          <button type="button" id="choose-powered" aria-keyshortcuts="ArrowDown" disabled>
+            <svg viewBox="0 0 64 64" aria-hidden="true" fill="currentColor">
+              <path d="M29 32C21 30 9 23 7 16 5 9 12 9 16 12L32 28ZM35 32C43 34 55 41 57 48 59 55 52 55 48 52L32 36Z"/>
+              <circle cx="32" cy="32" r="6"/>
+              <path d="M24 9A24 24 0 0 1 56 34M40 55A24 24 0 0 1 8 30" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3.5"/>
+            </svg>
+            <strong>人力プロペラ機</strong>
+            <span>タイムトライアル</span>
+          </button>
+        </div>
       </div>
-      <div class="setup-scroll">
+      <div id="setup-scroll" class="setup-scroll">
         <h2 class="setup-title" tabindex="-1">機体選択</h2>
         <div class="identity" role="group" aria-label="使用する機体">
           <button type="button" id="division-back" aria-label="種目選択に戻る" aria-keyshortcuts="Escape">種目</button>
@@ -327,7 +344,7 @@
           <button id="stamps-open" aria-haspopup="dialog" type="button">スタンプ</button>
         </div>
       </div>
-      <div class="setup-launch">
+      <div id="setup-launch" class="setup-launch">
         <button class="primary" id="launch" aria-live="polite" disabled>スタート</button></div>
     </aside>
   </main>

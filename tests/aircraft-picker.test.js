@@ -10,7 +10,7 @@ function fixture(t) {
       getAttribute(key){return this.attributes[key];},
       setAttribute(key,value){this.attributes[key]=value;},
       removeAttribute(key){delete this.attributes[key];},
-      focus(){document.activeElement=this;},
+      focus(){document.activeElement=this;this.onfocus?.();},
       click(){if(!this.disabled) return this.onclick();}
     });
     return elements.get(id);
@@ -20,7 +20,8 @@ function fixture(t) {
   globalThis.document = {getElementById:element,querySelector:query=>query==='.aircraft-card'?card:null};
   globalThis.window = new EventTarget();
   globalThis.matchMedia = ()=>({matches:false});
-  for (const [id,key] of [['aircraft-prev','ArrowLeft'],['aircraft-next','ArrowRight'],['division-back','Escape']]) {
+  for (const [id,key] of [['aircraft-prev','ArrowLeft'],['aircraft-next','ArrowRight'],['division-back','Escape'],
+    ['choose-glider','ArrowUp'],['choose-powered','ArrowDown']]) {
     element(id).setAttribute('aria-keyshortcuts',key);
   }
   return {element,card};
@@ -34,8 +35,17 @@ test('種目選択からは部門ごとの2機を直接切り替え、戻って�
   const back=element('division-back');
   assert.equal(home.hidden,false);
   assert.equal(document.title,'びわ湖グライド');
+  assert.equal(element('setup-scroll').inert, true);
+  assert.equal(element('setup-launch').inert, true);
+  element('choose-powered').onpointerenter();
+  assert.equal(home.dataset.preview,'powered');
+  assert.deepEqual(selected,[]);
+  element('choose-glider').onpointerdown();
+  assert.equal(home.dataset.preview,'glider');
   await element('choose-glider').click();
   assert.equal(home.hidden,true);
+  assert.equal(element('setup-scroll').inert, false);
+  assert.equal(element('setup-launch').inert, false);
   assert.deepEqual([first.textContent,second.textContent],['竜海','QX-25']);
   assert.equal(first.getAttribute('aria-pressed'),'true');
   await second.click();
@@ -65,10 +75,16 @@ test('種目選択の矢印キーは機体を読み込まず、機体選択で�
   const selected=[];
   bindAircraftPicker('ryukai',()=>true,id=>{selected.push(id);return true;});
   const key=key=>window.dispatchEvent(Object.assign(new Event('keydown'),{key}));
+  key('ArrowDown');
+  assert.equal(element('division-menu').dataset.preview,'powered');
+  key('ArrowUp');
+  assert.equal(element('division-menu').dataset.preview,'glider');
   key('ArrowRight');
   assert.equal(document.activeElement,element('choose-powered'));
   assert.deepEqual(selected,[]);
   await document.activeElement.click();
+  key('ArrowUp');
+  assert.equal(element('division-menu').dataset.preview,'powered');
   key('ArrowRight');
   await Promise.resolve();
   assert.deepEqual(selected,['nagoya','ren']);

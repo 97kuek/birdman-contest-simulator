@@ -175,7 +175,7 @@
 }
 #align-panel #confirm-heading kbd {
   border:1px solid #ffffffc4;
-  font:600 14px/1.5 "Helvetica Neue",sans-serif;
+  font:600 14px/1.5 var(--title-face);
   border-radius:5px;
   padding:2px 9px;
   margin-right:2px;

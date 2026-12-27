@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { gateDistance } from '../domain/glide-rings.js';
 import { windAt } from '../domain/weather.js';
+import { flightFont } from './flight-type.js';
 
 // A round inflatable arch. The lake hides its submerged arc.
 function ribbon({ width }) {
@@ -45,7 +46,7 @@ function raceNumber(number) {
   ctx.lineWidth = 7;
   ctx.stroke();
   ctx.fillStyle = '#fffcef';
-  ctx.font = '900 84px sans-serif';
+  ctx.font = flightFont(84,900);
   ctx.textAlign = 'center';
   ctx.fillText(String(number),64,94);
   const map = new THREE.CanvasTexture(canvas);

@@ -1,10 +1,12 @@
+import { flightFont } from '../flight-type.js';
+
 // Clockwise from the top of the instrument or its fixed-orientation map.
 export function drawNorth(ctx, x, y, angle, size, color) {
   ctx.save();
   ctx.translate(x, y);
   ctx.fillStyle = color;
   ctx.textAlign = 'center';
-  ctx.font = 'bold ' + size + 'px sans-serif';
+  ctx.font = flightFont(size,750);
   ctx.fillText('N', Math.sin(angle) * size, -Math.cos(angle) * size + size*.33);
   ctx.rotate(angle);
   ctx.beginPath();

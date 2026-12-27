@@ -271,6 +271,28 @@ test('滑空機の手元計器は機首基準の風を描き、離台後も巡�
   assert.deepEqual(draw({t:1.1,distance:11,verticalSpeed:.5}),['11 m','向かい風','1.2 m/s','速さ m/s','10.0','高さ m','6.0']);
 });
 
+test('計器は10の境で文字の高さと一桁の幅を保つ', t => {
+  const rows = [];
+  const ctx=new Proxy({
+    fillText(value,x,y,width) {
+      if (/^\d+\.\d$/.test(value)) rows.push({value,width,font:this.font});
+    }
+  },{get:(target,key)=>target[key]??(()=>{})});
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  t.after(()=>{delete globalThis.document;});
+  const display=createCockpitDisplay(createQx25Aircraft(),{aircraftId:'qx25',describe(){}});
+  for (const value of [9.9,10]) {
+    display.update({heading:0,speed:value,bottomHeight:value,forward:0,right:0});
+    display.face.onBeforeRender();
+  }
+  assert.deepEqual(rows.map(row=>row.value),['9.9','9.9','10.0','10.0']);
+  for (const i of [0,1]) {
+    assert.match(rows[i].font,/"M PLUS 1"/);
+    assert.equal(rows[i].font,rows[i+2].font);
+    assert.ok(Math.abs(rows[i].width / rows[i+2].width - .72) < .01);
+  }
+});
+
 test('滑空時は機体基準の風・鉛直風を読み、巻き戻しと着水に追従する', t => {
   let spoken, arrow;
   const labels = [];

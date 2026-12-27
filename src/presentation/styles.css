@@ -16,7 +16,7 @@
   --muted: #51617a;
   --link: #134d88;
   --rule: #cbdbe8;
-  font: 15px/1.5 "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  font: 15px/1.5 var(--title-face);
   color: var(--ink);
   background: #f8faf8;
 }
@@ -327,7 +327,7 @@ dialog a {
   border-radius: 3px;
   background: var(--rally-gold);
   color: var(--rally-navy);
-  font: 800 17px/1.25 system-ui, sans-serif;
+  font: 800 17px/1.25 var(--title-face);
 }
 
 .setup-launch .primary:enabled::after {
@@ -342,7 +342,7 @@ dialog a {
 .setup-launch .primary:disabled {
   background: #eaf1f8;
   color: var(--muted);
-  font: 700 14px/1.35 system-ui, sans-serif;
+  font: 700 14px/1.35 var(--title-face);
   opacity: 1;
 }
 
@@ -408,7 +408,7 @@ dialog a {
   gap: .6em;
 }
 #call-speaker {
-  font: 750 clamp(14px, 2.2vw, 20px)/1.4 system-ui;
+  font: 750 clamp(14px, 2.2vw, 20px)/1.4 var(--title-face);
   border-bottom: 3px solid var(--rally-gold);
   text-shadow: 0 1px 3px var(--rally-navy), 0 0 5px var(--rally-navy);
 }
@@ -496,7 +496,7 @@ dialog a {
 #comparison .flight-score {
   display:flex;align-items:baseline;justify-content:center;gap:.11em;
   margin:0;padding:.055em 0 .02em;
-  font:900 clamp(50px,min(15vw,12.8dvh),98px)/1 Impact,"Arial Narrow",var(--title-face);
+  font:900 clamp(50px,min(15vw,12.8dvh),98px)/1 var(--title-face);
   letter-spacing:-.03em;font-variant-numeric:tabular-nums;
   color:#ffe256;
 }
@@ -590,7 +590,7 @@ dialog a {
 }
 
 #replay-speed {
-  font: 650 14px/1 system-ui;
+  font: 650 14px/1 var(--title-face);
   font-variant-numeric: tabular-nums;
 }
 
@@ -847,7 +847,7 @@ dialog a {
   text-wrap: balance;
   word-break: keep-all;
   color: #fff;
-  font: 650 clamp(11px, 1.6vw, 14px)/1.4 system-ui;
+  font: 650 clamp(11px, 1.6vw, 14px)/1.4 var(--title-face);
 }
 
 #mobile-input-settings { border-top: 1px solid var(--rule); }
@@ -902,7 +902,7 @@ dialog a {
 }
 #launch-call.counting #call-text {
   margin: 0;
-  font: 800 clamp(44px, 8vmin, 72px)/1 "Helvetica Neue", Arial, sans-serif;
+  font: 800 clamp(44px, 8vmin, 72px)/1 var(--title-face);
   font-variant-numeric: tabular-nums;
   text-shadow: none;
   -webkit-text-stroke: 0;

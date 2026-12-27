@@ -259,6 +259,7 @@ async function start() {
     if (landscape && !host.dataset.ready && !renderer.getContext().isContextLost()) host.dataset.ready = 'true';
   }
   const cockpitView = document.querySelector('[data-view="pilot"]');
+  const divisionMenu = byId('division-menu');
   const monitor=new URLSearchParams(location.search).has('perf')
     ? frameMonitor(row=>console.info('[frame]',row.stage,JSON.stringify({...row,dpr:renderer.getPixelRatio()}))) : null;
   function renderFrame(timestamp) {
@@ -304,7 +305,9 @@ async function start() {
       crewStyle?.setRain(false);
       sound.update(trials.soundPhase,sample,instruments,view(),Infinity,0,0,0,false);
       renderer.shadowMap.autoUpdate = true;
-      workshop.draw(current,renderWorkshop);
+      // Warm the first frame, then leave the covered hangar idle while
+      // the lightweight discipline illustrations are on screen.
+      if (divisionMenu.hidden || workshop.open || !host.dataset.ready) workshop.draw(current,renderWorkshop);
       if (landscape && !host.dataset.ready) host.dataset.ready='true';
       return;
     }

@@ -8,6 +8,7 @@ import { levelStallSpeed } from '../../domain/aircraft-dynamics.js';
 import { aircraftProfile } from '../../domain/aircraft-profiles.js';
 import { stableGlide, cruiseBand, cruiseMargin } from '../../domain/glide-state.js';
 import { gliderWarnings } from '../../domain/flight-warnings.js';
+import { flightFont, readingWidth } from '../flight-type.js';
 
 
 const WIDTH = 600, HEIGHT = 300;
@@ -169,7 +170,7 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
     const alert=night?'#ffac76':'#c63527';
     const text=(value,x,y,size,color=ink,width=WIDTH)=>{
       ctx.fillStyle=color;
-      ctx.font='800 '+size+'px "Avenir Next", "Helvetica Neue", "Hiragino Sans", sans-serif';
+      ctx.font=flightFont(size);
       ctx.fillText(value,x,y,width);
     };
     function band(x,y,w,h,r,paint) {
@@ -231,13 +232,13 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
     ctx.beginPath();ctx.arc(mx,my,14,0,Math.PI*2);
     ctx.fillStyle=stall?alert:ink;ctx.fill();ctx.lineWidth=4;ctx.strokeStyle=paper;ctx.stroke();
     text(stall?'失速注意':'速さ m/s',155,155,36,colour,183);
-    text(speed,155,254,113,stall?alert:panel.stable?stable:ink,235);
+    text(speed,155,254,113,stall?alert:panel.stable?stable:ink,readingWidth(speed,235));
     const low=panel.heightAlert;
     const level=THREE.MathUtils.clamp(+height/12,0,1);
     band(552,88,24,178,12,rail);
     if(level)band(552,266-178*level,24,178*level,12,low?alert:blue);
     text(low||'高さ m',428,145,40,low?alert:blue,200);
-    text(height,428,244,110,low?alert:ink,206);
+    text(height,428,244,110,low?alert:ink,readingWidth(height,206));
     if(!onDeck){
       const rate=Number(climb),dy=THREE.MathUtils.clamp(-rate*15,-34,34);
       // A horizontal stroke is level. The tip rises or falls with the aircraft.

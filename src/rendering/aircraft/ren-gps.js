@@ -6,6 +6,7 @@ import { raceSeconds } from '../../domain/ring-race.js';
 import { recess } from './lcd.js';
 import { correctionArrow, navigation, reserveCapacityJ } from '../../domain/ren-practice.js';
 import { courseById } from '../../domain/courses.js';
+import { flightFont, readingWidth } from '../flight-type.js';
 
 export function gpsRoute(s, runway, aircraftId) {
   const target = runway ? null : navigation(s);
@@ -88,7 +89,7 @@ export function createLakeChart(rings, yaw) {
     dest.fillStyle='#f8f7e7';
     dest.fillRect(16,481,length,4);
     for(const bar of [16,16+length/2,16+length-3])dest.fillRect(bar,474,3,10);
-    dest.font='bold 24px sans-serif';
+    dest.font=flightFont(24,750);
     dest.textAlign='left';
     dest.fillText(metres+' m',15,467);
     if(zoom===1)return xy;
@@ -172,7 +173,7 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway, { aircraf
   const ink = '#10242b', white = '#f0f6e4', aqua = '#b1f3da', gold = '#ffda79';
   const course = courseById(s.courseId), gates = course.gates;
   function text(value,x,y,size,color=white,align='center',width=330) {
-    ctx.font = '700 ' + size + 'px "Helvetica Neue",sans-serif';
+    ctx.font = flightFont(size,750);
     ctx.fillStyle = color;
     ctx.textAlign = align;
     ctx.fillText(value,x,y,width);
@@ -191,8 +192,9 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway, { aircraf
     ctx.fillRect(0,0,360,116);
     text('対気 m/s',90,34,31,primary);
     text('高度 m',270,34,31,primary);
-    text(instruments.airspeed.toFixed(1),90,104,86,primary,'center',158);
-    text(instruments.altitude.toFixed(1),270,104,86,primary,'center',158);
+    const speed=instruments.airspeed.toFixed(1), height=instruments.altitude.toFixed(1);
+    text(speed,90,104,86,primary,'center',readingWidth(speed,158));
+    text(height,270,104,86,primary,'center',readingWidth(height,158));
     ctx.fillStyle='#67786e';ctx.fillRect(178,8,4,101);
   }
   ctx.save();

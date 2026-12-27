@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { flightFont } from './flight-type.js';
 
 // A single radial scale in the scoring plane, even on a crosswind launch.
 // The label slides along the arc to the intersection with the flight track.
@@ -39,7 +40,7 @@ export function distanceCourse(facility,launch,best,match,lake) {
     c.moveTo(169,107);c.lineTo(215,107);c.lineTo(192,137);c.closePath();
     c.fillStyle=record?'#ff8074':'#49f9db';c.stroke();c.fill();
     c.fillStyle='white';c.textAlign='center';c.textBaseline='middle';
-    c.font='800 '+(record?38:62)+'px "Avenir Next","Hiragino Sans",sans-serif';
+    c.font=flightFont(record?38:62);
     const text=record ? (match?'首位 ':'自己ベスト ')+metres.toFixed(2) : metres;
     c.fillText(text+' m',192,55,364-2*inset);
     map.needsUpdate=true;

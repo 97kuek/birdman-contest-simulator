@@ -1,70 +1,16 @@
-/* Keep both steps in the same measured sheet so the 3D model stays framed. */
-#flight-settings:has(#division-menu:not([hidden])) {
-  display:block;
-  padding-block:20px max(5dvh, var(--edge-bottom));
-}
-#flight-settings:has(#division-menu:not([hidden])) :is(.setup-scroll,.setup-launch),
-#flight-settings:has(#division-menu:not([hidden]))::after {display:none}
-#division-menu {
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:clamp(10px,2vw,25px);
-  margin-inline:auto;
-  max-width:clamp(470px,47vw,610px);
-}
-#division-menu button {
-  display:grid;
-  grid-template-columns:1fr auto;
-  gap:0;
-  text-align:left;
-  color:var(--deep);
-  background:white;
-  border:3px solid white;
-  border-radius:clamp(18px,2vw,28px);
-  box-shadow:0 5px #006887,0 10px 20px #03364842;
-  padding:0 0 clamp(10px,1vw,15px);
-  overflow:hidden;
-}
-#division-menu img {
-  grid-column:1 / -1;
-  width:100%;
-  height:auto;
-  margin-bottom:clamp(7px,.75vw,12px);
-  background:linear-gradient(160deg,#0d7dc0,#14c6cf 73%,#82e6dc);
-}
-#choose-powered img {background:linear-gradient(160deg,#e9654e,#ffa348 64%,#ffdb63)}
-#division-menu :is(strong,span) {
-  grid-column:1;
-  padding-left:clamp(9px,1.4vw,20px);
-  line-height:1.4;
-  white-space:nowrap;
-}
-#division-menu strong {font-size:clamp(15px,4.65vw,26px);font-weight:900;letter-spacing:-.035em}
-#division-menu span {font-size:clamp(11px,3vw,15px);color:#395b71;font-weight:700}
-#division-menu button::after,#division-back::before {
-  content:"";width:.54em;height:.54em;
-  border:solid var(--pool);border-width:.19em .19em 0 0;
-  transform:rotate(45deg);
-}
-#division-menu button::after {
-  grid-area:2/2/4/3;align-self:center;
-  font-size:clamp(12px,3vw,19px);
-  margin-inline:auto clamp(11px,1.6vw,24px);
-}
-#division-menu button[aria-busy]::after,.aircraft-card button[aria-busy]::before {
-  content:"";width:.85em;height:.85em;border:2px solid #95d0ce;
-  border-top-color:var(--pool);border-radius:50%;
-}
+/* The two aircraft share one selector. The narrow line under each name
+   describes the controls without covering the live model. */
 #flight-settings .identity {
   display:grid;
   grid-area:craft;
   grid-template-columns:auto minmax(0,1fr);
-  width:min(100%,385px);
-  gap:clamp(7px,1vw,15px);
+  width:min(100%,440px);
+  gap:clamp(8px,1.2vw,18px);
 }
 #division-back {
   align-self:start;
   min-height:46px;
+  margin-top:7px;
   padding:4px 15px;
   background:white;
   color:var(--deep);
@@ -73,60 +19,80 @@
   border-radius:24px;
   box-shadow:var(--rim);
 }
-#division-back::before {transform:rotate(-135deg)}
+#division-back::before {
+  content:"";width:.54em;height:.54em;
+  border:solid var(--pool);border-width:.19em .19em 0 0;
+  transform:rotate(-135deg);
+}
 .aircraft-card {
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:5px 0;
+  gap:8px;
   touch-action:pan-y;
   user-select:none;
   -webkit-user-select:none;
 }
 .aircraft-card button {
+  --ink:var(--deep);
+  --tab:white;
+  --foot:var(--deep);
   position:relative;
-  min-height:53px;
-  flex-direction:column;
-  gap:2px;
-  padding:4px;
-  color:white;
-  background:#07344adc;
-  font-weight:850;
-  font-size:clamp(17px,4.8vw,21px);
-  line-height:1.2;
-  border-radius:24px 0 0 24px;
+  overflow:hidden;
+  height:60px;
+  padding:0;
+  display:grid;
+  grid-template-rows:1fr 22px;
+  grid-template-columns:100%;
+  gap:0;
+  color:var(--ink);
+  background:var(--tab);
+  border:2px solid white;
+  border-radius:24px;
+  box-shadow:var(--rim);
+  font:850 clamp(18px,5vw,23px)/1.15 var(--title-face);
+  letter-spacing:-.018em;
 }
-.aircraft-card button + button {border-radius:0 24px 24px 0}
-.aircraft-card button[aria-pressed=true] {background:#83f4da;color:var(--deep)}
+.aircraft-card button[aria-pressed=true] {
+  --tab:var(--lanes),linear-gradient(105deg,#007983,#00958b);
+  --ink:white;
+  --foot:#006173;
+  box-shadow:0 3px var(--sea-mint),0 6px 14px #03364835;
+}
 .aircraft-card button::after {
   content:attr(data-trait);
+  display:grid;
+  align-items:center;
+  height:100%;
+  color:white;
+  background:var(--foot);
   font-weight:650;
   white-space:nowrap;
-  font-size:clamp(11px,2.8vw,13px);
+  font-size:clamp(11px,3.16vw,13px);
+  letter-spacing:0;
 }
 .aircraft-card button[aria-busy]::before {position:absolute;inset:5px 10px auto auto;font-size:10px}
 .model-year {
   grid-column:1/-1;
   color:white;
   text-align:center;
-  font-size:clamp(11px,3.18vw,14px);
+  font-size:clamp(12px,3.26vw,14px);
   font-weight:700;
   text-shadow:0 1px 3px #07324b,0 1px 6px #07324b;
 }
 #aircraft-name {color:var(--sea-mint);margin-right:10px}
 @media (max-width:740px) {
-  #flight-settings .identity {justify-self:center;width:min(100%,335px)}
+  #flight-settings .identity {justify-self:center;width:min(100%,390px)}
   #division-back {padding-inline:12px;font-size:14px}
 }
 @media (max-width:355px) {
   #division-back {padding-inline:8px;font-size:13px}
-  #division-menu button::after {margin-right:6px}
+  .aircraft-card {gap:6px}
 }
-@media (max-height:480px) {
-  #division-menu {max-width:370px}
-  #division-menu strong {font-size:19px}
-  #division-menu span {font-size:12px}
+@media (max-height:630px) {
+  .aircraft-card button {height:51px;grid-template-rows:1fr 20px;font-size:18px}
+  #division-back {margin-top:2px}
 }
 @media (prefers-reduced-motion:no-preference) {
-  #division-menu,.identity {animation:bank-in .2s ease-out}
-  #division-menu button[aria-busy]::after,.aircraft-card button[aria-busy]::before {animation:load-spin .7s linear infinite}
+  .aircraft-card button[aria-pressed=true] {animation:select-aircraft .21s ease-out}
+  @keyframes select-aircraft {from {translate:0 3px;scale:.965}}
 }
