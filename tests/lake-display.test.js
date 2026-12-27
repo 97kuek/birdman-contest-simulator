@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three';
 import { lakeWaves, PLATFORM_YAW, surfaceAt } from '../src/domain/lake-waves.js';
 import { WEATHER } from '../src/domain/weather.js';
+import { BASE_DESIGN, QX25_DESIGN, createFlight, poseAt } from '../src/domain/flight.js';
 import { addLakeAndSky } from '../src/rendering/lake.js';
 import { createChaseBoat } from '../src/rendering/chase-boat.js';
 import { readModel } from '../analysis/model-fixture.js';
@@ -70,4 +71,48 @@ test('追走艇は風と位相に応じて動き、シークで姿勢が再現�
   assert.ok(first.equals(pose('day-hard', 11, 2)));
   assert.ok(eye.equals(boat.eye.matrixWorld));
   assert.ok(calm.equals(pose('calm', 11, 2)));
+});
+
+test('距離飛行でも局所風の筋を出し、翼下の波紋は水面効果・対地速度・横風・バンクと同期する',()=>{
+  const scene=new Scene(), camera=new PerspectiveCamera(), focus=new Vector3(1,1,1);
+  const lake=addLakeAndSky(scene,true);
+  const uniforms=scene.children.find(o=>o.isReflector).material.uniforms;
+  const frame={visualTime:15,waveClock:4,weather:WEATHER['day-normal'],fluctuation:0,
+    angle:0,offset:3,age:-1,platformYaw:PLATFORM_YAW,heading:.3,semiSpan:12,skim:.78};
+  const flight={height:1.5,groundSpeed:10,track:.4,crosswind:1.2,groundFactor:.38,bank:.07};
+  function update(flight){
+    lake.update(camera,focus,{...frame,flight});
+    return uniforms.wingWash.value.clone();
+  }
+  const wash=update(flight);
+  assert.equal(uniforms.courseWind.value,1);
+  assert.equal(uniforms.skim.value,.78);
+  assert.equal(uniforms.verticalWind.value,frame.weather.field.vertical*.5);
+  update({...flight,height:0});
+  assert.equal(uniforms.verticalWind.value,0);
+  update({...flight,height:9});
+  assert.equal(uniforms.verticalWind.value,frame.weather.field.vertical);
+  assert.ok(wash.x>.95 && wash.w>0);
+  assert.ok(Math.abs(wash.y-10*Math.sin(.1)-1.2)<1e-9);
+  assert.equal(wash.z,10);
+  const opposite=update({...flight,track:.2,crosswind:-1.2,bank:-.07,groundFactor:.91});
+  assert.ok(Math.abs(opposite.y+wash.y)<1e-9);
+  assert.equal(opposite.w,-wash.w);
+  assert.equal(opposite.x,0);
+  assert.deepEqual(update(flight),wash);
+  assert.deepEqual(update(null).toArray(),[0,0,0,0]);
+  assert.equal(uniforms.courseWind.value,0);
+});
+
+test('滑空機の水面効果は飛行計算から取得し、記録点間を補間して巻き戻せる',()=>{
+  for(const design of [BASE_DESIGN,QX25_DESIGN]){
+    const flight=createFlight(design,[[-1,-.45],[1,-.45],[0,.5]],{weather:'day-normal',gustOffset:4.25});
+    flight.advanceTo(120,0,0);
+    const run=flight.result;
+    const [a,b]=run.samples.slice(-3,-1);
+    assert.ok(a.groundFactor>0 && a.groundFactor<run.samples[0].groundFactor);
+    const middle=poseAt(run,(a.t+b.t)/2);
+    assert.ok(Math.abs(middle.groundFactor-(a.groundFactor+b.groundFactor)/2)<1e-10);
+    assert.equal(poseAt(run,0).groundFactor,run.samples[0].groundFactor);
+  }
 });

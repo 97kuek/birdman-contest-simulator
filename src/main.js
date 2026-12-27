@@ -37,7 +37,7 @@ import { courseFleet } from './rendering/course-fleet.js';
 import { createBestFlight } from './rendering/best-flight.js';
 import { createFlightTrail } from './rendering/flight-trail.js';
 import { addLakeAndSky, lakeReflectionLayer, sunDirection } from './rendering/lake.js';
-import { phone, phoneResolution, parkedPasses, deckPasses } from './rendering/phone-profile.js';
+import { frameMonitor, phone, phoneResolution, parkedPasses, deckPasses } from './rendering/phone-profile.js';
 import { loadLandscape } from './rendering/landscape.js';
 import { terrainAssets } from './rendering/terrain/assets.js';
 import { bindLaunchButton } from './presentation/launch-button.js';
@@ -136,7 +136,7 @@ async function start() {
     lake.setShallows(group.userData.shallows);
     scene.add(group);
     landscape = group;
-  }, () => trials.aim(), console.error, 'この機体で行く');
+  }, () => trials.aim(), console.error, 'スタート');
   const assets = [
     loadVenueModel('biwa-platform'),
     loadAuthoredModel('ground-crew'), loadVenueModel('chase-boat'),
@@ -219,13 +219,11 @@ async function start() {
     finally { renderer.clippingPlanes=saved; }
   }
   function draw(exposure = 0, canopy, closeup = false) {
-    if (refreshPasses) {
-      const parked = document.body.dataset.stage === 'setup' && graphicsState === 'ready';
-      const refresh = refreshPasses(lastFrame, parked ? current : null, document.body.dataset.period, landscape);
-      const deck = deckRefresh(lastFrame,closeup);
-      renderer.shadowMap.autoUpdate = deck?.shadows ?? refresh;
-      lake.refreshReflection(deck?.mirror ?? refresh);
-    }
+    const parked = document.body.dataset.stage === 'setup' && graphicsState === 'ready';
+    const refresh = refreshPasses ? refreshPasses(lastFrame, parked ? current : null, document.body.dataset.period, landscape) : true;
+    const deck = deckRefresh(lastFrame,closeup);
+    if (phone) renderer.shadowMap.autoUpdate = deck?.shadows ?? refresh;
+    lake.refreshReflection(deck?.mirror ?? refresh);
     const speed = current.display.sample?.groundSpeed ?? 0;
     const travel = view() === 'pilot' && !reduceMotion.matches ? speed * Math.min(.018, exposure) : 0;
     renderScene(scene, camera, lastFrame, document.body.dataset.period === 'night', travel, canopy);
@@ -233,6 +231,8 @@ async function start() {
     if (landscape && !host.dataset.ready && !renderer.getContext().isContextLost()) host.dataset.ready = 'true';
   }
   const cockpitView = document.querySelector('[data-view="pilot"]');
+  const monitor=new URLSearchParams(location.search).has('perf')
+    ? frameMonitor(row=>console.info('[frame]',row.stage,JSON.stringify({...row,dpr:renderer.getPixelRatio()}))) : null;
   function renderFrame(timestamp) {
     if (graphicsState === 'lost' || renderer.getContext().isContextLost()) return;
     if (graphicsState === 'redraw') {
@@ -250,6 +250,8 @@ async function start() {
     // idle/pause view. The fixed-step flight integrator still owns simulation time.
     const idle = trials.idleView && !workshop?.open;
     if (portraitNotice.open || timestamp - lastFrame < (idle ? 30 : 14.5)) return;
+    monitor?.(document.hidden || flightClock.paused && !workshop?.open ? null :
+      workshop?.open ? 'design' : document.body.dataset.stage,timestamp);
     if (resolution) {
       const ratio = resolution(timestamp - lastFrame, host.clientWidth, host.clientHeight);
       if (ratio !== renderer.getPixelRatio()) {
@@ -280,6 +282,8 @@ async function start() {
     const exposure = .5 * frameSeconds * trials.motionRate;
     const visualTime = reduceMotion.matches ? 0 : trials.waveTime();
     marks?.update(trials.ringLeg, sceneTime, reduceMotion.matches, trials.courseId);
+    const shot = trials.crewShot;
+    const deckShot = shot && !shot.wing;
     const weatherMode = trials.weather;
     const weather = WEATHER[weatherMode];
     if (trials.showCourse) spectators??=courseFleet(facility);
@@ -291,7 +295,7 @@ async function start() {
     marshal.userData.patrol(visualTime);
     // Match the replay clock. Distant paddles need no per-refresh uploads.
     const tick=Math.floor(visualTime*(phone?24:36));
-    if(life && (tick!==lakeTick || lifeWeather!==weather)){
+    if(life && !deckShot && (tick!==lakeTick || lifeWeather!==weather)){
       life.userData.update(visualTime,weather);
       lifeWeather=weather;
       lakeTick=tick;
@@ -324,12 +328,12 @@ async function start() {
     }
     const boatSpeed = boat.update(route.samples, route.time, waveClock, firstLand, route.stopTime,
       reduceMotion.matches ? undefined : weatherMode, offset, route.recovery);
-    if (trials.showCourse) spectators.update(sample,visualTime,weather.period==='night',boat.waves,waveClock);
+    if (trials.showCourse) spectators.update(sample,visualTime,weather.period==='night',boat.waves,waveClock,weatherMode,offset);
     lake.setWake(boat.wakeOrigin, THREE.MathUtils.smoothstep(boatSpeed, 0.4, 6));
     const cues = trials.gliding ? glideCues(sample) : null;
     const wash = trials.cockpitWash;
-    cameraRig.update(cues, wash, impactCues, trials.waterShot, trials.approach);
-    const shot = trials.crewShot;
+    cameraRig.update(cues, wash, impactCues, trials.waterShot, trials.approach, trials.gateShot);
+    current.crew.idle?.(!reduceMotion.matches && !shot && document.body.dataset.stage==='align' ? visualTime : null);
     crewStyle?.watchCourse(current.pilot,driver,visualTime,sample?.bank ?? 0,shot?.wing);
     const restoreCrew = cameraRig.showCrew(current.crew, shot);
     current.model.userData.exposeRotor?.(camera, sample?.rpm, exposure);
@@ -357,13 +361,14 @@ async function start() {
     const fluctuation = !weather.field && weather.gustSpeed ? windAt(weatherMode, 150, windTime).headwind - weather.lakeWindSpeed : 0;
     const angle = Math.atan2(weather.field?.cross ?? weather.crosswind ?? 0, weather.field?.head ?? weather.headwind ?? 1);
     lake.update(camera, wheelPosition, {
+      flight: !reduceMotion.matches && cues ? sample : null,
       courseWind: trials.inGlideCourse, visualTime, waveClock, weather, fluctuation, angle, offset, age, splashes: sample?.splashes,
       platformYaw: facility.rotation.y, heading: sample?.heading ?? 0,
       semiSpan: cues && !sample.rpm ? (current.model.userData.wingSpan??25.1)*.5*Math.cos(sample.bank??0) : 0,
       skim: reduceMotion.matches ? 0 : cues?.skim ?? 0,
     });
     draw(exposure,canopyFrame(weather,view(),restoreCrew,visualTime,sample,current.display.face,
-      wash == null ? null : { ...impactCues, progress:wash }, cues), Boolean(phone && restoreCrew && !shot.wing));
+      wash == null ? null : { ...impactCues, progress:wash }, cues), Boolean(restoreCrew && deckShot));
     restoreCrew?.();
   }
 
@@ -442,7 +447,7 @@ async function start() {
       facility.add(course.group);
       return course;
     },
-    ...await selectAircraft(workshop.hasSharedDesign ? 'custom' : 'ryukai'), selectAircraft, setLaunchState, workshop, setView, view, startLandingCamera,
+    ...await selectAircraft('ryukai'), selectAircraft, setLaunchState, workshop, setView, view, startLandingCamera,
     distanceToBoat: s => Math.hypot(s.right - boat.group.position.x, s.forward + boat.group.position.z),
     crewAnswer: (side, time) => current.crew.answer(side, time),
     crewTime: time => current.crew.update(current.session.launch, time, (side, contact) => sound.step(side, contact, view())),

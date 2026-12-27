@@ -45,9 +45,10 @@ test('スマホの着水後のカットで背景の再描画を間引き、カ�
   assert.deepEqual(frame(0,true), {shadows:true,mirror:true});
   assert.deepEqual(frame(17,true), {shadows:false,mirror:false});
   assert.deepEqual(frame(50,true), {shadows:true,mirror:false});
-  assert.deepEqual(frame(100,true), {shadows:true,mirror:true});
-  assert.equal(frame(116,false),null);
-  assert.deepEqual(frame(133,true), {shadows:true,mirror:true});
+  assert.deepEqual(frame(100,true), {shadows:true,mirror:false});
+  assert.deepEqual(frame(116,true), {shadows:false,mirror:true});
+  assert.equal(frame(133,false),null);
+  assert.deepEqual(frame(150,true), {shadows:true,mirror:true});
 });
 
 test('準備中のみ影と反射を共有し、視点・光源・機体・湖岸が変わればすぐ再描画する', () => {
@@ -71,4 +72,15 @@ test('準備中のみ影と反射を共有し、視点・光源・機体・湖�
   assert.ok(update(398, null, 'night', shore));
   assert.ok(update(431, null, 'night', shore));
   assert.ok(update(464, other, 'night', shore));
+});
+
+test('フレーム時間は場面ごとに集計し、バックグラウンド時間は含めない',async()=>{
+  const {frameMonitor}=await import('../src/rendering/phone-profile.js');
+  const rows=[],tick=frameMonitor(row=>rows.push(row));
+  for(let i=0;i<=120;i++) tick('flight',20*i);
+  tick(null,10000);
+  for(let i=0;i<6;i++)tick('landing',10100+i*60);
+  tick('result',10500);
+  assert.deepEqual(rows,[{stage:'flight',frames:120,fps:50,p95ms:20,over50ms:0},
+    {stage:'landing',frames:5,fps:17,p95ms:60,over50ms:5}]);
 });

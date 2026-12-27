@@ -1,6 +1,5 @@
-import { metres } from '../application/marks.js';
 import { seal } from './flight-seal.js';
-import { lakeMatch, stampBook, stamps, nextStamp, matchCall, turnGoal } from '../application/lake-games.js';
+import { lakeMatch, stampBook, stamps, albumFor, nextStamp, matchCall, turnGoal } from '../application/lake-games.js';
 import { byId as $ } from './dom.js';
 import './lake-games.css';
 
@@ -21,7 +20,8 @@ export function setupLakeGames(records, begin, leave, conditions) {
     const next=nextStamp(book.owned,conditions());
     $('stamp-goal').textContent=next?'次の目標　'+next[1]+'　'+next[2]:
       book.owned.size===stamps.length?'全スタンプ達成！':'この条件のスタンプはすべて獲得！';
-    $('stamp-collection').replaceChildren(...stamps.map(([id,title,goal]) => {
+    const ordered=albumFor(conditions().activity);
+    $('stamp-collection').replaceChildren(...ordered.map(([id,title,goal]) => {
       const item = document.createElement('li');
       item.classList.toggle('earned', book.owned.has(id));
       item.classList.toggle('new-seal',recent.includes(id));
@@ -32,31 +32,30 @@ export function setupLakeGames(records, begin, leave, conditions) {
     }));
     recent=[];
     collection.showModal();
+    collection.scrollTop=0;
   };
 
   for (let i=0; i<4; i++) {
     const row = document.createElement('label');
     row.style.color = inks[i];
-    row.innerHTML = portrait(i)+'<input maxlength="8" autocomplete="off" aria-label="'+(i+1)+'人目の名前" placeholder="'+(i+1)+'P">';
+    row.innerHTML = portrait(i)+'<input maxlength="8" autocomplete="off" aria-label="'+(i+1)+'人目の名前">';
     roster.append(row);
   }
-  entry.onchange = () => {
-    [...roster.children].forEach((row,i) => { row.hidden = i >= Number(entry.elements.count.value); });
-  };
-  entry.onchange();
   $('play-together').onclick = () => {
-    $('relay-conditions').textContent = $('aircraft-name').textContent + '　' +
+    const rings = conditions().activity === 'rings';
+    entry.querySelector('p').textContent = rings ? 'ひとり1回、同じ風で得点勝負！' : 'ひとり1回、同じ風で飛距離勝負！';
+    $('relay-conditions').textContent = (rings?'輪くぐり　':'距離飛行　') + $('aircraft-name').textContent + '　' +
       $('difficulty').selectedOptions[0].textContent.split('　')[0] + '・' + $('wind-summary').querySelector('span:not([hidden])').textContent;
     relay.showModal();
   };
   function start() {
-    match = lakeMatch(names);
+    match = lakeMatch(names,conditions().activity==='rings');
     begin();
   }
-  entry.onsubmit = e => {
-    e.preventDefault();
-    if ($('launch').dataset.ready !== 'true') return;
-    names = [...roster.querySelectorAll('input')].slice(0,Number(entry.elements.count.value)).map(field => field.value);
+  $('relay-start').onclick = event => {
+    const button = event.target.closest('button');
+    if (!button || $('launch').dataset.ready !== 'true') return;
+    names = [...roster.querySelectorAll('input')].slice(0,Number(button.value)).map(field => field.value);
     relay.close();
     start();
   };
@@ -67,54 +66,54 @@ export function setupLakeGames(records, begin, leave, conditions) {
   function end() {
     match = null;
     names = null;
-    entry.reset();
-    entry.onchange();
+    for (const field of roster.querySelectorAll('input')) field.value = '';
     leave();
   }
   leaveMatch.onclose = () => { if (leaveMatch.returnValue === 'leave') end(); };
   function showTable(pilot) {
     const rows = match.standings();
     const title = $('result-heading');
-    const call = matchCall(pilot,rows.filter(p=>p.id!==pilot.id));
+    const call = matchCall(pilot,rows.filter(p=>p.id!==pilot.id),match.format);
     standings.dataset.final = String(match.done);
     standings.dataset.lead = String(!!call.lead);
     if (match.done) {
-      title.textContent = rows[0].place ? '表彰式' : '全員 記録なし';
+      title.textContent = rows[0].place ? '最終順位' : '記録なし';
       $('record-board').hidden = true;
       $('record-board').dataset.reaction = 'podium';
     } else {
       const target = $('record-target');
-      if (target) target.hidden = true;
-      const last = pilot.marks.at(-1);
+      if (target && !match.rings) target.hidden = true;
+      const last = pilot.mark;
       title.textContent = pilot.name + ' の記録';
       if (last != null) {
-        $('record-official').hidden = false;
+        $('record-official').hidden = !call.lead;
         $('record-official').textContent = call.text;
         if (call.lead) $('record-board').dataset.reaction = 'lead';
-        $('record-detail').textContent = pilot.marks.length + '本目';
+        $('record-detail').textContent = '';
       }
     }
-    standings.hidden = false;
+    standings.hidden = !match.done && pilot.id===0;
     const heading = document.createElement('strong');
     heading.tabIndex = -1;
     heading.textContent = match.done ? title.textContent : '途中順位';
-    standings.replaceChildren(heading, ...rows.map(p => {
+    standings.replaceChildren(heading, ...rows.filter(p=>match.done || p.mark!=null).map(p => {
       const row = document.createElement('div');
       row.dataset.place = p.place;
-      row.style.color = inks[p.id];
-      row.innerHTML = portrait(p.id) + '<b></b><span></span><strong></strong>';
+      row.dataset.rank = p.place;
+      row.innerHTML = '<b></b><span></span><strong></strong>';
       row.querySelector('b').textContent = p.place ? p.place+'位' : '—';
       row.querySelector('span').textContent = p.name;
-      row.querySelector('strong').textContent = metres(p.best);
+      row.querySelector('strong').textContent = match.format(p.mark);
+      if (p.flight) {
+        const detail=document.createElement('small');
+        detail.textContent=p.flight;
+        row.querySelector('strong').append(detail);
+      }
       return row;
     }));
-    if (match.done) {
-      const last = document.createElement('small');
-      last.textContent = (call.lead ? call.text + '　' : '') + pilot.name + ' の最終飛行　' + metres(pilot.marks.at(-1));
-      standings.append(last);
-    }
     $('retry').textContent = match.done ? 'もう一度対戦' : '次は ' + match.current.name;
     $('return-to-setup').textContent = '対戦を終了';
+    $('comparison').classList.add('match');
     for (const id of ['result-ranking','share-result','redesign','result-replay']) if ($(id)) $(id).hidden = true;
 
   }
@@ -135,22 +134,25 @@ export function setupLakeGames(records, begin, leave, conditions) {
       turn.hidden = !match || stage !== 'align';
       if (!turn.hidden) {
         turn.style.color = inks[match.current.id];
-        turn.dataset.final = String(match.round === 3);
-        turn.innerHTML = portrait(match.current.id) + '<div><b></b><small></small></div>';
-        turn.querySelector('b').textContent = match.current.name + '　' + (match.round===3?'最終飛行':match.round + '本目');
+        turn.dataset.final = String(match.current.id === match.pilots.length-1);
+        turn.innerHTML = '<div><b></b><small></small></div>';
+        turn.querySelector('b').textContent = match.current.name + ' の番';
         turn.querySelector('small').textContent = turnGoal(match);
       }
       if (stage === 'setup') {
+        $('comparison').classList.remove('match');
         $('retry').textContent = '再挑戦';
         $('return-to-setup').textContent = '機体を変更';
       }
     },
-    record(flight,trial,skills) { fresh = book.record(flight,trial,skills); },
+    record(flight,trial,skills,gates) { fresh = book.record(flight,trial,skills,gates); },
     result(outcome) {
       $('record-board').hidden = false;
       notice.hidden = standings.hidden = true;
       if (match) {
-        const pilot = match.submit(outcome.kind === 'scored' ? outcome.run.distance : undefined);
+        const pilot = match.submit(outcome.kind === 'scored' ? (outcome.score?.gates?.points ?? outcome.run.distance) : undefined);
+        const gates=outcome.score?.gates;
+        if (gates) pilot.flight=gates.passed+' / '+gates.total+'　'+Number(outcome.run.distance).toFixed(2)+' m';
         showTable(pilot);
       } else if (fresh.length && outcome.kind === 'scored') {
         recent=[...new Set([...recent,...fresh])];

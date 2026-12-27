@@ -167,7 +167,7 @@ export function createFlight(design, hull, {
       t, pathLength, right, forward, gustOffset, heading, track, bank, ...(waveAir && { waveAir: true }),
       ...(!powered && { stallExcess:loads.stallExcess, tailDistance:tail.tailForward < launch.edgeForward ? 0 : tail.distance }),
       ...(profile.trainer && { boardingTime:t+(launch.releaseMotion?.boardingTime??0) }),
-      ...(lake && { waveWeather: weather }), ...(!powered && { crosswind: loads.air.crosswind }),
+      ...(lake && { waveWeather: weather }), ...(!powered && { crosswind: loads.air.crosswind, groundFactor: loads.groundFactor }),
       ...(powered && { windSurface: launch.windSurface, windTime: t + (launch.windTimeOffset ?? 0),
         ...(launch.rotorMode && { rotorMode: launch.rotorMode }),
         ...(runway?.departure?.wheelsAt(t) ?? wheelPose(launch.releaseTravel ?? 0, launch.speed, t)),
@@ -441,6 +441,7 @@ export function poseAt(run, t) {
   const blend = fields => interpolate(a, b, fraction, fields);
   const pose = { t, ...(a.waveAir && { waveAir: true }), gustOffset: run.gustOffset ?? 0, ...blend(['right', 'forward', 'heading', 'bank', 'track']) };
   if (a.waveWeather) pose.waveWeather = a.waveWeather;
+  if (a.groundFactor !== undefined) pose.groundFactor = a.groundFactor + fraction * (b.groundFactor - a.groundFactor);
   if (!profile.propulsion && a.crosswind !== undefined) pose.crosswind = a.crosswind + fraction * (b.crosswind - a.crosswind);
   if (profile.propulsion) {
     // Power is held and rotor phase stays unwrapped between samples.

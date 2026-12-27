@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { windAt } from '../domain/weather.js';
 
 // A round inflatable arch. The lake hides its submerged arc.
-function ribbon({ width, opening }) {
+function ribbon({ width }) {
   const segments = 192, sides = 10, radius = .34;
   const positions = [], colours = [], indices = [];
   const colour = new THREE.Color();
@@ -23,30 +23,6 @@ function ribbon({ width, opening }) {
       }
       const n = positions.length/3 - 2;
       if (j) indices.push(n-2,n-1,n,n-1,n+1,n);
-    }
-  }
-  // Paint the height window into the same draw call. The centre of
-  // each line marks the target height, with some leeway for gusts.
-  function dash(x, y, w, h, z, tint) {
-    const n = positions.length/3;
-    colour.set(tint);
-    for (const side of [-1,1]) for (const up of [-1,1]) {
-      positions.push(x+side*w/2,y+up*h/2,z);
-      colours.push(colour.r,colour.g,colour.b);
-    }
-    indices.push(n,n+1,n+2,n+2,n+1,n+3);
-  }
-  for (const sign of [-1,1]) {
-    const y = sign*opening/2;
-    const step = Math.sqrt(a*a-y*y)/14;
-    for (let i=-13; i<=13; i++) {
-      if (Math.abs(i) < 4) continue;
-      dash(i*step,y,step*.77,.22,-.015,0x09405d);
-      dash(i*step,y,step*.71,.145,0,0xffffff);
-    }
-    for (const side of [-1,1]) {
-      dash(side*13.6*step,y,step,.58,0,0xffffff);
-      dash(side*13.6*step,y,step*.75,.32,.02,0xff6320);
     }
   }
   const shape = new THREE.BufferGeometry();
@@ -87,7 +63,7 @@ function streamer() {
   mesh.frustumCulled = false;
   return {mesh, update(gate, weather, offset, time, motion) {
     const {crosswind,headwind,updraft} = windAt(weather, {
-      forward:gate.forward,right:gate.right,height:gate.height+gate.opening/2+2,gustOffset:offset,
+      forward:gate.forward,right:gate.right,height:gate.height+gate.width*.27+2,gustOffset:offset,
     },time);
     const speed = Math.hypot(crosswind,headwind);
     const yaw = Math.atan2(-crosswind,headwind) + gate.yaw;
@@ -142,7 +118,7 @@ export function courseMarkers() {
       hoop.material.depthWrite = next;
       badge.visible = next && distance > 10;
       badge.scale.setScalar(Math.max(1.7,distance*.043));
-      badge.position.y = course[i].opening/2 + .22 + badge.scale.y/2;
+      badge.position.y = course[i].width*.27 + badge.scale.y/2;
       flag.mesh.visible = badge.visible;
       if (flag.mesh.visible) {
         flag.mesh.position.y = badge.position.y + badge.scale.y/2 + .35;

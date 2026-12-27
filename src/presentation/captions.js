@@ -2,19 +2,26 @@ export function setupCaptions() {
   const panel = document.getElementById('commentary');
   const text = document.getElementById('commentary-text');
   const dialog = document.getElementById('source-dialog');
-  let timer, skillId;
+  let timer, skillId, priority=0;
+  // Only a single message owns the flight caption. Keep safety and control
+  // prompts visible; never queue expired praise behind an urgent call.
+  const warning = /岸|禁止|接触|折れ/;
   function clear() {
+    priority=0;
     skillId = undefined;
     clearTimeout(timer);
     panel.hidden = true;
   }
   function show(line, duration = 3000, speaker = '', skill = '') {
+    if (document.hidden || dialog.open) return clear();
+    const rank=warning.test(line) ? 5 : skill==='best' ? 4 : skill==='guide' ? 3 : !skill || skill==='near' ? 2 : 1;
+    if (rank<priority && !line.includes('進路が湖側に戻り')) return false;
     clear();
-    if (document.hidden || dialog.open) return;
+    priority=rank;
     skillId = skill;
     text.toggleAttribute?.('data-skill',Boolean(skill));
     if (skill) text.setAttribute?.('data-skill',skill);
-    text.toggleAttribute?.('data-warning', /岸|禁止|接触|折れ/.test(line));
+    text.toggleAttribute?.('data-warning', warning.test(line));
     const mark = !speaker && /^(\d+) m 通過$/.exec(line);
     text.toggleAttribute?.('data-distance', Boolean(mark));
     if (mark) {
@@ -26,9 +33,10 @@ export function setupCaptions() {
     } else text.textContent = speaker ? speaker + '　' + line : line;
     panel.hidden = false;
     timer = setTimeout(clear, duration);
+    return true;
   }
   function clearPraise() {
-    if (skillId && ['clean','steady','crosswind','stretch','skim'].includes(skillId)) clear();
+    if (skillId && ['guide','clean','steady','crosswind','stretch','skim'].includes(skillId)) clear();
   }
   return { show, clear, clearPraise };
 }

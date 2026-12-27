@@ -89,8 +89,8 @@ export function hangarView(surface) {
       if (hit!==preview) continue;
       hit=object;
       while(hit.parent!==preview) hit=hit.parent;
-      mesh=hit.name==='main-wing'?'wing':hit.name==='horizontal-tail'?'tail':
-        /boom|rudder|tail-linkage/.test(hit.name)?'boom':'body';
+      mesh=hit.name==='main-wing'?'wing':/horizontal-tail|rudder|tail-linkage/.test(hit.name)?'tail':
+        /boom/.test(hit.name)?'boom':'body';
       break;
     }
     // Use the visible mesh where possible, with a finger-width pick area
@@ -226,7 +226,7 @@ export function hangarView(surface) {
       outline=stations.map(f=>edge(f,0)).concat(stations.reverse().map(f=>edge(f,1)));
     }
     drawHandles({
-      outline,
+      outline,wingLabels:tips(.57),
       tailIncidence:[chord[0]],chord,datum,
       span,joint,angle:span,incidence:[section[0]],section,level,
       dihedral:[joint[0],project(-d.span/2,.555,sparZ(1)+wingAft),span[0]],

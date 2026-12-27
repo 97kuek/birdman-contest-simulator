@@ -9,93 +9,122 @@ import { deckHeight, deckSlope } from './launch-deck.js';
 const { smoothstep, radToDeg } = MathUtils;
 const hand = new Vector3(), palm = new Vector3();
 
-function react(actor, success, seconds, partner, highlight, close) {
+// Keep the contact beats fixed when the runners swap roles. The camera
+// and the hands share the same deck-space target and shot clock.
+const palmX = .47;
+const castOrder = [1,0,2];
+function react(actor, shot, partner, lead) {
+  const {success, seconds, highlight, close, official, perfect, variant=0} = shot;
   const { side, root, head, torso, arms } = actor;
-  const t = Math.max(0, seconds - (side + 1) * .11);
+  const role = side*lead;
+  const t = Math.max(0, seconds - (role + 1) * .11);
+  const big = official || perfect;
+  const wave = variant===1 && success && role===1;
+  const reachOut = !success && role===-1;
+  const encouragement = reachOut ? smoothstep(t,.89,1.48)*(1-smoothstep(t,1.88,2.29)) : 0;
   const rise = smoothstep(t, .16, .55);
   const load = smoothstep(t,0,.18)*(1-smoothstep(t,.18,.36));
   const land = smoothstep(t,.58,.71)*(1-smoothstep(t,.71,.96));
   const settle = smoothstep(t,1.35,2.15);
-  const jump = side===1 && success;
+  const jump = role===1 && success && (!wave || big);
   // A short free-flight arc, followed by knee compression on landing.
-  const flight = highlight ? .37 : .31;
+  const flight = big ? .40 : highlight ? .37 : .31;
   const air = MathUtils.clamp(t-.32,0,flight);
   const lift = jump ? .5*9.81*air*(flight-air) : 0;
   const bounce = Math.sin(2 * Math.PI * (t - .28) / .63) * rise * (1 - smoothstep(t, 1, 2));
   const turn = smoothstep(t, .65, 1.1) * (1 - smoothstep(t, 1.5, 2.13));
   // Track the pilot with the upper body while keeping planted feet fixed.
   const watching = 1-smoothstep(t,.04,.55);
-  const z = 4.8 + (side === 1 ? .23 : side === -1 ? -.05 : 0);
+  const z = 4.8 + (role === 1 ? .23 : role === -1 ? -.05 : 0);
   root.position.set(.94 * side, deckHeight(z), z);
-  const meet = success && side <= 0 ? smoothstep(seconds,.48,.94)*(1-smoothstep(seconds,1.22,1.85)) : 0;
-  const inward = side === -1 ? 1 : -1;
+  const meet = success && role <= 0 ? smoothstep(seconds,.48,.94)*(1-smoothstep(seconds,1.22,1.85)) : 0;
+  const inward = role === -1 ? lead : -lead;
   root.position.y += lift;
   root.rotation.y = side * .19;
   // The outside runner sees the centre runner look down, reaches over,
   // then gets a nod back. Keep the shoulder as a moving target in deck space.
-  const consoleMate = !success && side===1 ? smoothstep(seconds,.67,1.32)*(1-smoothstep(seconds,1.78,2.28)) : 0;
+  const consoleMate = !success && role===1 ? smoothstep(seconds,.67,1.32)*(1-smoothstep(seconds,1.78,2.28)) : 0;
   const acknowledge = !success && side===0 ? smoothstep(seconds,1.21,1.68) : 0;
   const nod = acknowledge * Math.sin(Math.PI*smoothstep(seconds,1.69,2.18))**2;
   const wince = success ? 0 : (close?1:.55)*smoothstep(t,.08,.29)*(1-smoothstep(t,.61,1.2));
-  const weight = success ? inward*.105*meet : .054*(side||1)*rise-.19*consoleMate;
+  const weight = success ? inward*.054*meet : .054*(side||lead)*rise-.19*lead*consoleMate;
   resetRunner(actor);
   poseRunner(actor, 0, 0, null, 0, 0, deckSlope * Math.cos(root.rotation.y), deckSlope * Math.sin(root.rotation.y),0,false,{
     shift:weight, dip:.082*load+(jump?.085:.021)*land+(success?0:.068*rise),
     lean:-.18*load-.12*land+(success ? .09*rise+.065*bounce : -.29*rise+.13*wince+.20*acknowledge+.14*consoleMate),
-    twist:side*.23*watching-inward*.62*meet+.53*consoleMate-.31*acknowledge,
+    twist:side*.23*watching-inward*.62*meet+lead*(.53*consoleMate-.31*acknowledge-.22*encouragement),
     roll:-weight+(success ? side*.082*bounce : -.046*side*rise),
   });
-  head.rotation.x -= (.13+.06*side)*watching;
+  head.rotation.x -= (.13+.06*role)*watching;
   head.rotation.y -= side*.34*watching;
   head.rotation.x += success ? .1 * rise + .07 * bounce : -.3 * rise + .11 * turn;
-  head.rotation.y += success ? -inward * .63 * turn : (side ? .42 * side * turn : .2 * rise * Math.sin(8 * t));
+  head.rotation.y += success ? -inward * .46 * turn : (side ? .42 * side * turn : .14 * rise * Math.sin(8 * t));
   // One looks for the pilot, the others look to each other. Allow the
   // disappointment to register before the team looks back up.
   const glance = smoothstep(t,.42,.71)*(1-smoothstep(t,1.5,1.94));
   const relief = smoothstep(t,1.15,1.95);
   const joy = smoothstep(t,.015,.37)*(1-.28*settle);
-  const blink = 1-smoothstep(Math.abs(t-(side===1?.69:.46)),.018,.096);
+  const blink = 1-smoothstep(Math.abs(t-(role===1?.69:.46)),.018,.096);
   const sigh = smoothstep(t,.28,.48)*(1-smoothstep(t,.53,.91));
   head.rotation.x += .21*wince;
   head.rotation.z += (success ? .10*glance : -.12*rise)*(side||.52);
-  head.rotation.y += .35*consoleMate-.61*acknowledge;
+  head.rotation.y += lead*(.35*consoleMate-.61*acknowledge);
+  const answer = encouragement*Math.sin(Math.PI*smoothstep(t,1.5,2.03))**2;
+  head.rotation.x += .31*encouragement-.19*answer;
+  head.rotation.y -= .24*lead*encouragement;
   head.rotation.x += .28*acknowledge-.205*nod+.19*consoleMate;
-  expression(head, .47*side*watching-inward*glance+.74*acknowledge, success ? joy : rise*(-.91+.78*relief)+.46*acknowledge,
-    success ? Math.max(blink,side===1 ? smoothstep(bounce,.72,1) : 0) : Math.max(blink,.9*sigh,.83*wince),
-    success ? rise*(1-settle)*(.68+.26*Math.sin(t*12+side)) : .31*sigh);
+  const hit = success ? smoothstep(seconds,.93,1)*(1-smoothstep(seconds,1.04,1.19)) : 0;
+  const contact = role<=0 ? hit : 0;
+  const look = success ? inward*glance : -side*glance+.85*lead*acknowledge;
+  const reliefSmile = .46*acknowledge+.49*encouragement;
+  const shout = rise*(1-settle)*(.57+.21*Math.sin(t*12+role)+(big?.21:0));
+  expression(head, .47*side*watching+look, success ? joy : rise*(-.91+.78*relief)+reliefSmile,
+    success ? Math.max(blink,.39*contact,jump ? smoothstep(bounce,.72,1) : 0) : Math.max(blink,.9*sigh,.83*wince),
+    success ? Math.min(1,shout+.27*contact) : .31*sigh+.42*answer);
+  const face = head.morphTargetInfluences;
+  if(face?.length>4)face[4] = .25*Math.sin(8*t+actor.phase)+.45*load-.51*land+.28*contact;
   for (const arm of arms) {
     const s = arm.sign;
-    const reach = rise * (success ? 1 : s === (side || 1) ? 1 : 0);
+    const reach = rise * (success ? 1 : s === (side || lead) ? 1 : 0);
     hand.set(s * (.27 + .105 * reach), .72 + reach * (success ? 1.04 + .1 * bounce : .49), -.21);
     hand.y += .28*load+.16*watching*(s===side?1:.18);
     hand.z -= .16*load;
     if (!success) {
       hand.x -= s * .25 * reach;
       hand.z -= .19 * reach;
-      if (!side && wince) hand.lerp(palm.set(s*.149,1.43,-.33),wince);
+      // Let the hands fall to the chest before the runner looks up at
+      // the teammate. Leave the eyes clear even at the bottom of the nod.
+      if (!side) {
+        hand.y -= .19*reach;
+        hand.x += s*.16*reach;
+        hand.lerp(palm.set(s*.285,1.35,-.38),wince);
+      }
     }
     if (meet && s === inward) {
       // Meet in deck coordinates, compensating for the two different statures.
-      const gap = .03 + .16 * (1 - smoothstep(seconds,.72,.98) + smoothstep(seconds,1.04,1.4));
-      palm.set(-.47-inward*gap,deckHeight(4.8)+1.64,4.53);
+      const gap = .025 + .09 * (1 - smoothstep(seconds,.72,.98) + smoothstep(seconds,1.04,1.4));
+      palm.set(-lead*palmX-inward*gap,deckHeight(4.8)+1.75,4.73);
       palm.sub(root.position).applyAxisAngle(root.up,-root.rotation.y).divideScalar(actor.scale);
       hand.lerp(palm,meet);
-    } else if (success && (side === 1 || meet)) {
-      hand.y -= side === 1 ? (s > 0 ? .12*(1-bounce)-.12 : .8)*rise : .57*meet;
+    } else if (success && (role === 1 || meet)) {
+      hand.y -= role === 1 ? (s*lead > 0 ? .12*(1-bounce)-.12 : .8)*rise : .57*meet;
       hand.z -= .13*rise*(jump?1:meet);
-    } else if (!success && side === 1) hand.y -= .25*reach;
+    } else if (!success && role === 1) hand.y -= .25*reach;
     if(success) {
-      if(jump && s>0)hand.y+=.115*rise*Math.cos(12*(t-.78));
+      if(jump && s*lead>0)hand.y+=.115*rise*Math.cos(12*(t-.78));
       // Keep both high-five palms above the eye line on the return swing.
-      if(side<=0 && s===inward)hand.y+=.102*meet*(1-meet);
-      hand.y -= settle*(jump && s<0?.12:s===inward?.65:.49);
-      hand.x += (1-meet)*s*.09*rise*Math.sin(t*6.4+side);
+      if(role<=0 && s===inward){
+        hand.y+=.102*meet*(1-meet);
+        hand.z-=.19*smoothstep(seconds,1.26,1.66)*(1-smoothstep(seconds,1.76,2.15));
+      }
+      hand.y -= settle*(jump && s*lead<0?.12:s===inward?.65:.49);
+      hand.x += (1-meet)*s*rise*(.046+.038*Math.sin(t*6.4+side));
     } else {
       hand.z-=.1*rise;
       hand.y-=.15*settle;
-      if(consoleMate && s<0) {
+      if(consoleMate && s*lead<0) {
         const tap = Math.sin(Math.PI*smoothstep(seconds,1.34,1.62))**2;
-        palm.set(.205,.535+.059*tap,.025).applyMatrix4(partner.torso.matrix)
+        palm.set(.205*lead,.535+.059*tap,.025).applyMatrix4(partner.torso.matrix)
           .multiplyScalar(partner.scale).applyQuaternion(partner.root.quaternion).add(partner.root.position)
           .sub(root.position).applyAxisAngle(root.up,-root.rotation.y).divideScalar(actor.scale);
         hand.lerp(palm,consoleMate);
@@ -104,24 +133,35 @@ function react(actor, success, seconds, partner, highlight, close) {
     // The two inside arms of the unpaired runners used to sweep through
     // each other on the way up. Let the jumper lead with the outside fist
     // while the centre runner keeps the other hand close to the ribs.
-    if (success && ((side === 1 && s < 0) || (!side && s > 0))) {
+    if (success && ((role === 1 && s*lead < 0) || (!side && s*lead > 0))) {
       hand.set(s*.246, .82 + rise*(side ? .28 : .13) + .08*bounce, -.32);
     }
-    if (success && side <= 0 && s === inward) {
-      const gap = .034 + .066*(1-meet);
-      const edge = (-.47 - inward*gap - root.position.x) / actor.scale;
+    if (success && role <= 0 && s === inward) {
+      const gap = .025 + .066*(1-meet);
+      const edge = (-lead*palmX - inward*gap - root.position.x) / actor.scale;
       const projected = hand.x*Math.cos(root.rotation.y)+hand.z*Math.sin(root.rotation.y);
       hand.x -= inward*Math.max(0,inward*(projected-edge))/Math.cos(root.rotation.y);
     }
-    reachHand(arm, torso, hand, true);
+    const waveHand = wave && s===lead;
+    const waveAmount = waveHand ? rise*(1-.6*settle) : 0;
+    const sweep = Math.sin(13*(t-.38));
+    if (waveHand) hand.lerp(palm.set(s*(.32+.115*sweep),1.72+.06*bounce,-.32),waveAmount);
+    if (encouragement && s===inward) {
+      // The spare runner signals the pilot while the others exchange a pat.
+      const high = close || variant===1;
+      hand.lerp(palm.set(s*.31,high ? 1.46+.09*answer : 1.12+.12*answer,-.43),encouragement);
+    }
     const clap=s===inward?meet:0;
-    const pat=consoleMate && s<0 ? consoleMate : 0;
-    const hit=smoothstep(seconds,.93,1)*(1-smoothstep(seconds,1.04,1.19));
+    reachHand(arm, torso, hand, true, 0, clap);
+    const pat=s*lead<0 ? consoleMate : 0;
     if(clap)turnPalm(arm,clap,Math.PI/2,-s*Math.PI/2-root.rotation.y,.06*s*hit);
-    else if(pat)turnPalm(arm,pat,-.12,.18);
+    else if(!side && wince)turnPalm(arm,wince,1.6,s*1.27,-s*.13);
+    else if(pat)turnPalm(arm,pat,-.12,.18*lead);
+    else if(waveHand)turnPalm(arm,waveAmount,Math.PI/2,0,-s*.37*sweep);
+    else if(encouragement && s===inward)turnPalm(arm,encouragement,1.25,-.3*s);
     const cheer=success ? rise*(1-settle) : 0;
-    const fist=jump && s>0 ? cheer : 0;
-    const open=Math.max(clap,cheer*(1-fist),pat);
+    const fist=jump && !wave && s*lead>0 ? cheer : 0;
+    const open=Math.max(clap,cheer*(1-fist),pat,s===inward ? encouragement : 0,waveAmount);
     grasp(arm,.32*(1-open)+.64*fist+clap*.075*hit+.19*pat,
       open*(.86-.29*hit),0,.83*load+.72*rise*(1-rise));
   }
@@ -277,20 +317,23 @@ export function crewCamera(camera, controls, reduceMotion) {
     } else {
       prepare(crew);
       const cast = casts.get(crew);
-      for (const actor of cast) {
-        react(actor, shot.success, seconds, cast[1], shot.highlight, shot.close);
-        crew.group.add(actor.root);
-      }
+      const lead = shot.variant===2 ? -1 : 1;
+      // Solve the middle runner first so either teammate can target the
+      // shoulder on this frame, including after an out-of-order seek.
+      for (const i of castOrder) react(cast[i],shot,cast[1],lead);
+      for (const actor of cast) crew.group.add(actor.root);
       for (const { root } of crew.members) root.visible = false;
-      const paper = shot.highlight && shot.success ? salute(crew.group,seconds) : null;
+      const paper = (shot.highlight || shot.perfect || shot.official) && shot.success ? salute(crew.group,seconds) : null;
       const height = deckHeight(4.8) + 1.45;
       const move = smoothstep(seconds,0,2.3);
-      const focus = (shot.success ? -.083 : .085) * smoothstep(seconds,.38,1.42);
+      const beat = shot.success ? 1 : 1.48;
+      const contact = 1-smoothstep(Math.abs(seconds-beat),.035,.5);
+      const focus = lead*(shot.success ? -.083 : .085) * (smoothstep(seconds,.38,1.42)+.53*contact);
       const distance = 3.48 - (shot.highlight ? .67 : .44) * move;
       const opening = shot.lead ? 1-smoothstep(seconds,shot.lead-.47,shot.lead+.04) : 0;
       const half = Math.max(1.34, 1.48 / camera.aspect)*(1.047-.057*move-.19*opening);
-      crew.group.localToWorld(camera.position.set(.27-.4*move, height+.073*(1-move), 4.8 - distance));
-      camera.lookAt(crew.group.localToWorld(aim.set(focus, height, 4.8)));
+      crew.group.localToWorld(camera.position.set(lead*(.27-.4*move), height+.073*(1-move), 4.8 - distance));
+      camera.lookAt(crew.group.localToWorld(aim.set(focus, height+(shot.success?.038:-.049)*contact, 4.8)));
       camera.fov = radToDeg(2 * Math.atan(half / distance));
       restorePose = () => {
         paper?.removeFromParent();

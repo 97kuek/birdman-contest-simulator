@@ -1,4 +1,3 @@
-body.ring-trial #flight-settings #setup-summary :is(#show-ranking,#play-together,#stamps-open) { display:none }
 #flight-mode:not([hidden]) {
   display:flex; padding:3px; border-radius:30px; color:white; background:#06334ade;
   box-shadow:0 0 0 1px #ffffff6b inset;
@@ -11,11 +10,6 @@ body.ring-trial #flight-settings #setup-summary :is(#show-ranking,#play-together
 }
 #flight-mode input:checked + span {background:#83f4da;color:var(--deep)}
 #flight-mode input:focus-visible + span {outline:2px solid white;outline-offset:2px}
-#ring-brief {display:none}
-body.ring-trial #flight-settings #setup-summary {grid-template-columns:1fr 3fr}
-.ring-trial #ring-brief {
-  display:block;text-align:center;color:white;font-weight:700;font-size:clamp(12px,3.5vw,16px);text-wrap:balance;
-}
 @media(max-width:1000px) {
   body #flight-settings #conditions:has(#flight-mode:not([hidden])) {
     display:grid;grid-template-columns:auto 70px;gap:8px 12px;
@@ -34,6 +28,22 @@ body.ring-trial #flight-settings #setup-summary {grid-template-columns:1fr 3fr}
   font-weight:800; color:white; font-variant-numeric:tabular-nums;
   text-shadow:0 1px 4px #003452, 0 0 9px #003452;
 }
+body:not(.ring-trial) .gate-rule {display:none}
+[data-stage=align] #glide-course b {display:none}
+#comparison .record-board[data-gates] #record-detail:empty {display:none}
+/* In a match the pilot card replaces the preflight counter. */
+[data-stage=align] #viewer:has(#turn-name:not([hidden])) #glide-course {
+  top:calc(var(--edge-top) + 119px);
+}
+@media (max-height:560px) {
+  [data-stage=align] #viewer:has(#turn-name:not([hidden])) #glide-course {display:none}
+}
+body #replay-panel #replay-speed {white-space:nowrap;padding:0;font-size:13px}
+#replay-gates:not([hidden]) {display:flex;gap:4px;padding-block:4px}
+#replay-gates button {flex:1;min-width:0;padding:4px 0;min-height:46px;color:white;background:#053852;border:0;border-radius:10px;font:600 11px/1.4 var(--title-face)}
+#replay-gates button[aria-pressed=true] {background:var(--press);color:var(--deep)}
+#replay-gates b {display:block;font-size:13px}
+#replay-gates:not([hidden]) ~ :is(.chart-key,#chart-pilot,#chart-difference,.chart-track) {display:none}
 #glide-course b {
   display:inline-block; background:#073b52ec; font-size:clamp(16px,2vw,21px); line-height:1.3;
   border-left:6px solid #ffb42f; border-radius:4px 20px 20px 4px; padding:5px 15px 5px 10px;
@@ -43,10 +53,7 @@ body.ring-trial #flight-settings #setup-summary {grid-template-columns:1fr 3fr}
 .ring-trial #record-target {color:#ffdc6e}
 .ring-trial #record-detail {font-size:clamp(12px,3.3vw,16px)}
 [data-stage=replay] #glide-course { top:calc(env(safe-area-inset-top) + 56px) }
-@media(max-width:740px), (max-height:540px) {
-  body.ring-trial #comparison .result-actions:has(#share-result[hidden]):not(:has(#redesign:not([hidden]))) #result-replay {grid-column:1 / -1}
-  body.ring-trial #comparison .result-actions:has(#share-result[hidden]):has(#redesign:not([hidden])) :is(#result-replay,#return-to-setup) {grid-column:span 3}
-}
+
 #gate-flash {
   pointer-events:none;position:absolute;inset:0;opacity:0;z-index:2;
   background:repeating-conic-gradient(from 15deg,#fff 0 .55deg,transparent .65deg 16deg,
@@ -54,11 +61,9 @@ body.ring-trial #flight-settings #setup-summary {grid-template-columns:1fr 3fr}
   mask-image:radial-gradient(ellipse closest-side,transparent 65%,black 93%,transparent 110%);
 }
 #comparison .record-board[data-gates] .flight-score {font-variant-numeric:tabular-nums;letter-spacing:.01em}
-#comparison .record-board[data-gates="3"] #result-heading {font-style:italic;letter-spacing:.035em}
-#comparison .record-board[data-gates="3"] #record-detail {display:none}
-#comparison .record-board[data-gates="3"] #record-target {margin-bottom:.5em}
+#comparison .record-board[data-gates][data-highlight="perfect"] #result-heading {font-style:italic;letter-spacing:.035em}
 @media(prefers-reduced-motion:no-preference) {
-  [data-stage=result] #comparison .record-board[data-gates="3"] #result-heading {
+  [data-stage=result] #comparison .record-board[data-gates][data-highlight="perfect"] #result-heading {
     animation:gate-win .48s cubic-bezier(.16,.78,.36,1.35) both;
   }
 }

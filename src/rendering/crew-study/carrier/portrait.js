@@ -204,7 +204,7 @@ export function portrait(base,person=profile(2),far=false) {
         return [x,y,lens(x,y)-.0008];
       },false,s<0),color(skin).multiplyScalar(.45),surface.skin);
     }
-    ranges.push({begin,iris,lid,end,brow,rim,eyeY});
+    ranges.push({begin,iris,lid,end,brow,rim,eyeY,lens});
     if(!far && (accent==='freckles'||person.slot===2))for(const [a,b,r] of [[.081,-.087,.0018],[.091,-.079,.002],[.095,-.087,.0013]])
       add(ellipsoid(s*a,b,front(a,b)-.001,r,r,.001,10),'#bf674e',surface.skin);
   }
@@ -247,12 +247,17 @@ export function portrait(base,person=profile(2),far=false) {
     const lift=step(y,.135,.242);
     sway.setXYZ(i,.021*tip+.005*fore+.004*lift,.012*tip+.006*fore+.005*lift,.008*tip-.002*fore+.013*x*lift);
   }
-  for(const {begin,iris,lid,end,brow,rim,eyeY} of ranges) {
+  for(const {begin,iris,lid,end,brow,rim,eyeY,lens} of ranges) {
     for(let i=begin;i<lid;i++){
-      const x=p.getX(i);
-      blink.setXYZ(i,0,eyeY-p.getY(i),.027);
-      if(i>=iris)look.setXYZ(i,.008,.001,.003*Math.sign(x));
-      smile.setY(i,.18*Math.max(0,-.06-p.getY(i)));
+      const x=p.getX(i),y=p.getY(i);
+      blink.setXYZ(i,0,eyeY-y,.012);
+      // Follow the cornea on each side. A fixed depth offset buries the
+      // outer edge of the iris in the sclera when the gaze shifts.
+      if(i>=iris){
+        const dx=.009;
+        look.setXYZ(i,dx,0,.5*(lens(x+dx,y)-lens(x-dx,y)));
+      }
+      smile.setY(i,.23*Math.max(0,eyeY-.009-y));
     }
     for(let i=lid;i<end;i++){
       const u=(i-lid)%(line+1)*2/line-1;
@@ -260,6 +265,7 @@ export function portrait(base,person=profile(2),far=false) {
       const row=Math.floor((i-lid)/(line+1));
       const y=eyeY+.005*(1-u*u)+.0028*(row-1);
       blink.setXYZ(i,0,y-p.getY(i),front(p.getX(i),y)-.004-p.getZ(i));
+      smile.setY(i,-.0018*(1-u*u));
     }
     for(let i=end;i<brow;i++){
       const x=abs(p.getX(i))-spacing;
@@ -268,7 +274,7 @@ export function portrait(base,person=profile(2),far=false) {
     }
     for(let i=brow;i<rim;i++){
       blink.setZ(i,.014);
-      smile.setY(i,.18*Math.max(0,-.06-p.getY(i)));
+      smile.setY(i,.23*Math.max(0,eyeY-.009-p.getY(i)));
     }
   }
   for(let i=0;i<faceEnd;i++){

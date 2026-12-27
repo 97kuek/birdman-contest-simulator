@@ -3,6 +3,7 @@ import * as THREE from 'three';
 // Scratch vectors keep bone animation allocation-free.
 const axis = new THREE.Vector3(), bend = new THREE.Vector3(), joint = new THREE.Vector3();
 const segment = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
+const flex = new THREE.Quaternion();
 
 function placeBone(mesh, start, end, length) {
   segment.subVectors(end, start);
@@ -28,8 +29,17 @@ function reach(limb, from, to, pole) {
 
 const start = new THREE.Vector3(), pole = new THREE.Vector3(), forward = new THREE.Vector3(0,0,-1);
 
-export function reachHand(arm, torso, target, limitReach = false, hold = 0) {
+// Rotate the clavicle up and slightly forward before solving the elbow.
+// Use the same pivot in both pelvis passes and in the final reach.
+function shoulder(arm, torso, target) {
   start.set(arm.sign * .186, .45, 0).applyMatrix4(torso.matrix);
+  const lift = smoothstep(target.y - start.y, -.12, .42);
+  if (lift) start.set(arm.sign * (.186 - .012*lift), .45 + .052*lift, -.021*lift)
+    .applyMatrix4(torso.matrix);
+}
+
+export function reachHand(arm, torso, target, limitReach = false, hold = 0, clap = 0) {
+  shoulder(arm, torso, target);
   // While approaching a moving grip the hand may still be out of range.
   // Stop at extension instead of lengthening the forearm to meet the target.
   if (limitReach) {
@@ -46,10 +56,10 @@ export function reachHand(arm, torso, target, limitReach = false, hold = 0) {
   }
   // Under an overhead spar the elbows flare out, away from the temples.
   // Blend back to a trailing elbow as the pushers release the aircraft.
-  const lift = hold * THREE.MathUtils.smoothstep(target.y-start.y,.19,.33);
+  const lift = hold * smoothstep(target.y-start.y,.19,.33);
   const relaxed = smoothstep(start.y - target.y, .14, .50);
   pole.set(
-    arm.sign * (.42 - .30 * relaxed + .78 * lift),
+    arm.sign * (.42 - .30 * relaxed + .78 * lift - .72 * clap),
     -1 + .58 * relaxed + .82 * lift,
     .38 + .62 * relaxed - .82 * lift
   );
@@ -65,6 +75,10 @@ export function reachHand(arm, torso, target, limitReach = false, hold = 0) {
     segment.subVectors(arm.lower.position,start).normalize();
     arm.upper.quaternion.setFromUnitVectors(axis.set(arm.sign,0,0),segment);
     arm.upper.rotateZ(arm.sign*Math.PI/2);
+    // Transport the sleeve frame through the bend. Solving each from
+    // world down introduced a half-turn through the elbow overhead.
+    axis.subVectors(target,arm.lower.position).normalize();
+    arm.lower.quaternion.copy(arm.upper.quaternion).premultiply(flex.setFromUnitVectors(segment,axis));
   }
   // Rotate the metacarpals with the forearm as the runner releases the grip.
   segment.subVectors(target, arm.lower.position).normalize();
@@ -177,11 +191,14 @@ export function poseRunner(member, speed, dt, action, progress, weight, slopeAft
   if (carrying) {
     // Let the loaded knee give at footfall. Move the pelvis toward the
     // planted foot before solving the shoulders, elbows and planted soles.
-    const shift = Math.sin(phase * cycle);
-    torso.position.x += .041 * shift * alongZ;
-    torso.position.z -= .041 * shift * alongX;
-    torso.position.y -= (.022 + .019 * hold) * (1 - shift * shift);
-    torso.rotation.z += .066 * shift;
+    // Double support lasts .09 of a stride. Transfer the weight midway
+    // between heel strike and toe-off, in the direction of the planted leg.
+    const shift = Math.sin((phase-.045) * cycle);
+    const sway = (.031 + .022 * hold) * shift;
+    torso.position.x += sway * alongZ;
+    torso.position.z -= sway * alongX;
+    torso.position.y -= (.019 + .024 * hold) * (1 - shift * shift);
+    torso.rotation.z += .054 * shift * -alongZ;
     torso.rotation.x -= .036*hold + .018*Math.sin(2*phase*cycle-.5);
     torso.rotation.y += (.10 - .045 * hold) * Math.cos(phase * cycle);
   }
@@ -204,7 +221,7 @@ export function poseRunner(member, speed, dt, action, progress, weight, slopeAft
     for (let pass = 0; pass < 2; pass++) {
       torso.updateMatrix();
       for (const arm of member.arms) {
-        start.set(arm.sign * .186, .45, 0).applyMatrix4(torso.matrix);
+        shoulder(arm, torso, arm.grip);
         segment.subVectors(arm.grip, start);
         const distance = segment.length();
         const excess = Math.max(0, distance - (arm.length + arm.lowerLength) * .96);
@@ -213,7 +230,7 @@ export function poseRunner(member, speed, dt, action, progress, weight, slopeAft
       torso.position.x = clamp(torso.position.x, -.17, .17);
       // The supporting leg, not the swinging foot, sets pelvic height.
       // Do not follow the raised heel upward when reaching for the spar.
-      const ceiling = carrying ? .832 - .012 * Math.cos(phase * cycle * 2) : .907;
+      const ceiling = carrying ? .832 - .012 * Math.cos((phase-.045) * cycle * 2) : .907;
       torso.position.y = clamp(torso.position.y, .63, ceiling);
       torso.position.z = clamp(torso.position.z, -.22, .16);
     }
@@ -271,7 +288,7 @@ export function poseRunner(member, speed, dt, action, progress, weight, slopeAft
       ? .11 * (1 - smoothstep(step, 0, .16)) - .28 * smoothstep(step, .72, 1)
       : lerp(-.28, .11, smoothstep(swing, .18, .83)) - .24 * Math.sin(cycle * swing) * clearance;
     placeFoot(leg, x, z, planted ? leg.contactYaw - yaw : footYaw, slopeAft, slopeRight,
-      pitch * walking, (.035 * walking + .19 * run) * clearance ** 2);
+      pitch * walking, (carrying ? .068 : .035 * walking + .19 * run) * clearance ** 2);
     start.set(sign * .094, 0, 0).applyMatrix4(torso.matrix);
     const reachLength = leg.length + leg.lowerLength - .002;
     const dx = x - start.x, dz = z - start.z;
@@ -288,7 +305,7 @@ export function poseRunner(member, speed, dt, action, progress, weight, slopeAft
     torso.updateMatrix();
     let lean = 0, pitch = 0, roll = 0;
     for (const arm of member.arms) {
-      start.set(arm.sign * .186, .45, 0).applyMatrix4(torso.matrix);
+      shoulder(arm, torso, arm.grip);
       segment.subVectors(arm.grip, start);
       const excess = segment.length() - arm.length - arm.lowerLength + .005;
       if (excess <= lean) continue;

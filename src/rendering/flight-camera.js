@@ -58,6 +58,7 @@ export function createFlightCamera({
   const eye = new THREE.Vector3(), focus = new THREE.Vector3(), panelBottom = new THREE.Vector3(), panelTop = new THREE.Vector3();
   const horizonUp = new THREE.Vector3(0, 1, 0);
   const world = (x, y, z) => facility.localToWorld(new THREE.Vector3(x, y, z));
+  let defaultRange = 0;
   let attachedZoom = 1, baseLens = pilotFov;
   let viewportAspect = camera.aspect, carCameraMount;
 
@@ -231,7 +232,7 @@ export function createFlightCamera({
     camera.updateMatrixWorld();
   }
 
-  function update(cues, wash, impact, waterShot, approach = 0) {
+  function update(cues, wash, impact, waterShot, approach = 0, gateShot) {
     if (entryBearing != null && waterShot != null && !reduceMotion.matches) return followEntry(waterShot);
     if (mode === 'pilot' && waterContact()) return startLandingCamera();
     const follow = attachedViews.get(mode);
@@ -256,11 +257,21 @@ export function createFlightCamera({
       // A low, wing-level pass on replay. Rebuild it from flight time
       // so scrubbing is reversible. Manual orbit and zoom always win.
       if (replayPass && replaying() && !reduceMotion.matches && cues && !transition) {
-        const sweep=THREE.MathUtils.smoothstep(cues.time,2,12);
-        const angle=.76*sweep, scale=1-.28*sweep;
-        const {x,y,z}=replayPass;
-        camera.position.set((x*Math.cos(angle)+z*Math.sin(angle))*scale,
-          y*(1-.54*sweep),(z*Math.cos(angle)-x*Math.sin(angle))*scale).add(controls.target);
+        if (gateShot) {
+          // Follow the wings from behind and ease around to see the exit.
+          // Reconstruct the same shot when the timeline is scrubbed.
+          const turn = THREE.MathUtils.smoothstep(gateShot.elapsed,-1.5,2.5);
+          const angle = .13 - gateShot.yaw + 2.62*turn;
+          const distance = Math.max(32,(framingSpan+6)/(.68*camera.aspect));
+          camera.position.set(distance*Math.sin(angle),distance*.14,distance*Math.cos(angle));
+          camera.position.transformDirection(facility.matrixWorld).multiplyScalar(distance).add(controls.target);
+        } else {
+          const sweep=THREE.MathUtils.smoothstep(cues.time,2,12);
+          const angle=.76*sweep, scale=1-.28*sweep;
+          const {x,y,z}=replayPass;
+          camera.position.set((x*Math.cos(angle)+z*Math.sin(angle))*scale,
+            y*(1-.54*sweep),(z*Math.cos(angle)-x*Math.sin(angle))*scale).add(controls.target);
+        }
       }
       controls.update();
       protectOrbit();
@@ -328,6 +339,7 @@ export function createFlightCamera({
       }
     }
     update();
+    if (!attached) defaultRange = camera.position.distanceTo(controls.target);
     if (from) {
       transition = { from, start: performance.now(), destinationFov: camera.fov, orbit: attached ? null : captureView() };
       blendView();
@@ -390,6 +402,7 @@ export function createFlightCamera({
     const previousScale = orbitScale;
     orbitScale = overviewScale();
     const factor = orbitScale / previousScale;
+    defaultRange *= factor;
     if (factor === 1) return;
     // Fit the wing span after rotation while retaining the user's orbit and zoom.
     if (transition?.orbit) {
@@ -418,5 +431,10 @@ export function createFlightCamera({
     setView('aircraft');
   }
 
-  return { camera, setSite, setAircraft, view: () => mode, setView, setAspect, update, zoom, startLandingCamera, moveCamera, prepareCrew: cutaway.prepare, showCrew: cutaway.show };
+  function magnification() {
+    if (attachedViews.has(mode)) return 1/attachedZoom;
+    return defaultRange / camera.position.distanceTo(controls.target) || 1;
+  }
+
+  return { camera, magnification, setSite, setAircraft, view: () => mode, setView, setAspect, update, zoom, startLandingCamera, moveCamera, prepareCrew: cutaway.prepare, showCrew: cutaway.show };
 }

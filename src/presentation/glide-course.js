@@ -1,15 +1,15 @@
-import { drawCourseWind, ringsForWeather, ringJudge } from '../domain/glide-rings.js';
+import { courseForecast } from '../application/forecast.js';
+import { ringsForWeather, ringJudge, ringOutcome } from '../domain/glide-rings.js';
 import { byId as $ } from './dom.js';
 import './glide-course.css';
 
 const direction = {high:'上',low:'下',left:'左',right:'右'};
-const part = {body:'胴体',left:'左翼',right:'右翼'};
 const tips = {high:'少し早めに機首を下げよう',low:'手前で少し機首を上げよう',
   left:'早めに右へ向けよう',right:'早めに左へ向けよう'};
 
 function missText(split) {
   const metres = split.error < .1 ? Math.ceil(split.error*100)+' cm' : split.error.toFixed(1)+' m';
-  return part[split.part]+'が'+direction[split.reason]+'に '+metres;
+  return direction[split.reason]+'に '+metres;
 }
 
 export function gateMoment(splits, total, duration) {
@@ -17,10 +17,10 @@ export function gateMoment(splits, total, duration) {
   const number = index < 0 ? splits.length+1 : index+1;
   const missed = splits[index];
   const complete = index < 0 && splits.length === total;
-  const t = missed?.time ?? (complete ? splits.at(-1).t : duration);
+  const t = missed?.t ?? (complete ? splits.at(-1).t : duration);
   const label = complete ? '全通過' : number+'個目　'+(missed ? missText(missed) : '未到達');
-  return {kind:'gate',t,from:Math.max(0,t-3),label,
-    advice:missed ? tips[missed.reason] : ''};
+  return {kind:'gate',index:complete ? total-1 : index,t,from:Math.max(0,t-3),label,
+    advice:missed ? tips[missed.reason] : complete ? '最後の輪　精度 '+splits.at(-1).accuracy+' / 20' : ''};
 }
 
 export function setupGlideCourse(courseMarkers) {
@@ -35,19 +35,21 @@ export function setupGlideCourse(courseMarkers) {
   streaks.id = 'gate-flash';
   streaks.setAttribute('aria-hidden','true');
   $('viewer').append(hud,streaks);
-  // No persistence or ranking submission for the recreational course.
+  // Keep the distance replay history separate. Points use the shared leaderboard.
   const memory = new Map();
   const storage = { getItem: key => memory.get(key), setItem: (key,value) => memory.set(key,value) };
-  let judge, course, weather, offset, approach = 0, moment;
+  let judge, course, weather, approach = 0, moment;
+  const {forecast,wind} = courseForecast();
   function display(splits, sample, replay = false) {
     const {forward,t} = sample;
     const passed = splits.filter(s=>s.pass).length;
-    const label = '通過 ' + passed + ' / ' + course.length;
+    const label = passed + ' / ' + course.length;
     const next = course[splits.length], last = splits.at(-1);
     const all = passed === course.length;
-    const note = next ? 'あと ' + Math.max(0, Math.ceil(next.forward-forward)) + ' m' : '';
-    const flash = last && t-last.t < (replay || all ? 1.9 : 1.15)
-      ? (last.pass ? (all ? 'PERFECT!' : '') : missText(last)) : '';
+    const stretch = Math.floor(judge.stretch(sample));
+    const note = next ? 'あと ' + Math.max(0, Math.ceil(next.forward-forward)) + ' m' : stretch >= 5 ? '最後の輪から '+stretch+' m' : splits.reduce((n,s)=>n+s.points,0)+' 点';
+    const flash = last && t-last.t < (replay || all ? 1.8 : 1.15)
+      ? (last.pass ? (last.accuracy>=16?'ど真ん中！ ':'')+'+'+last.points : missText(last)) : '';
     if (feedback.textContent !== flash) feedback.textContent = flash;
     if (count.textContent !== label) count.textContent = label;
     if (hint.textContent !== note) hint.textContent = note;
@@ -58,54 +60,64 @@ export function setupGlideCourse(courseMarkers) {
     marks.update(sample,splits,weather,motion.matches);
   }
   function score() {
-    return {passed:judge.splits.filter(s=>s.pass).length,total:course.length};
+    return judge.score();
   }
   function result(run) {
     const splits = judge.advance(run.samples);
-    const {passed,total} = score();
-    const perfect = passed===total;
+    const {passed,total,points} = score();
+    const {complete,perfect} = ringOutcome({passed,total,points});
     moment = gateMoment(splits,total,run.duration);
     const board = $('record-board').dataset;
     board.gates = String(passed);
-    board.highlight = perfect ? 'perfect' : '';
+    board.total = String(total);
+    board.highlight = perfect ? 'perfect' : complete ? 'clear' : '';
     board.reaction = passed===total-1 ? 'close' : '';
-    $('result-heading').textContent = perfect ? 'PERFECT!' : '輪くぐり';
-    $('result-value').textContent = passed + ' / ' + total;
-    $('result-unit').hidden = true;
+    $('result-heading').textContent = perfect ? 'PERFECT!' : complete ? '全通過！' : '輪くぐり';
+    $('result-value').textContent = points;
+    $('result-unit').textContent = '点';
+    $('result-unit').hidden = false;
     $('record-target').hidden = false;
-    $('record-target').textContent = '着水距離　' + run.distance.toFixed(2) + ' m';
-    $('record-detail').textContent = perfect ? '' : course.map((_,i) => (i+1) + '  ' +
-      (splits[i] ? splits[i].pass ? '通過' : direction[splits[i].reason]+'に外れた' : '未到達')).join('　');
+    $('record-target').textContent = passed+' / '+total+' 通過　'+run.distance.toFixed(2)+' m';
+    $('record-detail').textContent = complete ? '最後の輪から '+judge.stretch(run.samples.at(-1)).toFixed(1)+' m' : moment.label;
     $('record-official').hidden = true;
-    $('share-result').hidden = $('result-ranking').hidden = true;
+    $('share-result').dataset.text = '輪くぐりで '+passed+' / '+total+' 通過、'+points+' 点！ #びわ湖グライド';
   }
   return {
     group: marks.group,
-    get pending() { return judge && judge.splits.length < course.length; },
     get approach() { return approach; },
     storage: () => storage,
-    wind(mode) {
-      offset = drawCourseWind(mode,offset);
-      return offset;
-    },
-    score,
+    forecast, wind,
+    score, result,
     moment: () => moment,
-    stage(stage, session, record) {
+    inspection() {
+      return course.map((g,i)=>{
+        const s = judge.splits[i];
+        if (!s) return {label:'未到達'};
+        const label = s.pass ? s.points+'点' : direction[s.reason]+'外';
+        const where = (value,positive,negative) => Math.abs(value)<.05 ? '' :
+          (value>0 ? positive : negative)+Math.abs(value).toFixed(1)+' m';
+        const line = [where(s.x,'右','左'),where(s.y,'上','下')].filter(Boolean).join('　');
+        return {label,t:s.t,index:i,kind:'gate',from:Math.max(0,s.t-2.8),
+          description:(i+1)+'個目　'+(s.pass ? line || '中心' : missText(s)),
+          advice:s.pass ? '中心 +'+s.accuracy : tips[s.reason]};
+      });
+    },
+    shot(t,focus) {
+      return focus?.index>=0 ? {elapsed:t-focus.t, yaw:course[focus.index].yaw} : null;
+    },
+    stage(stage, session) {
       marks.group.visible = ['align','countdown','flight','replay'].includes(stage);
       hud.hidden = !marks.group.visible || stage === 'countdown';
       streaks.hidden = stage !== 'flight';
-      if (stage === 'align' || (stage === 'result' && record?.run)) {
-        weather = stage === 'align' ? session.weather : record.run.weather;
+      if (stage === 'align') {
+        weather = session.weather;
         course = ringsForWeather(weather);
         marks.select(course);
-        judge = ringJudge(session.hull.wingTips, course);
-      }
-      if (stage === 'align') {
+        judge = ringJudge(course);
         display([],session.onDeck);
-        hint.textContent = course[0].yaw ? '左へ入り、早めに右へ' :
-          course[2].yaw ? '最後の輪は右へ' : '白い印の間に両翼を';
+        hint.textContent = '';
+        feedback.textContent = course.length===5 ? '左から右へ切り返そう' : course.length===4 ? '後半は右へ' : '輪の中心を狙おう';
       }
-      if (stage === 'result' && record?.run) result(record.run);
     },
     live(samples) {
       const before = judge.splits.length;
@@ -114,7 +126,7 @@ export function setupGlideCourse(courseMarkers) {
         if (!splits[i].pass) continue;
         const {passed,total} = score();
         document.dispatchEvent(new CustomEvent('ring-pass',{detail:{
-          gate:i+1,count:passed,perfect:passed===total,side:Math.sign(course[i].yaw)*.35,
+          gate:i+1,count:passed,perfect:ringOutcome(score()).perfect,side:Math.sign(course[i].yaw)*.35,
         }}));
         if (!motion.matches) continue;
         count.animate([{transform:'scale(1.15)',color:'#ffcc45'}, {transform:'scale(1)'}], {duration:360});

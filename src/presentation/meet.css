@@ -67,19 +67,14 @@ body #flight-settings .identity {
   background:none;border:0;grid-template-columns:48px 1fr 48px;
 }
 body #flight-settings .aircraft-card {
-  display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;align-items:center;text-align:left;
+  display:grid;grid-template-columns:1fr;grid-template-rows:auto auto;align-items:center;text-align:center;
   touch-action:pan-y;user-select:none;-webkit-user-select:none;
   column-gap:14px;filter:drop-shadow(0 2px 5px #06253899);
 }
-body #flight-settings .aircraft-card::before {
-  content:attr(data-series);grid-row:1/3;border-right:2px solid #ffffff87;
-  font:italic 800 clamp(32px,3.4vw,52px)/1 var(--title-face);
-  letter-spacing:-.07em;color:#87ffe4;padding-right:15px;
-}
-body #flight-settings .model-title {grid-column:2;display:flex;flex-direction:row;align-items:center;gap:8px;justify-content:start;flex-wrap:wrap;row-gap:0}
-#aircraft-feature {font:700 clamp(11px,1.05vw,14px)/1.3 var(--title-face);color:#95ffe6;white-space:nowrap}
+
+body #flight-settings .model-title {grid-column:1;display:flex;flex-direction:row;align-items:center;gap:8px;justify-content:center;flex-wrap:wrap;row-gap:0}
 body #flight-settings .model-title h3 {transform:skewX(-8deg);font-weight:850;line-height:1.22;letter-spacing:.01em;font-size:clamp(30px,3vw,44px)}
-body #flight-settings .model-year {grid-column:2;text-wrap:balance;color:white;justify-content:start;font-size:clamp(12px,1.1vw,14px);font-weight:600}
+body #flight-settings .model-year {grid-column:1;text-wrap:balance;color:white;justify-content:center;font-size:clamp(12px,1.1vw,14px);font-weight:600}
 body #flight-settings .aircraft-arrow {
   height:48px;border:0;border-radius:50%;background:white;color:#007f87;box-shadow:var(--rim)
 }
@@ -127,9 +122,6 @@ body #flight-settings #setup-summary button::before {
 #play-together {--cell:66.66667%}
 #stamps-open {--cell:100%}
 body #flight-settings .setup-launch {grid-area:fly;align-items:center;gap:12px;padding:0;min-width:clamp(235px,24vw,370px)}
-body #flight-settings .setup-launch:has(#previous-result:not([hidden])) {grid-template-columns:auto 1fr}
-body #previous-result {grid-column:1;grid-row:1}
-body #flight-settings #input-notice:not([hidden]) {grid-column:1/-1;color:white}
 body #ranking,body dialog.lake-sheet,body #share-dialog,
 body #standings,body #camera-hud-panel,body #designer .design-panel {
   --teal:var(--pool);--bay:var(--pool);--navy:var(--deep);
@@ -137,15 +129,12 @@ body #standings,body #camera-hud-panel,body #designer .design-panel {
   font-family:var(--title-face);box-shadow:0 8px 32px #08263744;
 }
 body #ranking #close-ranking,body :is(dialog.lake-sheet,#share-dialog) .dialog-top button,
-body #comparison .result-actions button:not(.primary),body #previous-result,body #relay-entry fieldset label,
+body #comparison .result-actions button:not(.primary),
 body #replay-panel .transport-button,body #designer header button,body #designer #design-overview {
   color:var(--deep);background:var(--foam);border:0;border-radius:var(--button-radius);box-shadow:var(--rim);
   font-weight:700;text-shadow:none;padding-inline:12px;min-height:var(--tap);
 }
-body #camera-hud-panel button[aria-pressed=true], body #relay-entry fieldset label:has(:checked) {
-  color:white;background:var(--selected);box-shadow:inset 0 -3px 0 var(--sea-mint)
-}
-body #flight-settings #launch:enabled,body #comparison .result-actions button.primary,body #relay-start,
+body #flight-settings #launch:enabled,body #comparison .result-actions button.primary,body #relay-start button,
 body #designer #design-fly,body.flight-lab #align-panel #confirm-heading,
 body #designer .edit-number button,body dialog.workshop-sheet :is(.plan-save,[data-adjust],[data-load]) {
   border:0;border-radius:var(--button-radius);min-height:var(--cta);padding-inline:var(--action-pad,22px);gap:15px;
@@ -197,10 +186,7 @@ body #comparison .result-actions button.primary {padding-inline:22px;font-size:1
 body #comparison:has(#standings:not([hidden]),#new-stamp:not([hidden])) {padding:2px 2px 8px;overflow:auto}
 body #comparison #standings {margin-top:10px;padding:8px 14px;border-radius:16px}
 body #standings>strong {color:var(--deep);letter-spacing:.1em}
-body #standings[data-final=true]>strong {font-size:23px}
-#standings[data-final=true] div[data-place="1"] {padding-block:7px;background:linear-gradient(90deg,#fff4bb,#ffe276)}
-#standings[data-final=true] div[data-place="1"] .portrait {width:54px}
-#standings[data-final=true] div[data-place="1"] b {color:#825300}
+body #standings[data-final=true]>strong {font-size:18px;padding:6px 0}
 body #turn-name {box-shadow:var(--rim);border:2px solid #fff;background:var(--foam)}
 #turn-name small {display:block;color:#16456a;font-weight:700;font-size:12px}
 #turn-name[data-final=true] {background:var(--press)}
@@ -220,10 +206,8 @@ body #ranking #ranking-class,body #stamp-count {color:white}
 body :is(dialog.lake-sheet,#share-dialog) .dialog-top h2 {color:white;margin:0;font-weight:600}
 body #stamp-collection b {font-weight:600}
 body #pilot-roster input {border-color:#bbdfed}
-body #pilot-roster label {gap:14px}
 body #relay-conditions {font-size:15px;text-align:center}
-body #relay-entry fieldset {gap:8px}
-body #relay-entry fieldset label {line-height:40px}
+body #relay-start button {--action-pad:0;font-size:clamp(13px,4vw,16px);letter-spacing:0}
 body #relay-entry p {margin:17px auto 14px;font-weight:500;text-wrap:balance}
 body #relay-start {margin-bottom:4px}
 body #replay-panel {background:linear-gradient(115deg,#004e71f5,#006b78ee);border-radius:22px;padding:4px 16px 8px;box-shadow:0 0 0 2px #ffffffdb,var(--rim)}
@@ -270,8 +254,6 @@ body #comparison .result-actions {flex-wrap:wrap}
   body #comparison .result-actions button {min-width:0}
   body #comparison .result-actions:has(#redesign:not([hidden])) #redesign {grid-column:span 2}
 }
-body #flight-settings:has(#previous-result:not([hidden])) #launch {padding-inline:15px;letter-spacing:0;font-size:15px}
-body #flight-settings:has(#previous-result:not([hidden])) #launch::after {display:none}
 @media (max-width:1050px) {
   body #flight-settings {--inset:max(18px,var(--edge-left),var(--edge-right))}
   body #flight-settings #setup-summary {gap:12px}
@@ -296,7 +278,7 @@ body #flight-settings:has(#previous-result:not([hidden])) #launch::after {displa
   body #flight-settings .identity {justify-self:center;width:min(100%,340px);gap:9px;grid-template-columns:44px minmax(0,1fr) 44px}
   body #flight-settings .aircraft-arrow {height:44px}
   body #flight-settings .aircraft-card {justify-self:center;column-gap:10px}
-  body #flight-settings .aircraft-card::before {padding-right:10px;font-size:30px}
+
   body #flight-settings .model-title h3 {font-size:clamp(23px,7vw,29px)}
   body #flight-settings .model-title {gap:5px;row-gap:0}
   body #flight-settings .model-year {font-size:clamp(11px,3.15vw,12px)}
@@ -317,16 +299,14 @@ body #flight-settings:has(#previous-result:not([hidden])) #launch::after {displa
 @media (max-width:355px),(max-height:630px) and (max-width:740px) {
   body #flight-settings {gap:11px}
   body #flight-settings::after {top:-6px}
-  body #flight-settings .aircraft-card::before {display:none}
+
   body #flight-settings .aircraft-card {display:block;text-align:center}
   body #flight-settings .model-title {align-items:center}
   body #flight-settings .model-year,body #flight-settings .model-title {justify-content:center}
   body #flight-settings #setup-summary button {font-size:clamp(10px,3.4vw,12px)}
   body #flight-settings #setup-summary button::before {width:33px;height:33px;border-width:4px}
   body #flight-settings #conditions {margin-bottom:3px}
-  body #flight-settings:has(#previous-result:not([hidden])) #launch {font-size:13px;padding-inline:7px}
   body #comparison #standings {padding:4px 7px}
-  body #standings[data-final=true] div[data-place="1"] .portrait {width:33px}
   body #replay-panel .chart-key {font-size:10px}
 }
 @media (orientation:landscape) and (max-width:740px) {
@@ -386,23 +366,18 @@ body #align-panel .heading-tape {background:#006280df;border-radius:32px;padding
 body #align-panel .heading-tape .azimuth button {text-shadow:none}
 body[data-stage=result] .brand {display:none}
 
+/* With two stock planes both arrows used to choose the same aircraft. */
+body #flight-settings .identity:has(#aircraft-prev[hidden]) .aircraft-card {grid-column:2}
+body #flight-settings .identity:has(#aircraft-prev[hidden]) #aircraft-next {grid-column:3}
+body #comparison .result-actions :is(#retry,#return-to-setup) {min-height:48px}
 /* Secondary actions share one quiet silhouette and one close target. */
 body #sound-options h2 {display:flex;align-items:center;gap:8px;padding-block:5px;min-height:54px}
 body #sound-options h2 button {margin-left:auto;background:white;color:var(--deep);width:44px;height:44px;border-radius:50%;font-size:23px;padding:0;box-shadow:var(--rim)}
 body #stamp-goal {margin:12px 0 2px;font-weight:700;color:var(--pool);text-align:center;font-size:14px}
 body #stamp-book #stamp-collection li.next-seal {border-bottom:3px solid var(--pool)}
 body #stamp-book #stamp-collection li.new-seal {background:#fff0b5;border-radius:18px}
-body #comparison .result-actions:has(#redesign:not([hidden])) #redesign {
-  order:-1;background:var(--foam);color:var(--deep);box-shadow:var(--rim);font-size:15px;min-height:48px;
-}
-body #comparison .result-actions:has(#redesign:not([hidden])) #retry {order:-2}
-body #comparison .result-actions:has(#redesign:not([hidden])) #return-to-setup {
-  background:#05374dd9;color:white;box-shadow:none;min-height:48px;padding-inline:2px;font-size:clamp(13px,3.9vw,16px);
-}
 @media(max-width:740px) {
   body #comparison .result-actions:has(#result-ranking[hidden]):not(:has(#redesign:not([hidden]))) :is(#result-replay,#share-result) {grid-column:span 3}
-  body #comparison .result-actions:has(#redesign:not([hidden])) #redesign {grid-column:span 3}
-  body #comparison .result-actions:has(#redesign:not([hidden])) #return-to-setup {grid-column:span 2}
   body #comparison #record-detail {font-size:clamp(11px,3.25vw,14px);text-wrap:balance}
   body #comparison #record-official {font-size:clamp(12px,3.6vw,15px)}
 }

@@ -179,8 +179,37 @@ test('滑空機の手元計器は機首基準の風を描き、離台後も巡�
   draw({t:1,verticalSpeed:-.2,bank:.35});
   assert.equal(display.instruments.stable,false);
   assert.equal(draw({heading:Math.PI/2})[0],'左から');
-  assert.deepEqual(draw({t:1,distance:10.3,verticalSpeed:-.4}),['飛距離  10 m','速さ m/s','10.0','高さ m','6.0']);
-  assert.deepEqual(draw({t:1.1,distance:11,verticalSpeed:.5}),['飛距離  11 m','速さ m/s','10.0','高さ m','6.0']);
+  assert.deepEqual(draw({t:1,distance:10.3,verticalSpeed:-.4}),['10 m','向かい風 1.2 m/s','速さ m/s','10.0','高さ m','6.0']);
+  assert.deepEqual(draw({t:1.1,distance:11,verticalSpeed:.5}),['11 m','向かい風 1.2 m/s','速さ m/s','10.0','高さ m','6.0']);
+});
+
+test('滑空時は機体基準の風・鉛直風を読み、巻き戻しと着水に追従する', t => {
+  let spoken, arrow;
+  const labels = [];
+  const ctx = new Proxy({fillText: text=>labels.push(text),rotate: angle=>{arrow=angle;},
+    createLinearGradient:()=>({addColorStop(){}})}, {get:(target,key)=>target[key]??(()=>{})});
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  t.after(()=>{delete globalThis.document;});
+  const display=createCockpitDisplay(createQx25Aircraft(),{aircraftId:'qx25',weather:()=> 'head',
+    describe:value=>{spoken=value;}});
+  const draw=sample=>{
+    labels.length=0;
+    display.update({t:5,heading:.68,speed:10,bottomHeight:.9,tailDistance:87.4,distance:92,
+      crosswind:1.1,headwind:0,updraft:.1,groundFactor:.48,...sample});
+    display.face.onBeforeRender();
+    return [...labels];
+  };
+  assert.deepEqual(draw({}).slice(0,2),['87 m','右横 1.1 m/s']);
+  assert.equal(arrow,-Math.PI/2);
+  assert.ok(!labels.includes('水面効果'));
+  assert.match(spoken,/上昇気流/);
+  draw({updraft:-.1});
+  assert.match(spoken,/下降気流/);
+  draw({crosswind:-1.1,groundFactor:.65});
+  assert.equal(arrow,Math.PI/2);
+  assert.match(spoken,/左横/);
+  assert.ok(!draw({t:1,groundFactor:.92}).includes('水面効果'));
+  assert.ok(!draw({bottomHeight:0}).includes('水面効果'));
 });
 
 test('水面1 mの水平飛行は静かに保ち、降下時だけ計器と警報音が同時に切り替わる', t => {

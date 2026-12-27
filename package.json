@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
+    "test:visual": "node --test analysis/visual/compare.test.js && npm run build && node analysis/visual/run.js",
     "start": "vite --host 127.0.0.1",
     "build": "vite build"
   },

@@ -5,7 +5,7 @@ import { glideSkills, openingGain } from '../src/application/glide-skills.js';
 import { createChaseCourse } from '../src/rendering/chase-course.js';
 
 test('一人目の記録と逆転、同点の境界は1cm',()=>{
-  const match=lakeMatch(['A','B']);
+  const match=lakeMatch(['A','B','C','D']);
   const call=distance=>{
     const player=match.submit(distance);
     return matchCall(player,match.pilots.filter(p=>p!==player));
@@ -14,7 +14,7 @@ test('一人目の記録と逆転、同点の境界は1cm',()=>{
   assert.equal(turnGoal(match),'24.01 m で逆転');
   assert.equal(call(24).text,'同点で首位！');
   assert.equal(call(24.01).lead,true);
-  assert.equal(call(0).text,'逆転まで 0.02 m');
+  assert.equal(call(0).text,'首位まで 24.01 m');
 });
 
 test('引き起こしと安定巡航には操作が必要で、巡航の判定は失速すると途切れる',()=>{

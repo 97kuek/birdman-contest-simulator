@@ -1,9 +1,18 @@
+import { ringOutcome } from '../domain/glide-rings.js';
 import { skies } from './forecast.js';
 import { metres, toCm } from './marks.js';
 import { GLIDER_RECORDS } from './flight-records.js';
 
 const bookKey = 'birdman.stamps.1';
-export const stamps = [
+const ringStamps = [
+  ['ringFirst','輪くぐり','初めて輪を通過'],
+  ['center','ど真ん中','中心点が16点以上'],
+  ['surface','水切り','最後の輪から低空で40 m'],
+  ['ring-easy','銅の輪','初級で全通過'],
+  ['ring-normal','銀の輪','中級で全通過'],
+  ['ring-hard','金の輪','上級で全通過'],
+];
+const distanceStamps = [
   ['first','初フライト','初めて飛ぶ'],
   ['hundred','湖へ','100 m'],
   ['two','湖を渡る風','200 m'],
@@ -21,9 +30,17 @@ export const stamps = [
   ['improve','腕試し','同じ自作機のベストを操縦で50 m更新'],
 ];
 
+export const stamps = [...distanceStamps,...ringStamps];
+export function albumFor(activity) {
+  return activity === 'rings' ? [...ringStamps,...distanceStamps] : stamps;
+}
 // Prefer a goal that can actually be earned on the next flight.
-export function nextStamp(owned,{aircraftId,weather}) {
+export function nextStamp(owned,{aircraftId,weather,activity}) {
   const [sky,difficulty]=weather.split('-');
+  if (activity==='rings') {
+    const id=['ringFirst','center','ring-'+difficulty,'surface'].find(key=>!owned.has(key));
+    return stamps.find(item=>item[0]===id);
+  }
   const sequence=['first','hundred','two'];
   if(sky==='rain') sequence.push('storm');
   if(sky==='night') sequence.push('night');
@@ -46,10 +63,17 @@ function skimming(samples) {
   return false;
 }
 
-export function earnedStamps({ distance, weather, aircraftId, samples = [] },trial,skills) {
+export function earnedStamps({ distance, weather, aircraftId, samples = [] },trial,skills,gates) {
   if (aircraftId === 'ren' || !Number.isFinite(distance) || distance < 0) return [];
   const cm = toCm(distance);
   const [sky, difficulty] = weather.split('-');
+  if (gates) {
+    const earned = gates.passed ? ['ringFirst'] : [];
+    if (gates.centers) earned.push('center');
+    if (gates.skim>=40) earned.push('surface');
+    if (gates.passed===gates.total) earned.push('ring-'+difficulty);
+    return earned;
+  }
   const earned = ['first'];
   for (const [i,id] of ['hundred','two','three','four'].entries()) if (cm >= (i+1)*10000) earned.push(id);
   if (aircraftId === 'custom') {
@@ -89,9 +113,9 @@ export function stampBook(storage, records) {
   }
   return {
     owned,
-    record(flight,trial,skills) {
+    record(flight,trial,skills,gates) {
       merge();
-      const fresh = earnedStamps(flight,trial,skills).filter(id => !owned.has(id));
+      const fresh = earnedStamps(flight,trial,skills,gates).filter(id => !owned.has(id));
       if (fresh.length) {
         fresh.forEach(id => owned.add(id));
         try { storage().setItem(bookKey,JSON.stringify([...owned])); } catch { /* In-memory album */ }
@@ -101,50 +125,45 @@ export function stampBook(storage, records) {
   };
 }
 
-// One device, three alternating attempts each. A void flight uses a turn,
-// but unlike a valid 0.00 m it cannot win or set a personal record.
-export function matchCall(pilot, others) {
-  const mark = pilot.marks.at(-1);
+// One flight each. A void turn is distinct from a valid zero.
+const points = mark => mark==null ? '—' : mark+' 点';
+export function matchCall(pilot, others, format = metres) {
+  const {mark} = pilot;
   if (mark == null) return {text:'記録なし'};
-  const rival = Math.max(-1,...others.map(p=>p.best ?? -1));
-  const prior = Math.max(-1,...pilot.marks.slice(0,-1).map(v=>v ?? -1));
-  if (rival < 0) return {text:prior < 0 ? '最初の記録' : mark > prior ? '自己ベスト！' : '記録あり'};
-  if (mark > rival && prior <= rival) return {text:prior<0 ? '単独首位！' : '逆転！',lead:true};
-  if (mark === rival && prior <= rival) return {text:'同点で首位！'};
-  if (pilot.best > rival) return {text:mark>prior ? 'リードを広げた！' : '首位をキープ'};
-  if (pilot.best === rival) return {text:'同点で首位'};
-  return {text:'逆転まで '+metres(rival-pilot.best+1)};
+  const rival = Math.max(-1,...others.map(p=>p.mark ?? -1));
+  if (rival < 0) return {text:'最初の記録'};
+  if (mark > rival) return {text:'逆転！',lead:true};
+  if (mark === rival) return {text:'同点で首位！'};
+  return {text:'首位まで '+format(rival-mark)};
 }
 
 export function turnGoal(match) {
-  const rival = Math.max(-1,...match.pilots.filter(p=>p!==match.current).map(p=>p.best ?? -1));
-  if (rival < 0) return '';
-  if (match.current.best > rival) return '首位　'+metres(match.current.best);
-  return metres(rival+1)+' で逆転';
+  const rival = Math.max(-1,...match.pilots.map(p=>p.mark ?? -1));
+  return rival < 0 ? '' : match.format(rival+1)+' で逆転';
 }
 
-export function lakeMatch(names) {
+export function lakeMatch(names,rings=false) {
   if (![2,3,4].includes(names.length)) throw new RangeError('2–4 pilots');
-  const pilots = names.map((name,id) => ({ name:name.trim() || (id+1)+'P', id, marks:[], best:null }));
+  const pilots = names.map((name,id) => ({name:name.trim() || (id+1)+'P',id,mark:null}));
   let turn = 0;
   return {
-    pilots,
-    get current() { return pilots[turn % pilots.length]; },
-    get round() { return Math.floor(turn / pilots.length) + 1; },
-    get done() { return turn === pilots.length * 3; },
-    get leader() { return Math.max(...pilots.map(p => p.best ?? 0)) / 100; },
-    submit(distance) {
+    pilots, rings, format:rings ? points : metres,
+    get current() { return pilots[turn]; },
+    get lastWon() {
+      const mark=pilots[turn-1]?.mark;
+      return mark!=null && pilots.every(p=>p.mark==null || mark>=p.mark);
+    },
+    get done() { return turn === pilots.length; },
+    get leader() { return Math.max(...pilots.map(p => p.mark ?? 0)) / (rings ? 1 : 100); },
+    submit(value) {
       if (this.done) throw new Error('Match is complete');
-      const cm = Number.isFinite(distance) && distance >= 0 ? toCm(distance) : null;
-      const pilot = this.current;
-      pilot.marks.push(cm);
-      if (cm !== null) pilot.best = Math.max(pilot.best ?? 0, cm);
-      turn++;
+      const pilot = pilots[turn++];
+      pilot.mark = Number.isFinite(value) && value >= 0 ? (rings ? value : toCm(value)) : null;
       return pilot;
     },
     standings() {
-      return [...pilots].sort((a,b) => (b.best ?? -1) - (a.best ?? -1)).map(p => ({
-        ...p, place:p.best == null ? null : 1 + pilots.filter(other => other.best > p.best).length,
+      return [...pilots].sort((a,b) => (b.mark ?? -1) - (a.mark ?? -1)).map(p => ({
+        ...p, place:p.mark == null ? null : 1 + pilots.filter(other => (other.mark ?? -1) > p.mark).length,
       }));
     },
   };
@@ -153,10 +172,10 @@ export function lakeMatch(names) {
 export function landingBeat(score, motion, pilot) {
   if (score?.gates) {
     const {passed, total} = score.gates;
-    const perfect = passed === total;
-    return {success:perfect, highlight:perfect, close:passed === total-1,
-      hold:motion && pilot ? .78 : 0, duration:motion ? (perfect ? 3.1 : 2.15) : 1.5,
-      lead:motion && perfect ? .92 : 0};
+    const {complete,perfect}=ringOutcome(score.gates);
+    return {success:complete, highlight:complete, perfect, close:passed === total-1,
+      hold:motion && pilot ? .78 : 0, duration:motion ? (perfect ? 3.75 : complete ? 3.1 : 2.15) : 1.5,
+      lead:motion && complete ? .92 : 0};
   }
   const metres = Number(score?.metres);
   const highlight = Boolean(score?.official || score?.trial?.improvement>0 || score?.personal === 'improved');

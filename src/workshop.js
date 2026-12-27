@@ -1,4 +1,4 @@
-import { designTrials } from './application/design-trials.js';
+import { designTrials, trialClass } from './application/design-trials.js';
 import { gliderPlans, sharedGlider } from './application/glider-plans.js';
 import { trainerModel } from './rendering/trainer-model.js';
 import { createTransport } from './rendering/transport.js';
@@ -39,7 +39,12 @@ export function setupWorkshop(syncPause,facility,crewModel,host) {
     transport,
     hasSharedDesign:!!shared,
     openSharedDesign() { if (shared) editor.openDraft(shared); },
-    record(summary) {
+    record(summary,points,wind) {
+      if (points!=null) {
+        const run={...summary,points,weather:trialClass(summary.weather,wind)};
+        plans.record(design,run);
+        return trials.record(design,run);
+      }
       const prior=plans.best(design,summary.weather);
       plans.record(design,summary);
       const trial=trials.record(design,summary);

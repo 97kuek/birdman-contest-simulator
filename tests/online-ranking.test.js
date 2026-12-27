@@ -114,3 +114,29 @@ test('朝と夕方の記録は同じ機体・同じ難易度でも別に集計�
     assert.deepEqual((await result.json()).rows.map(r=>r.cm),[21000]);
   }
 });
+
+test('輪くぐりの点数は距離と別集計。難易度を超えた点と版違いを棄却',async t=>{
+  const send=fixture(t,false);
+  const post=(points,level='easy',version='glide-v1')=>send('qx25&mode=rings',points,'','day-'+level,undefined,undefined,version);
+  for(const invalid of [0,99,121,361,400,234.5]) assert.equal((await post(invalid)).status,400);
+  assert.equal((await post(330,'easy','v1')).status,400);
+  assert.equal((await post(600,'hard')).status,200);
+  await post(235);
+  const result=await (await post(350)).json();
+  assert.deepEqual(result.rows.map(row=>row.points),[350,235]);
+  assert.deepEqual((await (await send('qx25')).json()).rows,[]);
+});
+
+test('同じ機体と難度でも異なる風と旧版の混合記録を分離する',async t=>{
+  const send=fixture(t,false);
+  const rank=(wind,points)=>send('qx25&mode=rings'+(wind==null?'':'&wind='+wind),points,'','day-hard',undefined,undefined,'glide-v1');
+  await rank(null,501);
+  await rank(1,550);
+  await rank(2,575);
+  for(const wind of [0,'',8,-1,1.5,'01']) assert.equal((await rank(wind,500)).status,400);
+  for(const [wind,score] of [[1,550],[2,575],[null,501]]) {
+    const data=await (await rank(wind)).json();
+    assert.deepEqual(data.rows.map(row=>row.points),[score]);
+  }
+  assert.equal((await send('ryukai&wind=1')).status,400);
+});

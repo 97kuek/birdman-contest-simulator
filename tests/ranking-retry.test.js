@@ -31,4 +31,15 @@ test('ランキングの読込に失敗しても端末記録と公開の選択�
   assert.equal(get('publish-score').hidden,false);
   assert.match(get('submit-ranking').textContent,/87\.66 m/);
   assert.deepEqual(requests,Array(2).fill(['?aircraft=qx25&weather=night-normal','GET']));
+  game.configure({aircraftId:'qx25',weather:'day-normal',activity:'rings',launch:{}});
+  game.record(450,0);
+  await button.onclick({currentTarget:button});
+  assert.match(get('submit-ranking').textContent,/450 点/);
+  assert.deepEqual(requests.at(-1),['?aircraft=qx25&weather=day-normal&mode=rings','GET']);
+  game.configure({aircraftId:'custom',weather:'day-normal',activity:'rings',launch:{}});
+  game.record(433,0);
+  await button.onclick({currentTarget:get('show-ranking')});
+  assert.equal(requests.length,3);
+  assert.equal(get('ranking-empty').hidden,true);
+  assert.equal(get('publish-score').hidden,true);
 });

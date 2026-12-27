@@ -3,39 +3,7 @@ import { menuEffects, soundBank } from './sound-assets.js';
 import { byId } from './dom.js';
 import { resultSound, teamSound } from './team-sound.js';
 
-// Read pre-action button state in the capture phase. Checkboxes already
-// reflect the new value at this point. Keep continuous controls silent.
-export function menuCue(button) {
-  const { id, dataset, type, checked } = button;
-  if (button.disabled || button.closest('#confirm-heading, #touch-controls, #pedal-controls, [type=range]') ||
-      (button.tagName === 'INPUT' && type !== 'checkbox')) return null;
-  if (type === 'checkbox') return ['plip', .28, checked ? 1.32 : .78];
-  switch (id) {
-    case 'launch': case 'relay-start': case 'design-fly': case 'retry': case 'next-course':
-      return ['launch', .48, 1];
-    case 'aircraft-prev': case 'aircraft-next':
-      return id === 'aircraft-prev' ? ['plip', .44, .94, -.53] : ['plip', .44, 1.12, .53];
-    case 'result-replay': return ['swish', .62, .77, .5];
-    case 'replay-close': return ['swish', .48, 1.12, -.5];
-    case 'replay-play': return ['plip', .29, dataset.state === 'pause' ? .76 : 1.23];
-    case 'zoom-in': case 'zoom-out': return ['switch', .24, id === 'zoom-in' ? 1.2 : .84];
-    case 'camera-reset': case 'chart-switch': return ['swish', .38, 1.32];
-    case 'camera-hud-toggle': return ['plip', .31, button.getAttribute('aria-expanded') === 'true' ? .73 : 1.18];
-    case 'return-to-setup': case 'design-close': case 'design-undo': case 'design-overview':
-      return ['plip', .32, .73];
-    case 'sound-settings': return ['plip', .31, button.popoverTargetElement?.matches(':popover-open') ? .73 : 1.18];
-    case 'design-state': case 'redesign':return ['swish', .36, 1.08];
-    case 'design-plus': return ['switch', .19, 1.34];
-    case 'design-less': return ['switch', .19, .87];
-    case 'design-trim': return null;
-  }
-  if (dataset.part) return ['plip', .25, {wing:1.08,body:.95,tail:1.27}[dataset.part]];
-  if (dataset.key) return ['swish',.19,1.27];
-  if (dataset.view) return ['swish', .45, 1.15];
-  if (button.matches('[data-close], .dialog-top button')) return ['plip', .32, .73];
-  if (button.matches('[aria-haspopup=dialog]')) return ['plip', .32, 1.18];
-  return ['switch', .32, 1];
-}
+import { menuCue, menuSounds } from './menu-cues.js';
 
 // The menu mix stays independent of the aircraft's instrument and wind buses.
 export function setupMenuSound() {
@@ -53,7 +21,7 @@ export function setupMenuSound() {
   } catch { /* Use the switches for this visit. */ }
 
   let load;
-  let context, team, volume, musicFor, lastStage, lastClick = -Infinity;
+  let context, team, volume, musicFor, lastStage;
   let airborne = false, cheer, starter, musicReturn = 0;
   // Sprites are tied to the simulation cues, so a paused countdown never
   // answers the next wing or plays the team through a retry.
@@ -179,26 +147,15 @@ export function setupMenuSound() {
     }
     source.start(0,name === 'departure' ? .5 : 0);
   }
-  // A soft pointer tick after the first gesture, never on touch or while flying.
-  let lastHover = -Infinity;
-  const focusTick = event => {
-    if (!context || (event.type==='pointerover' && event.pointerType!=='mouse')) return;
-    const target = event.target.closest?.('#flight-settings button, .result-actions button, .lake-sheet button, .lake-sheet label');
-    if (!target || target.disabled || target.contains(event.relatedTarget)) return;
-    const now = performance.now();
-    if (now-lastHover<130 || now-lastClick<180) return;
-    lastHover = now;
-    cue('plip',.092,1.52);
-  };
-  document.addEventListener('pointerover',focusTick);
-  document.addEventListener('focusin',event=>{
-    if (event.target.matches?.(':focus-visible')) focusTick(event);
-  });
-  function press(target) {
-    if (performance.now() - lastClick < 55) return;
-    const sound = menuCue(target);
+  // One sound per action. Buttons report pre-click state, native inputs
+  // report the committed change (including label taps and keyboard input).
+  let lastAction, lastTime = -Infinity;
+  function respond(sound) {
     if (!sound) return;
-    lastClick = performance.now();
+    const now = performance.now();
+    if (lastAction === sound && now - lastTime < 55) return;
+    lastAction = sound;
+    lastTime = now;
     cue(...sound);
   }
   // Preload when ready. Some browsers require pointerup (touch) or a
@@ -228,6 +185,7 @@ export function setupMenuSound() {
       const step=detail==='best'?5:Number(detail)/100;
       cue('wind-pass',.22+.045*step,.78+.11*step,step%2?.52:-.52);
     }
+    if (detail==='best') cue('confirm',.4,1.24);
     if (detail==='flare') cue('plip',.33,1.47);
     if (detail==='clean') cue('swish', .35, 1.35, -.55);
     if (detail==='steady') cue('plip', .23, 1.17);
@@ -235,8 +193,8 @@ export function setupMenuSound() {
     if (detail==='near') shout('team',[10.35,1.93,.98,-.38],'flight',.23);
   });
   document.addEventListener('click', event => {
-    const target = event.target.closest('button, summary, input');
-    if (target) press(target);
+    const target = event.target.closest('button, summary');
+    if (target) respond(menuCue(target));
   }, true);
   music.onchange = effects.onchange = () => {
     try { localStorage.setItem(preference, JSON.stringify({ music: music.checked, effects: effects.checked })); }
@@ -244,15 +202,12 @@ export function setupMenuSound() {
     unlock();
     refresh();
   };
-  document.addEventListener('design-sound',({detail})=>{
-    if (detail==='balanced') cue('confirm',.45,1.18);
-    else cue('switch',.24,detail==='extend'?1.28:.81);
-  });
+  document.addEventListener('change', ({target}) => {
+    if (target.matches('input, select')) respond(menuCue(target));
+  }, true);
+  document.addEventListener('design-sound',({detail}) => respond(menuSounds[detail]));
+  document.addEventListener('design-launch', () => respond(menuSounds.start));
   document.addEventListener('flight-confirm', () => cue('confirm', .23, 1.16));
-  byId('flight-mode')?.addEventListener('change', () => cue('switch',.32,1.05));
-  byId('difficulty').addEventListener('change', event => {
-    cue('plip', .35, 1 + event.target.selectedIndex * .16);
-  });
   document.addEventListener('ring-pass', ({ detail }) => {
     if (detail?.gate && live()) {
       cue('wind-pass', .52, .91+.11*detail.gate, detail.side);

@@ -46,21 +46,26 @@ export function addTreeCrowns(group, phone) {
     return mesh;
   });
   let cursor=0;
-  const matrix=new Matrix4(), tint=new Color();
+  const matrix=new Matrix4(), tint=new Color(), neutral=new Color();
   function plant(i,j,k) {
     const mix = axis => (p[axis](i)+p[axis](j)+p[axis](k))/3;
     const x=mix('getX'), y=mix('getY'), z=mix('getZ');
     if (y<14) return;
+    // Beyond the first ridge the solid canopy carries the colour.
+    // Fade out individual cut-outs in favour of broad overlapping clumps.
+    const range=Math.min(1,Math.max(0,(Math.hypot(x,z)-440)/1350));
+    if(random()<range*(i===j?.57:.94))return;
     const species=cursor++ % 4;
-    const radius=(phone?5:4)+random()*3.7;
-    const height=radius*(species===2?1.52:1.12);
+    const radius=((phone?5:4)+random()*3.7)*(1+.63*range);
+    const height=radius*(species===2?1.52:1.12)*(1-.36*range);
     const yaw=Math.atan2(-x,-z)+(random()-.5)*.96;
     matrix.makeRotationY(yaw).scale({x:radius*2,y:height*2,z:1});
     matrix.setPosition(x,y-height*.24,z);
     const sun=Math.max(0,normal.getY(i)*.55 - normal.getX(i)*.87 - normal.getZ(i)*.2);
     // Cool shade and warm sun, without the old blue cast on every crown.
-    const lit=Math.min(1,sun), light=.9+random()*.2;
+    const lit=Math.min(1,sun), light=.95+random()*.1;
     tint.setRGB((.8+.3*lit)*light,(.88+.17*lit)*light,(1-.08*lit)*light);
+    tint.lerp(neutral,range*.56);
     const trees = instances[species];
     trees.setMatrixAt(trees.count,matrix);
     trees.setColorAt(trees.count++,tint);

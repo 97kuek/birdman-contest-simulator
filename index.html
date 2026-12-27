@@ -55,10 +55,10 @@
   </header>
   <div id="sound-options" popover aria-label="設定">
     <h2>設定 <small id="pause-note">一時停止中</small><button popovertarget="sound-options" popovertargetaction="hide" aria-label="設定を閉じる">×</button></h2>
-    <label><input id="menu-music" type="checkbox" checked><span>BGM<small>準備から離台までと結果画面で再生</small></span></label>
+    <label><input id="menu-music" type="checkbox" checked><span>BGM</span></label>
     <label><input id="menu-effects" type="checkbox" checked><span>操作音・歓声・実況</span></label>
     <label><input id="instrument-audio" type="checkbox" checked><span>計器の電子音<small>速度のずれ・失速・低高度をお知らせ</small></span></label>
-    <label><input id="environment-audio" type="checkbox" checked><span>環境音・効果音<small><span id="ambient-description">波、風切り音、助走、着水、追走艇</span></small></span></label>
+    <label><input id="environment-audio" type="checkbox" checked><span>環境音<small><span id="ambient-description">波、風切り音、助走、着水、追走艇</span></small></span></label>
     <details class="key-guide">
       <summary>キーボード操作</summary>
       <dl>
@@ -75,11 +75,8 @@
       </dl>
     </details>
     <div id="mobile-input-settings" hidden>
-      <label for="input-mode">操縦方法 <select id="input-mode"><option value="tilt">ジャイロ</option><option value="touch">タッチ</option></select></label>
-      <small>発進時の持ち方が水平です。手前に起こすと機首上げ、左右に傾けると旋回。</small>
       <label><input type="checkbox" id="show-arrows">操縦席に方向ボタンを表示</label>
       <small>小さく動かすと微調整。指を離すと中立に戻ります。</small>
-      <small id="sensor-status" role="status"></small>
     </div>
     <button id="open-sources" aria-haspopup="dialog">機体の資料・出典</button>
   </div>
@@ -103,16 +100,15 @@
   <dialog id="relay" class="lake-sheet" aria-labelledby="relay-title">
     <div class="dialog-top"><h2 id="relay-title">みんなで対戦</h2><button aria-label="閉じる"><i data-icon="close"></i></button></div>
     <p id="relay-conditions"></p>
-    <form id="relay-entry">
-      <fieldset><legend>人数</legend>
-        <label><input type="radio" name="count" value="2" checked>2人</label>
-        <label><input type="radio" name="count" value="3">3人</label>
-        <label><input type="radio" name="count" value="4">4人</label>
-      </fieldset>
-      <div id="pilot-roster"></div>
-      <p>交代で3回ずつ。最長記録で勝負！</p>
-      <button id="relay-start" type="submit">対戦スタート</button>
-    </form>
+    <div id="relay-entry">
+      <fieldset class="players"><legend>名前（任意）</legend><div id="pilot-roster"></div></fieldset>
+      <p>ひとり1回、同じ風で飛距離勝負！</p>
+      <div id="relay-start" role="group" aria-label="人数を選んで対戦開始">
+        <button type="button" value="2">2人で開始</button>
+        <button type="button" value="3">3人で開始</button>
+        <button type="button" value="4">4人で開始</button>
+      </div>
+    </div>
   </dialog>
   <dialog id="leave-match" class="lake-sheet" aria-label="対戦の終了">
     <h2 id="leave-question">対戦を終了しますか？</h2>
@@ -151,11 +147,12 @@
         </button>
         <div id="camera-hud-panel">
           <div id="flight-help" hidden>
-            <div class="cruise-key">巡航速度 <span id="cruise-band"></span></div>
-            <div><b><span>↓</span><span>下へ</span><span>手前へ</span></b>機首を上げて減速</div>
-            <div><b><span>↑</span><span>上へ</span><span>奥へ</span></b>機首を下げて加速</div>
-            <div>↗ 上昇　↘ 下降</div>
-            <div>急に沈んだら、短く機首を上げよう</div>
+            <div class="flight-speed">巡航 <strong id="cruise-band"></strong></div>
+            <div class="pitch-pair">
+              <span><b>↑</b><b>上へ</b><b>奥へ</b>機首下げ・加速</span>
+              <span><b>↓</b><b>下へ</b><b>手前へ</b>機首上げ・減速</span>
+            </div>
+            <div class="gate-rule">1輪 100点　中心なら 120点</div>
           </div>
           <nav class="view-switch" aria-label="カメラ視点">
             <button data-view="pilot" aria-pressed="false">操縦席</button>
@@ -257,6 +254,7 @@
     </section>
     <section id="replay-panel" hidden aria-label="操縦リプレイ">
       <div id="glide-chart" hidden>
+        <div id="replay-gates" hidden aria-label="輪ごとの精度" role="group"></div>
         <div class="chart-key">
           <span>高度 <b id="chart-height"></b></span>
           <span id="chart-current"></span>
@@ -291,7 +289,7 @@
         <div class="identity" role="group" aria-label="使用する機体">
           <button type="button" class="aircraft-arrow" id="aircraft-prev" aria-label="前の機体" aria-keyshortcuts="ArrowLeft" disabled>‹</button>
           <div class="aircraft-card" aria-live="polite" aria-atomic="true">
-            <div class="model-title"><h3 id="aircraft-name">竜海</h3><span id="aircraft-feature"></span></div>
+            <div class="model-title"><h3 id="aircraft-name">竜海</h3></div>
             <div class="model-year"><span id="aircraft-team">東京理科大学・鳥科　2025年</span></div>
           </div>
           <button type="button" class="aircraft-arrow" id="aircraft-next" aria-label="次の機体" aria-keyshortcuts="ArrowRight" disabled>›</button>
@@ -320,12 +318,10 @@
           <button id="show-ranking" type="button" aria-label="ランキング" title="ランキング" aria-haspopup="dialog">ランキング</button>
           <button id="play-together" aria-haspopup="dialog" type="button">対戦</button>
           <button id="stamps-open" aria-haspopup="dialog" type="button">スタンプ</button>
-          <span id="ring-brief">白い印の間に両翼を通そう</span>
         </div>
-        <small id="input-notice" role="status" hidden></small>
       </div>
       <div class="setup-launch">
-        <button class="primary" id="launch" aria-live="polite" disabled>スタート</button><button id="previous-result" hidden>前回の記録</button></div>
+        <button class="primary" id="launch" aria-live="polite" disabled>スタート</button></div>
     </aside>
   </main>
   <dialog id="source-dialog" aria-labelledby="source-title"><div class="dialog-top"><h2 id="source-title">資料・出典</h2><button id="close-sources" aria-label="閉じる"><i data-icon="close"></i></button></div>
@@ -348,7 +344,7 @@
     <h3>松原湖岸・湖面</h3><p>飛行地点は滋賀県彦根市の松原湖岸です。地形・航空写真には国土地理院、水域には国土数値情報のデータを使用しています。プラットフォーム近くの湖岸と河口には水域の輪郭を使った地形メッシュと高解像度の航空写真を重ねています。樹木の位置・形は推定です。遠方の山は見やすいように高さを強調しています。湖上の艇やイルカ、気球はゲーム内の演出です。湖面は風向に沿う波、空と湖岸の反射、浅瀬の色と着水の波紋を描きます。波高は仮定し、飛距離は平均湖面で計測します。</p><a href="https://maps.gsi.go.jp/#16/35.294222/136.254333/" target="_blank" rel="noreferrer">松原湖岸の地理院地図 ↗</a>　<a href="./terrain/source.md" target="_blank">使用データの詳細 ↗</a>
     <h3>主翼の構造</h3><p>引き起こしや突風を受けると、左右の主翼が荷重に応じてしなり、ねじれが揚力に影響します。竜海とQX-25の定常時の翼端たわみは、それぞれの三面図に合わせました。九大が公表した荷重試験は1.5 Gです。ゲームでは翼根の曲げモーメントが定常時の3倍に達すると破断と判定します。実機の破断荷重は確認されていません。</p>
     <p><a href="https://github.com/97kuek/birdman-contest-simulator/blob/main/docs/wing-structure.md" target="_blank" rel="noreferrer">荷重試験・たわみの比較・計算条件 ↗</a> · <a href="https://github.com/97kuek/birdman-contest-simulator/blob/main/docs/tatsumi-release.md" target="_blank" rel="noreferrer">竜海の離台姿勢・体重移動と実機ログ ↗</a> · <a href="./opening.html" target="_blank" rel="noopener">大会映像と離台後3秒を見比べる ↗</a></p>
-    <h3>飛行モデル</h3><p>竜海は全備質量100 kg、QX-25は117 kg。台の正面へ標準の力で台端まで押すと、離台時の対地速度は8 m/sです。竜海では鳥科の訓練用モデルの空力係数を使い、主翼・尾翼の空気力とピッチ運動を計算します。昼は湖から岸へ吹く湖風、夜は岸から湖へ吹く陸風を想定しています。難易度を上げると背景風も突風も強まります。距離飛行では同じ時間帯・難易度の風を固定し、輪くぐりでは試技ごとに突風のタイミングが変わります。リプレイはその試技の風を再現します。対地速度から風速を引いた対気速度で揚力・抗力を計算します。主翼が水面に近づくと誘導抗力が減り、尾翼への吹き下ろしも変わります。竜海では左右キーがラダーを左右10°動かし、離すと中立になります。鳥科の訓練モデルの係数で、ラダー・横滑り・機体の回転による横力とモーメントを計算します。三面図の設計舵角は左右20°です。サーボの遅れは未計測のため、舵角は指令に即応させています。竜海の比較用の基準機はGPS由来のコースと推定体重移動を使います。滑空機部門の記録は離台点から最初の接水時の機体最後尾までの水平距離です。</p>
+    <h3>飛行モデル</h3><p>竜海は全備質量100 kg、QX-25は117 kg。台の正面へ標準の力で台端まで押すと、離台時の対地速度は8 m/sです。竜海では鳥科の訓練用モデルの空力係数を使い、主翼・尾翼の空気力とピッチ運動を計算します。昼は湖から岸へ吹く湖風、夜は岸から湖へ吹く陸風を想定しています。難易度を上げると背景風も突風も強まります。距離飛行では同じ時間帯・難易度の風を固定し、輪くぐりではスタートのたびに風が変わります。再挑戦では同じ風が吹き、対戦では全員に同じ風が吹きます。輪の内側を胴体が通ると100点、中心に近いほど最大20点を加算します。リプレイはその試技の風を再現します。対地速度から風速を引いた対気速度で揚力・抗力を計算します。主翼が水面に近づくと誘導抗力が減り、尾翼への吹き下ろしも変わります。竜海では左右キーがラダーを左右10°動かし、離すと中立になります。鳥科の訓練モデルの係数で、ラダー・横滑り・機体の回転による横力とモーメントを計算します。三面図の設計舵角は左右20°です。サーボの遅れは未計測のため、舵角は指令に即応させています。竜海の比較用の基準機はGPS由来のコースと推定体重移動を使います。滑空機部門の記録は離台点から最初の接水時の機体最後尾までの水平距離です。</p>
     <p>竜海の映像では2:03〜2:04に離台し、2:58〜2:59に着水。ログでは離台後約33秒に、実機は約290 m先を高度約2.6 mで飛んでいました。</p>
     <a href="https://www.youtube.com/watch?v=brdhsnknoKs&amp;t=123s" target="_blank" rel="noreferrer">大会公式映像 ↗</a>　<a href="https://github.com/torica-org/25th_Analysis/blob/115723c24ce9e64c07c79215770acc7559518d42/flightDataPlot/src/2025_Tatsumi.csv" target="_blank" rel="noreferrer">鳥科の飛行ログ ↗</a>　<a href="https://github.com/Kimama-2005/torica-sim2025-unity/blob/3bddd0106db223ed864c4938ef3194a9af173682/TORICA%20sim%20Develop/Assets/Tatsumi.csv" target="_blank" rel="noreferrer">訓練用モデルの係数 ↗</a>
     <h3>ゲーム内の飛行区域</h3><p>松原湖岸の水域データをもとに、陸地上空を飛行禁止区域としています。機体が区域に入ると、その試技は失格です。</p>

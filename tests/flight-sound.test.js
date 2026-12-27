@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { teamSound, praiseFor, resultSound } from '../src/presentation/team-sound.js';
-import { airframeResponse } from '../src/presentation/flight-sound.js';
+import { airframeResponse, lakeAirMix } from '../src/presentation/flight-sound.js';
 import { aircraftDynamics, releaseState } from '../src/domain/aircraft-dynamics.js';
 import { aircraftProfile } from '../src/domain/aircraft-profiles.js';
 import { launchProfile } from '../src/domain/launch.js';
@@ -194,4 +194,18 @@ test('着水前に歓声を先走らせず、担当者の反応から記録発�
   await Promise.resolve();
   assert.ok(played[0].stopped);
   assert.deepEqual(played.map(clip=>clip.buffer),['cheer','cheer','praise']);
+});
+
+test('風音は風上に寄り、気流の上下を機体の昇降と区別し、水面の反射音は着水で消える',()=>{
+  const s={headwind:1,crosswind:1.1,updraft:.12,verticalSpeed:-1,groundFactor:.42};
+  const mix=(patch={},speed=10,skim=.8,wet=false)=>lakeAirMix({...s,...patch},speed,skim,wet);
+  const right=mix(), left=mix({crosswind:-1.1});
+  assert.ok(right.pan>0 && left.pan===-right.pan);
+  assert.equal(right.gust,left.gust);
+  assert.ok(right.draft>0 && mix({updraft:-.12}).draft<0);
+  assert.equal(mix({crosswind:0,updraft:0}).gust,0);
+  assert.ok(right.gust>mix({},5).gust);
+  assert.ok(right.surface>mix({groundFactor:.75}).surface);
+  assert.equal(mix({},10,0).surface,0);
+  assert.equal(mix({},10,.8,true).surface,0);
 });

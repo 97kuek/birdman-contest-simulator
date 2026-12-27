@@ -44,8 +44,13 @@ function limbGeometry(source,s,arm,person,far){
   // Keep the wrist and ankle radii inside the cuffs.
   const pos=g.attributes.position;
   for(let i=0;i<pos.count;i++){
-    const scale=mix(girth,1,step(-pos.getY(i),arm?.31:.42,arm?.52:.65));
-    pos.setX(i,pos.getX(i)*scale);pos.setZ(i,pos.getZ(i)*scale);
+    const y=-pos.getY(i);
+    const scale=mix(girth,1,step(y,arm?.31:.42,arm?.52:.65));
+    // The original hand was cut off across the thenar muscle. Round that
+    // open edge into the wrist pivot so it stays inside a rotated palm.
+    const wrist=arm?step(y,.56,.62):0;
+    pos.setXYZ(i,pos.getX(i)*scale*(1-.7*wrist),-mix(y,.60,wrist),
+      pos.getZ(i)*scale*(1-.7*wrist));
   }
   g.computeVertexNormals();
   const {add,finish}=batch();
@@ -68,12 +73,30 @@ function limbGeometry(source,s,arm,person,far){
   const result=finish(),weights=[],bones=[];
   const p=result.attributes.position;
   for(let i=0;i<p.count;i++){
-    const w=step(-p.getY(i),length-.058,length+.058);
-    weights.push(1-w,w,0,0);bones.push(0,1,0,0);
+    const offset=-p.getY(i)-length;
+    const radius=arm?.093:.123;
+    const mid=.88*(1-step(Math.abs(offset),0,radius));
+    const w=step(offset,-radius,radius);
+    weights.push((1-w)*(1-mid),w*(1-mid),mid,0);bones.push(0,1,2,0);
   }
   result.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
   result.setAttribute('skinIndex',new T.Uint16BufferAttribute(bones,4));
   return result;
+}
+
+// A middle frame at the elbow/knee preserves the outer radius even when
+// the two segment rotations are nearly opposite. Resolve per copy so the
+// launch, close-up and replay never share a moving skeleton.
+const identity=new T.Quaternion();
+class Bend extends T.Object3D {
+  updateMatrix(){
+    const lower=this.parent;
+    if(lower?.parent){
+      this.upper??=lower.parent.getObjectByName(lower.name.replace('Lower','Upper'));
+      this.quaternion.copy(lower.quaternion).invert().multiply(this.upper.quaternion).slerp(identity,.5);
+    }
+    super.updateMatrix();
+  }
 }
 
 class Limb extends T.SkinnedMesh {
@@ -84,7 +107,12 @@ class Limb extends T.SkinnedMesh {
       const base=new T.Matrix4(),rest=new T.Matrix4();
       if(sleeve)base.copy(sleeveRest(this.name.startsWith('L_')?-1:1));
       else rest.makeTranslation(0,this.name.includes('Arm')?.315:.415,0);
-      this.bind(new T.Skeleton([parent,this],[base,rest]),new T.Matrix4());
+      const joints=[parent,this],inverse=[base,rest];
+      if(!sleeve){
+        joints.push(this.getObjectByName('Bend'));
+        inverse.push(rest);
+      }
+      this.bind(new T.Skeleton(joints,inverse),new T.Matrix4());
       this.bound=true;
     }
     super.updateMatrixWorld(force);
@@ -93,12 +121,12 @@ class Limb extends T.SkinnedMesh {
 
 function hand(s,{skin},far){
   const {add,finish}=batch();
-  add(ellipsoid(0,0,-.023,.044,.025,.048,far?8:12),skin,surface.skin);
+  add(ellipsoid(0,0,-.021,.044,.025,.051,far?8:12),skin,surface.skin);
   if(far){
     add(ellipsoid(-s*.036,-.008,-.056,.016,.014,.039,8),skin,surface.skin);
     for(let i=0;i<4;i++)add(ellipsoid((i-1.5)*.019,-.005,-.074,.011,.011,.045-i*.002,6),skin,surface.skin);
   }else{
-    add(ellipsoid(-s*.018,-.009,-.021,.025,.02,.036,10),skin,surface.skin);
+    add(ellipsoid(-s*.018,-.006,-.021,.025,.019,.036,10),skin,surface.skin);
     const digits=fingers(s);
     digits.deleteAttribute('shade');
     add(digits,skin,surface.skin);
@@ -110,13 +138,16 @@ function hand(s,{skin},far){
 
 function shoe(s,{navy,sea,mint},far){
   const {add,finish}=batch();
-  const points=[[-.078,.063,.13,-.046],[-.068,.076,.147,-.047],[-.049,.078,.15,-.046],
+  // Match the runner's heel (+74.24 mm) and toe (-154.24 mm) pivots
+  // after the final depth scale, including on the ten-sided shoe.
+  const points=[[-.078,.063,.11424/.94,-.04/.94],[-.068,.076,.147,-.047],[-.049,.078,.15,-.046],
     [-.021,.076,.145,-.045],[.012,.068,.116,-.021],[.042,.061,.084,.004],[.054,.026,.048,0]];
   add(grid(far?10:16,6,(u,v,i,j)=>{
     const [y,w,d,z]=points[j];
     return [-sin(u*tau)*w,y,z-d*cos(u*tau)];
   }),(x,y)=>color(y<-.067?navy:y>.041?sea:white));
-  add(ellipsoid(0,-.075,-.046,.068,.006,.135,far?8:12),navy);
+  // Close the tread flush with the heel/toe plane used by placeFoot.
+  add(ellipsoid(0,-.073,-.046,.068,.005,.135,far?8:12),navy);
   add(ellipsoid(s*.066,-.021,-.029,.014,.026,.068,far?6:10),sea);
   if(!far){
     add(ellipsoid(0,.01,.077,.049,.03,.022,10),mint);
@@ -127,7 +158,7 @@ function shoe(s,{navy,sea,mint},far){
 }
 
 export function athlete(base,person=profile(2),far=false,head=portrait(base,person,far)) {
-  const source=far && base.far || base;
+  const source=far && person.slot!==4 && base.far || base;
   const [chest,left,right]=raglan(person,far);
   const kit=new Map([['Head',head],['Torso',chest]]);
   for(const [prefix,s] of [['L_',-1],['R_',1]])for(const part of ['Arm','Leg']){
@@ -146,8 +177,7 @@ export function athlete(base,person=profile(2),far=false,head=portrait(base,pers
       joint.material=crewFinish;
       joint.updateMorphTargets();
     }
-    if(far)bindWide(actor);
-    else for(const limb of [...actor.arms,...actor.legs])for(const key of actor.arms.includes(limb)?['upper','lower']:['lower']){
+    if(!far)for(const limb of [...actor.arms,...actor.legs])for(const key of actor.arms.includes(limb)?['upper','lower']:['lower']){
       const prior=limb[key];
       const smooth=new Limb(kit.get(prior.name),crewFinish);
       smooth.name=prior.name;
@@ -158,6 +188,12 @@ export function athlete(base,person=profile(2),far=false,head=portrait(base,pers
       root.remove(prior);root.add(smooth);
       limb[key]=smooth;
     }
+    for(const {lower} of [...actor.arms,...actor.legs]){
+      const bend=new Bend();
+      bend.name='Bend';
+      lower.add(bend);
+    }
+    if(far)bindWide(actor);
     actor.head.position.y=far?.668:.687;
     actor.head.scale.setScalar(person.slot>=2 && person.slot<10?.905:.922);
     actor.root.userData.crewSlot=person.slot;

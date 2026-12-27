@@ -13,10 +13,14 @@ const symbols = {
   improve:'M10 39 24 25 31 32 44 19H35V14H53V32H48V23L31 40 24 33 14 43Z',
   night:'M35 11A16 16 0 1 0 49 33A15 15 0 0 1 35 11ZM44 13 46 19 52 21 46 23 44 29 42 23 36 21 42 19Z',
 };
+symbols.ringFirst='M32 12a15 15 0 1 0 .01 0M32 17a10 10 0 1 0 .01 0';
+symbols.center=symbols.ringFirst+'M32 22a5 5 0 1 0 .01 0';
+symbols.surface='M9 32Q15 25 21 31T33 31T45 31T57 31V36Q51 30 45 36T33 36T21 36T9 36ZM12 25 31 15 47 20 34 23 25 21Z';
+const medals={'ring-easy':'#ae5826','ring-normal':'#47688b','ring-hard':'#b07e00'};
 const distance={hundred:100,two:200,three:300,four:400};
 export function seal(id) {
-  const tint=({winner:'#ac5618',allTime:'#ac5618',night:'#4253a4',storm:'#006995',hard:'#006995',three:'#c74726',four:'#c74726'})[id] || '#007b7c';
-  const mark=distance[id]
+  const tint=medals[id] || ({winner:'#ac5618',allTime:'#ac5618',night:'#4253a4',storm:'#006995',hard:'#006995',three:'#c74726',four:'#c74726'})[id] || '#007b7c';
+  const mark=medals[id] ? '<path d="M18 10H27L32 19L37 10H46L36 25H28Z"/><circle cx="32" cy="32" r="10" fill="none" stroke="currentColor" style="color:'+tint+'" stroke-width="5"/>' : distance[id]
     ? '<text x="32" y="37" font-weight="900" font-size="23" text-anchor="middle" letter-spacing="-1">'+distance[id]+'</text>'
     : '<path fill-rule="evenodd" d="'+symbols[id]+'"/>';
   return '<i class="seal" aria-hidden="true"><svg viewBox="0 0 64 64" fill="'+tint+'">'+

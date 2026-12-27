@@ -83,10 +83,9 @@
   border-radius: 5px;
 }
 #setup-summary button svg { flex-shrink: 0; width: 18px; height: 18px; color: var(--teal); }
-#setup-summary button:is(#create-glider, #edit-design) { background: var(--ice); color: #00666c; }
+#setup-summary button#create-glider { background: var(--ice); color: #00666c; }
 
 #flight-settings .setup-launch { padding-top: 8px; }
-#flight-settings .setup-launch:has(#previous-result:not([hidden])) { grid-template-columns: 1.65fr 1fr; }
 #flight-settings #launch {
   border-radius: 5px;
   font-size: 18px;
@@ -94,12 +93,10 @@
 }
 #flight-settings #launch:enabled:hover { filter: brightness(1.05); }
 #flight-settings #launch:disabled { font-size: 13px; }
-#previous-result { color: #00666c; border-radius: 5px; }
 
 @container (width < 334px) {
   #setup-summary { gap: 2px; }
   #setup-summary button { gap: 3px; }
-  #flight-settings .setup-launch:has(#previous-result:not([hidden])) #launch { font-size: 15px; }
 }
 @container (width < 300px) {
   #flight-settings .identity { padding-inline: 6px; }
@@ -108,7 +105,6 @@
   #conditions { gap: 4px; }
   #wind-summary { font-size: 13px; }
   #setup-summary button { font-size: 12px; gap: 2px; }
-  #flight-settings .setup-launch:has(#previous-result:not([hidden])) #launch { font-size: 13px; }
 }
 @media (max-height: 540px) and (orientation: landscape) {
   #flight-settings { --gutter: 8px; }

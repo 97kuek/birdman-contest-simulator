@@ -98,13 +98,13 @@ export function gliderPlans(storage) {
       return {name,persisted:commit([{name,design},...saved])};
     },
     remove(name) { return commit(entries().filter(p=>p.name!==name)); },
-    record(design,{aircraftId,weather,distance}) {
+    record(design,{aircraftId,weather,distance,points}) {
       if (aircraftId!=='custom' || !Number.isFinite(distance) || distance<0) return;
-      const cm=toCm(distance);
-      if (cm<=(best(design,weather)??-1)) return;
+      const mark=points ?? toCm(distance);
+      if (mark<=(best(design,weather)??-1)) return;
       const key=scoreKey(design,weather);
-      scores.set(key,cm);
-      try { storage()?.setItem(key,String(cm)); } catch { /* Available for this session. */ }
+      scores.set(key,mark);
+      try { storage()?.setItem(key,String(mark)); } catch { /* Available for this session. */ }
     },
     best,
   };

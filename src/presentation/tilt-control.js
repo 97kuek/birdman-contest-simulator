@@ -30,7 +30,7 @@ export function setupTiltControl(beforeChange) {
   const mobile = matchMedia('(any-pointer: coarse) and (max-width: 1000px)').matches;
   const api = window.DeviceOrientationEvent;
   const supported = Boolean(api && window.isSecureContext);
-  const select = byId('input-mode');
+  let enabled = false;
   let last, neutral, angle, timer, session;
   const dock = byId('tilt-dock'), toggle = byId('tilt-toggle'), zero = byId('tilt-zero');
   let calibrated = false, preview, hintTimer;
@@ -40,7 +40,7 @@ export function setupTiltControl(beforeChange) {
     if (duration) hintTimer = setTimeout(() => hint(''),duration);
   }
   function refresh() {
-    const active = select.value === 'tilt';
+    const active = enabled;
     toggle.setAttribute('aria-pressed',String(active));
     const label = active ? 'タッチに戻す' : 'ジャイロ';
     if (toggle.textContent !== label) toggle.textContent = label;
@@ -52,11 +52,6 @@ export function setupTiltControl(beforeChange) {
   }
   const screenAngle = () => screen.orientation?.angle ?? window.orientation ?? 0;
 
-  function notice(text) {
-    byId('sensor-status').textContent = text;
-    byId('input-notice').textContent = text;
-    byId('input-notice').hidden = !text;
-  }
   function remember(value) {
     try { localStorage.setItem(preferenceKey, value); } catch { /* Per-visit settings still work. */ }
   }
@@ -67,9 +62,8 @@ export function setupTiltControl(beforeChange) {
     window.removeEventListener('deviceorientation', receive);
     last = null;
     end();
-    select.value = 'touch';
+    enabled = false;
     remember('touch');
-    notice(message);
     hint(message,3500);
     refresh();
   }
@@ -103,7 +97,7 @@ export function setupTiltControl(beforeChange) {
     if (neutral && last.some((v,i) => tiltCommand(v,neutral[i]))) awaitSensor();
   }
   function calibrate() {
-    if (!mobile || select.value !== 'tilt') return;
+    if (!mobile || !enabled) return;
     calibrated = true;
     if (last && angle === screenAngle()) {
       if (neutral) beforeChange?.();
@@ -126,7 +120,7 @@ export function setupTiltControl(beforeChange) {
   async function enable() {
     if (!supported) return stop('この端末ではタッチで操縦します。');
     if (session) return;
-    select.value = 'tilt';
+    enabled = true;
     hint('センサーを確認中…');
     refresh();
     // A permission reply may arrive after the user has switched modes.
@@ -137,7 +131,6 @@ export function setupTiltControl(beforeChange) {
       if (!allowed) return stop('傾き操作はオフです。タッチで操縦します。');
       request.listening = true;
       window.addEventListener('deviceorientation', receive);
-      notice('');
       awaitSensor();
     } catch {
       if (request === session) stop('傾きを使えないため、タッチで操縦します。');
@@ -145,25 +138,20 @@ export function setupTiltControl(beforeChange) {
   }
   if (mobile) {
     byId('mobile-input-settings').hidden = false;
-    select.options[0].disabled = !supported;
     let saved;
     try { saved = localStorage.getItem(preferenceKey); } catch { /* Show the welcome for this visit. */ }
     if (!supported && saved === 'tilt') remember('touch');
-    select.value = saved === 'tilt' && supported ? 'tilt' : 'touch';
+    enabled = saved === 'tilt' && supported;
     dock.hidden = !supported;
     refresh();
-    toggle.onclick = () => {
-      select.value = select.value === 'tilt' ? 'touch' : 'tilt';
-      select.onchange();
-    };
     zero.onclick = () => {
       preview = last;
       if (calibrated) calibrate();
       refresh();
       hint('水平を合わせました',1400);
     };
-    select.onchange = () => {
-      if (select.value === 'tilt') {
+    toggle.onclick = () => {
+      if (!enabled) {
         calibrated = ['countdown', 'flight'].includes(document.body.dataset.stage);
         enable();
       } else stop();
@@ -185,7 +173,7 @@ export function setupTiltControl(beforeChange) {
   return {
     get active() { return Boolean(neutral); },
     prepare() {
-      if (mobile && select.value === 'tilt') {
+      if (mobile && enabled) {
         if (session && last) hint('発進時の持ち方が水平です',2800);
         enable();
       }

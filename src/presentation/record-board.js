@@ -104,6 +104,7 @@ export function showRecordBoard(outcome) {
   const scored = outcome.kind === 'scored';
   const board = resultBoard(outcome);
   delete $('record-board').dataset.gates;
+  delete $('record-board').dataset.total;
   $('record-board').dataset.outcome = outcome.kind;
   $('record-board').dataset.metres = scored ? board.value : '';
   $('record-board').dataset.reaction = !scored ? '' : board.close ? 'close' :

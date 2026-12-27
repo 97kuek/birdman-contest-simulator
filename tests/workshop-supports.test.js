@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Group} from 'three';
 import {createAircraft} from '../src/rendering/aircraft.js';
 import {createQx25Aircraft} from '../src/rendering/aircraft/qx25.js';
+import {inspectionTools,workshopEquipment} from '../src/rendering/workshop/tools.js';
 import {fitStands} from '../src/rendering/workshop/supports.js';
 import {trainerModel} from '../src/rendering/trainer-model.js';
 import {aircraftProfile} from '../src/domain/aircraft-profiles.js';
@@ -48,4 +49,19 @@ test('自作機の荷重表示と機体の移動に合わせて支持位置を�
   assert.ok(Math.abs(stands[2].position.z-1.8-prior)<.0001);
   load(.85); fit(model,2);
   assert.ok(stands[0].scale.y>unloaded+.04);
+});
+
+test('工具台は点検ごとに形状を共有し、作業中の機材は床の上で操縦席の通路を空ける',()=>{
+  const cart=inspectionTools().chest;
+  assert.equal(inspectionTools().chest.geometry,cart.geometry);
+  const gear=workshopEquipment();
+  for(const mesh of [cart,gear]){
+    const geometry=mesh.geometry;
+    assert.equal(geometry.attributes.position.count,geometry.attributes.color.count);
+    geometry.computeBoundingBox();
+    assert.ok(Math.abs(geometry.boundingBox.min.y)<.001);
+    assert.ok(geometry.index.count<65536);
+  }
+  const {min,max}=gear.geometry.boundingBox;
+  assert.ok(max.x<-3.5 && min.z<-1 && max.z>4.8);
 });

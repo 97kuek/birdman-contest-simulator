@@ -1,14 +1,15 @@
 import * as T from 'three';
 import { paintedParts } from './painted-parts.js';
 import { launchHull } from './marine-gear.js';
+import { windAt } from '../domain/weather.js';
 
 const navy=0x103550, white=0xfff9e9, gold=0xffbe16, steel=0x94bac2;
 const halfLane=18;
 const buoyWaterline={length:1.38,beam:1.38,lag:.16};
 const hullWaterline={length:1.88,beam:5.7,lag:.34};
 
-// Assign the flex only to the cloth and waving forearms. A proximity
-// test also caught the mast caps, faces and hair in the old mesh.
+// Keep the cloth in the hull draw. The last vertices are the three stripes,
+// so each instance can turn its own flag without copying the hull buffers.
 function rig(parts, arms, mast, w, h, accent) {
   const start=parts.vertices;
   // Separate cloth panels share a seam, never interpolate across stripes.
@@ -17,26 +18,51 @@ function rig(parts, arms, mast, w, h, accent) {
     for(let i=0;i<p.count;i++) {
       const u=p.getX(i)/w+.5;
       const v=T.MathUtils.lerp(lo,hi,p.getY(i)+.5);
-      p.setXYZ(i,.032+u*w,v*h*(1-.33*u)-.107*u,.098*w*Math.sin(7*u)*u);
+      p.setXYZ(i,.032+u*w,v*h*(1-.33*u),0);
     }
     flag.computeVertexNormals();
     parts.paint(flag,tint,0,mast,0);
   }
   const shape=parts.finish(), pos=shape.attributes.position;
-  const wave=new T.BufferAttribute(new Float32Array(3*pos.count),3), flap=wave.clone();
+  shape.userData.flag={start,mast,w};
+  if (!arms.length) return shape;
+  const wave=new T.BufferAttribute(new Float32Array(3*pos.count),3);
   for(const {first,last,elbow,dir} of arms) {
     for(let i=first;i<last;i++){
       const f=T.MathUtils.smoothstep(pos.getY(i)-elbow,0,.38)*dir;
       wave.setXYZ(i,.125*f,.018*f,.054*f);
     }
   }
-  for(let i=start;i<pos.count;i++) {
-    const u=(pos.getX(i)-.032)/w;
-    flap.setXYZ(i,-.042*u,.062*u,.125*w*u*Math.cos(7*u));
-  }
   shape.morphTargetsRelative=true;
-  shape.morphAttributes.position=[wave,flap];
+  shape.morphAttributes.position=[wave];
   return shape;
+}
+
+function weatherVane(mesh) {
+  const {start,w}=mesh.geometry.userData.flag;
+  const flow=new T.Vector4(0,1,0,0);
+  mesh.material.onBeforeCompile=shader=>{
+    shader.uniforms.flyWind={value:flow};
+    shader.uniforms.flyPanel={value:new T.Vector2(start,w)};
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        uniform vec4 flyWind;
+        uniform vec2 flyPanel;`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        vec3 sailPosition=position;
+        if(float(gl_VertexID)>=flyPanel.x){
+          float u=(position.x-.032)/flyPanel.y;
+          vec2 axis=flyWind.xy, side=vec2(-axis.y,axis.x);
+          float phase=u*7.-flyWind.w;
+          float reach=.032+u*flyPanel.y*max(.08,flyWind.z);
+          float bend=.067*u*sin(phase)*flyWind.z;
+          sailPosition.xz=reach*(axis+side*bend);
+          sailPosition.y-=u*flyPanel.y*mix(.86,.05,flyWind.z);
+          objectNormal.xz=side-axis*(2.*bend+.469*u*u*cos(phase)*flyWind.z);
+        }`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=sailPosition;');
+  };
+  return flow;
 }
 
 function mast(parts,y,base,accent) {
@@ -116,11 +142,21 @@ function supporters(accent) {
     } else {
       oval(hair,u+.056,cy+.15,z+.11,.185,.081,.092);
       oval(hair,u-.119,cy+.236,z-.128,.128,.134,.129);
+      // Tied team headband with two short tails.
+      parts.paint(new T.CylinderGeometry(.233,.232,.064,12,1,true),accent,u,cy+.114,z-.02);
+      for(const s of [-1,1]) line(accent,.034,[[u,cy+.1,z-.24],[u+.16*s,cy-.073,z-.31]],2);
     }
     for(const s of [-1,1]){
       oval(skin,u+s*.205,cy,z,.047,.061,.046);
-      oval(navy,u+s*.08,cy+.006,z+.196,.024,.039,.017);
+      if(j===1){
+        oval(navy,u+s*.093,cy+.006,z+.202,.093,.066,.032);
+        box(steel,u+s*.093-.023,cy+.035,z+.231,.044,.009,.007);
+      } else {
+        oval(navy,u+s*.08,cy+.006,z+.196,.024,.039,.017);
+        oval(white,u+s*.08-.006,cy+.02,z+.212,.008,.01,.005,5);
+      }
     }
+    oval(skin,u,cy-.035,z+.209,.031,.036,.029,6);
     line(0x83382e,.012,[[u-.056,cy-.066,z+.2],[u,cy-.089,z+.202],[u+.056,cy-.066,z+.2]],6);
   }
   return rig(parts,arms,3.28,2.38,.907,accent);
@@ -148,16 +184,17 @@ export function courseFleet(facility) {
     lamp.layers.enable(1);
     mesh.add(lamp);
     root.add(mesh);
-    return {mesh,lamp,side,anchor:{right,forward:0,speed:0,heading:0}};
+    return {mesh,lamp,side,flow:weatherVane(mesh),
+      anchor:{right,forward:0,speed:0,heading:0,height:mesh.geometry.userData.flag.mast}};
   }));
   return {
     set visible(value){root.visible=value;},
-    update(sample,t,night=false,waves,waveTime=t) {
+    update(sample,t,night=false,waves,waveTime=t,weather='calm',offset=0) {
       const along=sample?.forward??0, lateral=sample?.right??0;
       const first=Math.max(1,Math.floor((along+38)/100));
       for(let n=first;n<=first+1;n++) {
         const distance=Math.sqrt((100*n)**2-halfLane**2);
-        for(const {mesh,lamp,side,anchor} of stations[n%2]) {
+        for(const {mesh,lamp,side,anchor,flow} of stations[n%2]) {
           anchor.forward=distance+(side?0:8);
           const dx=anchor.right-lateral, dz=anchor.forward-along;
           const range=Math.hypot(dx,dz);
@@ -172,8 +209,13 @@ export function courseFleet(facility) {
           const plane=waves?.support(anchor,waveTime,side?buoyWaterline:hullWaterline);
           mesh.position.set(anchor.right,plane?.height??0,-anchor.forward);
           mesh.rotation.set(Math.atan(plane?.along??0),0,Math.atan(plane?.across??0));
-          mesh.morphTargetInfluences[0]=Math.sin(6.8*t+n);
-          mesh.morphTargetInfluences[1]=Math.sin(8*t+n+side*.67);
+          if(!side) mesh.morphTargetInfluences[0]=Math.sin(6.8*t+n);
+          anchor.pathLength=anchor.forward;
+          anchor.gustOffset=offset;
+          const {headwind:z,crosswind=0}=windAt(weather,anchor,waveTime);
+          const speed=Math.hypot(z,crosswind);
+          flow.set(speed?-crosswind/speed:0,speed?z/speed:1,speed/Math.hypot(speed,.56),
+            t*7+n+side*.67);
         }
       }
     },

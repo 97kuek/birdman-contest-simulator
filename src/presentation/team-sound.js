@@ -8,15 +8,15 @@ const reactions = {
   official: { clap:.68, delay:.32, finish:.52, rate:1.16,pause:1.32 },
 };
 
-export function resultSound({metres, highlight, gates}) {
-  if (gates != null) return gates === '3' ? reactions.official : gates === '2' ? reactions.good : reactions.normal;
+export function resultSound({metres, highlight, gates, total='3'}) {
+  if (gates != null) return gates === total ? (highlight==='perfect' ? reactions.official : reactions.personal) : Number(gates) === Number(total)-1 ? reactions.good : reactions.normal;
   if (highlight === 'allTime' || highlight === 'winner2026') return reactions.official;
   if (highlight === 'personal') return reactions.personal;
   return metres >= 200 ? reactions.good : reactions.normal;
 }
 
-export function praiseFor({metres, highlight, gates}) {
-  if (gates != null) return gates === '3' ? 'excellent' : null;
+export function praiseFor({metres, highlight, gates, total='3'}) {
+  if (gates != null) return gates === total ? (highlight==='perfect' ? 'unbelievable' : 'excellent') : null;
   if (metres >= 400) return 'unbelievable';
   if (metres >= 300) return 'excellent';
   if (metres >= 100 && highlight === 'personal') return 'great';

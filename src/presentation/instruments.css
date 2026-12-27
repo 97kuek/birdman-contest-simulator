@@ -98,10 +98,9 @@
   text-shadow:0 1px 4px #06203899;
 }
 
-.flight-lab:has(#camera-hud-toggle[aria-expanded=true]) :is(#pedal-controls,#touch-controls,#pilot-guide,#align-panel + #tilt-dock) {
+.flight-lab:has(#camera-hud-toggle[aria-expanded=true]) :is(#pedal-controls,#touch-controls,#pilot-guide,#turn-name,#glide-course,#align-panel + #tilt-dock) {
   visibility:hidden;
 }
-/* The camera choices use the same horizon, with a different foreground. */
 #camera-hud-panel {
   --ink:#16405b;
   display:none;
@@ -130,24 +129,25 @@
   background:none; border:0; border-radius:12px;
   box-shadow:none; text-shadow:none; touch-action:manipulation;
 }
+#camera-hud-panel .view-switch {
+  border-bottom:1px solid #16405b24;
+}
 #camera-hud-panel .view-switch button {
-  flex:1; flex-direction:column;
-  gap:1px; padding:5px 0 6px; letter-spacing:.03em;
+  flex:1; padding:0; position:relative;
+  font-size:15px; font-weight:550; color:#496574;
 }
-#camera-hud-panel .view-switch button::before {
-  content:''; display:block; width:68px; max-width:100%; height:40px;
-  background:url('./flight-views.svg') left center / 300% 100% no-repeat;
+#camera-hud-panel .view-switch button[aria-pressed=true] {
+  color:#006e75; font-weight:800;
 }
-#camera-hud-panel button[data-view=boat]::before { background-position:center; }
-#camera-hud-panel button[data-view=aircraft]::before { background-position:right; }
-#camera-hud-panel button[aria-pressed=true] {
-  background:#c4f1f3; color:#005861; box-shadow:inset 0 0 0 2px #15999b;
+#camera-hud-panel .view-switch button[aria-pressed=true]::after {
+  content:""; position:absolute; bottom:-1px; left:18%; right:18%;
+  height:3px; border-radius:3px; background:currentColor;
 }
 #camera-hud-panel .camera-lens {
-  margin:7px 0 3px; border-radius:24px; background:#dfedf2;
+  border-bottom:1px solid #16405b24;
 }
-#camera-hud-panel #camera-reset { flex:1; font-size:12px; font-weight:550; }
-#camera-hud-panel .camera-lens button { border-radius:24px; }
+#camera-hud-panel #camera-reset { flex:1; font-size:13px; font-weight:550; }
+#camera-hud-panel #pedal-modes button[aria-pressed=true] {background:var(--bay);color:white}
 #camera-hud-panel #sound-settings { width:auto; }
 #camera-hud-panel #fullscreen { margin-left:auto; }
 #camera-hud-panel #flight-action { margin-left:auto; }
@@ -159,9 +159,6 @@
 @media (hover:hover) {
   #camera-hud-panel button:not([aria-pressed=true]):hover { background:#0b8fa41a; }
   .flight-lab .camera-hud #camera-hud-toggle:hover { background:#0c2c465c; }
-}
-@media(max-height:350px) {
-  #camera-hud-panel .view-switch button::before { display:none; }
 }
 /* Departure bearing tape, with the gold index travelling across ±30°. */
 .flight-lab #align-panel {
@@ -438,23 +435,22 @@
 
 /* The existing menu pauses flight. Keep the reference off the live view. */
 #flight-help {
-  padding:4px 6px 9px;
-  margin-bottom:5px;
-  border-bottom:1px solid #16405b29;
-  text-align:left;
-  font-size:clamp(14px,3.8vw,16px);
-  line-height:1.7;
-  font-weight:550;
+  padding:4px 4px 11px;
+  border-bottom:1px solid #16405b24;
+  color:#385b6b;
+  font-size:clamp(12px,3.45vw,14px);
+  line-height:1.65;
+  font-weight:500;
   text-shadow:none;
 }
-#flight-help .cruise-key {display:flex;align-items:center;gap:8px;margin-bottom:6px}
-#flight-help .cruise-key::before {content:"";width:18px;height:6px;border-radius:4px;background:#008353}
-#cruise-band {margin-left:auto;font-variant-numeric:tabular-nums}
-#flight-help b {display:inline-block; min-width:3.6em}
-#flight-help div:last-child {margin-top:4px;font-size:clamp(13px,3.6vw,15px);text-wrap:balance}
-#flight-help b span:not(:first-child) {display:none}
+.flight-speed {display:flex;align-items:baseline;justify-content:space-between;font-size:15px}
+#cruise-band {color:#08694e;font-size:17px;font-variant-numeric:tabular-nums}
+.pitch-pair {display:flex;justify-content:space-between;gap:2px;flex-wrap:wrap;margin-top:4px}
+.pitch-pair b {color:var(--deep);margin-right:.35em;font-weight:800}
+.pitch-pair b:not(:first-child) {display:none}
+#flight-help .gate-rule {margin-top:4px;text-align:left}
 @media (any-pointer:coarse) {
-  #flight-help b span:first-child {display:none}
-  body:not([data-tilt=active]) #flight-help b span:nth-child(2),
-  body[data-tilt=active] #flight-help b span:last-child {display:inline}
+  .pitch-pair b:first-child {display:none}
+  body:not([data-tilt=active]) .pitch-pair b:nth-child(2),
+  body[data-tilt=active] .pitch-pair b:last-child {display:inline}
 }

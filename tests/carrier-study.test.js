@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Group, Vector3 } from 'three';
+import { EventDispatcher, Group, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { crewCamera } from '../src/rendering/crew-camera.js';
 import { readModel } from '../analysis/model-fixture.js';
 import { launchProfile } from '../src/domain/launch.js';
 import { createLaunchCrew } from '../src/rendering/crew.js';
@@ -14,7 +15,7 @@ import {squad} from '../src/rendering/crew-study/carrier/squad.js';
 import {profile} from '../src/rendering/crew-study/carrier/profiles.js';
 import {createAircraft} from '../src/rendering/aircraft.js';
 import {createQx25Aircraft} from '../src/rendering/aircraft/qx25.js';
-import {createTransport} from '../src/rendering/transport.js';
+import {createTransport,transportPose} from '../src/rendering/transport.js';
 import {createChaseBoat} from '../src/rendering/chase-boat.js';
 import {portrait} from '../src/rendering/crew-study/carrier/portrait.js';
 
@@ -73,6 +74,69 @@ test('12人で髪型と体格、目元を作り分ける',()=>{
   const people=Array.from({length:12},(_,i)=>profile(i));
   for(const keys of [['style'],['shoulder','waist','girth'],['eyes','spacing','lift']]){
     assert.equal(new Set(people.map(p=>keys.map(key=>p[key]).join('/'))).size,12);
+  }
+});
+
+test('搬入時は肩が上がり、肘と膝の中間の骨が曲げ角を二分し、掌が翼面に残る',()=>{
+  const facility=new Group(),team=squad(compact,false),model=createAircraft();
+  facility.add(model);
+  let actors;
+  const transport=createTransport(facility,ground,(members,id)=>{
+    actors=members;
+    team.dressTeam(members,id);
+  });
+  const current={model,session:{aircraftId:'ryukai',onDeck:{}}};
+  const identity=new Quaternion();
+  for(let i=0;i<=16;i++)transport(current,i/8,.48,()=>{
+    facility.updateMatrixWorld(true);
+    const {floor,z,pitch}=transportPose(i/8);
+    for(const actor of actors.slice(2,10)){
+      for(const {upper,lower} of [...actor.arms,...actor.legs]){
+        const half=lower.getObjectByName('Bend').quaternion;
+        assert.ok(Math.abs(2*half.angleTo(identity)-upper.quaternion.angleTo(lower.quaternion))<1e-5);
+      }
+      for(const {upper,end,sign,contactNormal,grip} of actor.arms){
+        const rest=new Vector3(sign*.186,.45,0).applyMatrix4(actor.torso.matrix);
+        assert.ok(upper.position.y>rest.y+.028);
+        const pad=new Vector3(0,-.025,-.021).applyQuaternion(end.quaternion).add(end.position);
+        const gap=.027+grip.clone().sub(pad).dot(contactNormal);
+        assert.ok(Math.abs(gap)<.003);
+      }
+      for(const {end,planted} of actor.legs){
+        const sole=end.geometry.attributes.position;
+        if(!sole || !planted)continue;
+        const point=new Vector3();
+        let gap=Infinity;
+        for(let j=0;j<sole.count;j++){
+          point.fromBufferAttribute(sole,j).applyMatrix4(end.matrixWorld);
+          gap=Math.min(gap,point.y-floor+(point.z-z)*Math.tan(pitch));
+        }
+        assert.ok(Math.abs(gap)<.0005);
+      }
+    }
+  });
+});
+
+test('ハイタッチでは掌が合い、振り上げから引き戻しまで目元を隠さない',()=>{
+  const crew=createLaunchCrew(ground,'ryukai',squad(compact).dressTeam);
+  crew.update(launchProfile(),Infinity);
+  const camera=new PerspectiveCamera(38,.48);
+  const {show}=crewCamera(camera,new EventDispatcher(),{matches:false});
+  for(let i=5;i<=44;i++){
+    const restore=show(crew,{seconds:i/20,success:true,highlight:true});
+    const cast=crew.group.children.filter(c=>c.visible&&c.getObjectByName('Head'));
+    const screen=(part,y,z)=>{
+      const p=part.localToWorld(new Vector3(0,y,z)).project(camera);
+      return p.set(p.x*camera.aspect,p.y,0);
+    };
+    const palms=cast.slice(0,2).map((actor,j)=>{
+      const eyes=screen(actor.getObjectByName('Head'),-.044,-.143);
+      const hand=actor.getObjectByName(j?'L_ArmEnd':'R_ArmEnd');
+      for(const z of [0,-.055,-.118])assert.ok(screen(hand,0,z).distanceTo(eyes)>.08);
+      return hand.localToWorld(new Vector3(0,-.025,-.021));
+    });
+    if(i===20)assert.ok(palms[0].distanceTo(palms[1])<.002);
+    restore();
   }
 });
 
@@ -197,5 +261,74 @@ test('上げた袖の接合部は全体格・両解像度で同じ頂点と法�
       }
       assert.ok(seams>=12);
     }
+  }
+});
+
+test('待機中に左右の翼持ちと順に視線を交わし、発進時は保持点と表情を元に戻す',()=>{
+  const crew=createLaunchCrew(ground,'ryukai',squad(compact,true).dressTeam);
+  crew.update(launchProfile(1,0,24),0);
+  const pose=()=>crew.members.map(({head,torso})=>[
+    ...head.rotation.toArray(), ...head.morphTargetInfluences, ...torso.morphTargetInfluences,
+  ]);
+  const wrists=()=>crew.members.flatMap(m=>m.arms.map(a=>a.end.getWorldPosition(new Vector3())));
+  const initial=pose(),held=wrists();
+  crew.idle(1.44);
+  const first=pose();
+  assert.ok(first[0][1]<initial[0][1]-.4 && first[1][1]>initial[1][1]+.5);
+  crew.idle(5.64);
+  const second=pose();
+  assert.ok(second[2][1]>initial[2][1]+.4 && second[1][1]<initial[1][1]-.5);
+  assert.deepEqual(wrists(),held);
+  crew.idle(1.44);
+  assert.deepEqual(pose(),first);
+  crew.answer('',0);
+  assert.deepEqual(pose(),initial);
+});
+
+test('結果の役割が左右で入れ替わってもハイタッチと肩をたたく時刻は変わらない',()=>{
+  const crew=createLaunchCrew(ground,'qx25',squad(compact,true).dressTeam);
+  crew.update(launchProfile(),Infinity);
+  const camera=new PerspectiveCamera(38,.46);
+  const {show}=crewCamera(camera,new EventDispatcher(),{matches:false});
+  for(const variant of [0,1,2]){
+    const mirror=variant===2;
+    const near=mirror?'L_':'R_',far=mirror?'R_':'L_';
+    function distance(seconds,success){
+      const restore=show(crew,{seconds,success,variant,perfect:success});
+      const cast=crew.group.children.filter(c=>c.visible&&c.getObjectByName('Head'));
+      const palm=(actor,side)=>actor.getObjectByName(side+'ArmEnd').localToWorld(new Vector3(0,-.025,-.021));
+      const gap=success
+        ? palm(cast[mirror?2:0],near).distanceTo(palm(cast[1],far))
+        : palm(cast[mirror?0:2],far).distanceTo(cast[1].getObjectByName(near+'ArmUpper').getWorldPosition(new Vector3()));
+      restore();
+      return gap;
+    }
+    assert.ok(distance(.76,true)>.12);
+    assert.ok(distance(1,true)<.002);
+    assert.ok(distance(1.4,true)>.12);
+    assert.ok(distance(1.62,false)<.095);
+    assert.ok(distance(1.48,false)>.11);
+    assert.ok(distance(1.34,false)<.095);
+  }
+});
+
+test('惜しい着水の後、肩に触れられて仲間を見るときに指先が目元を隠さない',()=>{
+  const crew=createLaunchCrew(ground,'ryukai',squad(compact,true).dressTeam);
+  crew.update(launchProfile(),Infinity);
+  const camera=new PerspectiveCamera(38,.46);
+  const {show}=crewCamera(camera,new EventDispatcher(),{matches:false});
+  for(const variant of [0,2])for(let frame=26;frame<=64;frame++){
+    const restore=show(crew,{seconds:frame/30,success:false,close:true,variant,lead:.86});
+    const middle=crew.group.children.filter(c=>c.visible)[1];
+    const screen=(name,y,z)=>{
+      const p=middle.getObjectByName(name).localToWorld(new Vector3(0,y,z)).project(camera);
+      return p.set(p.x*camera.aspect,p.y,0);
+    };
+    const eyes=screen('Head',-.044,-.143);
+    for(const name of ['L_ArmEnd','R_ArmEnd'])for(const z of [0,-.055,-.118]){
+      const gap=screen(name,0,z).distanceTo(eyes);
+      assert.ok(gap>.055,[variant,frame,name,gap].join('/'));
+    }
+    restore();
   }
 });

@@ -24,7 +24,7 @@ export function setupViewerShell() {
   byId('map-credit').onclick = () => dialog.showModal();
   byId('open-sources').onclick = () => {
     byId('sound-options').hidePopover();
-    byId('map-credit').click();
+    dialog.showModal();
   };
   for (const panel of document.querySelectorAll('dialog[aria-labelledby]')) {
     panel.querySelector('.dialog-top button').onclick = () => panel.close();
@@ -136,9 +136,16 @@ export function bindViewerControls(host, renderer, cameraRig, onResize) {
   for (const button of document.querySelectorAll('[data-view]')) {
     button.onclick = () => setView(button.dataset.view);
   }
-  byId('camera-reset').onclick = () => setView(cameraRig.view());
-  byId('zoom-in').onclick = () => zoom(0.78);
-  byId('zoom-out').onclick = () => zoom(1 / 0.78);
+  const reset=byId('camera-reset');
+  function lens() {
+    const level=cameraRig.magnification().toFixed(1)+'×';
+    reset.textContent=level+'　標準に戻す';
+    reset.setAttribute('aria-label','倍率 '+level+'、標準に戻す');
+  }
+  reset.onclick = () => { setView(cameraRig.view()); lens(); };
+  byId('zoom-in').onclick = () => { zoom(0.78); lens(); };
+  byId('zoom-out').onclick = () => { zoom(1 / 0.78); lens(); };
+  new MutationObserver(lens).observe(byId('camera-hud-toggle'),{attributes:true,attributeFilter:['aria-expanded','aria-label']});
 
   const settings = byId('flight-settings');
   function framePanel() {

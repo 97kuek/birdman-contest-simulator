@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { menuCue } from '../src/presentation/menu-sound.js';
+import { menuCue, flightStart, menuSounds } from '../src/presentation/menu-cues.js';
 
 function sound(id, props = {}) {
-  return menuCue({ id, dataset: {}, closest: () => null, matches: () => false, ...props });
+  return menuCue({ id, dataset: {}, closest: () => null, matches: query => query.split(', ').includes('#'+id), ...props });
 }
 
 test('機体を送る向きは左右の定位でもモノラルでの音の高さでも区別できる', () => {
@@ -19,7 +19,8 @@ test('選択・スタート・視点移動は別の素材を使い、再挑戦�
   assert.equal(files.size, 3);
   for (const name of files) assert.ok(existsSync(new URL('../assets/sound/' + name + '.mp3', import.meta.url)));
   assert.deepEqual(sound('retry'), sound('launch'));
-  assert.deepEqual(sound('design-fly'), sound('launch'));
+  assert.equal(sound('design-fly'),null);
+  assert.equal(sound('',{matches:q=>q==='[data-launch]'}),null);
 });
 
 test('再生・メニューを開く・設定オンは逆操作より高い音で知らせる', () => {
@@ -37,4 +38,15 @@ test('操縦や連続入力、発進専用の合図にメニュー音を重ね�
   }
   assert.equal(sound('pilot-name', {tagName:'INPUT', type:'text'}), null);
   assert.equal(sound('launch', {disabled:true}), null);
+});
+
+test('対戦と単独飛行、選択変更、戻る操作は画面をまたいでも同じ音', () => {
+  assert.equal(sound('',{matches: query => query===flightStart}), sound('launch'));
+  assert.equal(sound('mode-rings',{type:'radio'}),sound('difficulty',{tagName:'SELECT'}));
+  assert.equal(sound('return-to-setup'),sound('replay-close'));
+  assert.equal(sound('create-glider',{matches: q=>q==='[aria-haspopup=dialog]'}),sound('redesign',{matches:q=>q==='[aria-haspopup=dialog]'}));
+  assert.equal(sound('design-plus'),sound('zoom-in'));
+  assert.equal(sound('design-trim'),null);
+  assert.equal(sound('',{dataset:{key:'span'},matches:q=>q==='.design-handle'}),null);
+  for (const [file] of Object.values(menuSounds)) assert.ok(existsSync(new URL('../assets/sound/'+file+'.mp3',import.meta.url)));
 });

@@ -46,19 +46,23 @@ function wingPanel(d, sign) {
   const xyz=attribute(), paint=attribute(), bend=attribute(), twist=attribute();
   const up=attribute(), down=attribute();
   const faces=new Uint16Array((count-sides)*6);
-  const base=color(d.colors.wing), tip=color(d.colors.tip);
+  const base=color(d.colors.wing), tip=color(d.colors.tip), trim=color(d.colors.body);
   let k=0,index=0;
   for(const f of [...rows].sort((a,b)=>a-b)) {
     const x=sign*d.span*f/2, y0=.555+wingRise(d,x), z0=sparZ(f);
     const out=Math.max(0,Math.abs(x)-.6);
     const factor=wingTwistShape(f), slope=wingBendShape('ryukai',f);
-    const tint=(f>=.876 || (f>=.811 && f<=.84) ? tip : base).clone();
-    if(Math.abs(f*48-Math.round(f*48))<.001) tint.multiplyScalar(.69);
+    const rib=Math.abs(f*48-Math.round(f*48))<.001;
     for (const {u,sine} of ring) {
       const {dy,dz}=wingSection(d,f,u,sine);
       const y=y0+dy, rise=y-.555, shade=u<.018 || u>.96 ? .78 : 1;
       xyz.setXYZ(k,x,y,z0+dz);
-      paint.setXYZ(k,tint.r*shade,tint.g*shade,tint.b*shade);
+      // Swept stripes wrap around the airfoil and follow its flex in flight.
+      const stripe=f-.075*(1-u);
+      const tint=f>=.976 || (stripe>=.78 && stripe<.82) || (u>.96 && f<.78) ? trim :
+        stripe>=.85 || (stripe>.7 && stripe<.72) || (f<.27 && u<.17) ? tip : base;
+      const value=shade*(rib ? .69 : 1);
+      paint.setXYZ(k,tint.r*value,tint.g*value,tint.b*value);
       bend.setY(k,slope);
       twist.setXYZ(k,0,-dz*factor,dy*factor);
       up.setXYZ(k,-sign*(out+rise),out-rise,0);

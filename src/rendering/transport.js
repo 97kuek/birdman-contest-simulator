@@ -73,7 +73,9 @@ function seatPalm(model,arm,slot,scale){
     }
     samples[index]={height:plane,normal};
   }
-  arm.grip.y=samples[index].height-.033*scale;
+  // The palm is 25 mm thick at its centre, 21 mm ahead of the wrist.
+  // Allow 2 mm for the angle of the support hand below.
+  arm.grip.y=samples[index].height-.027*scale;
   arm.contactNormal??=new T.Vector3();
   arm.contactNormal.copy(samples[index].normal).transformDirection(model.matrix);
 }
@@ -247,11 +249,11 @@ export function createTransport(facility,crewModel,prepareCrew) {
           // grip needs a little more extension through the fingers.
           const gap=Math.max(0,arm.grip.y-arm.end.position.y);
           const forearm=target.subVectors(arm.end.position,arm.lower.position).normalize();
-          const tilt=.22+Math.asin(Math.min(.82,gap/.073))+.07*(1-forearm.y);
+          const tilt=.093+Math.asin(Math.min(.82,gap/.073))+.025*(1-forearm.y);
           const spread=arm.sign*.24+.24*forearm.x;
           // Palm up. The pads flatten against the lower skin.
-          arm.end.rotation.set(.72*tilt,spread,Math.PI-.095*forearm.x,'YXZ');
-          grasp(arm,.058+.019*sway,.39);
+          arm.end.rotation.set(.72*tilt,spread,Math.PI-.045*forearm.x,'YXZ');
+          grasp(arm,.014+.008*sway,.55);
           const normal=arm.contactNormal.applyAxisAngle(T.Object3D.DEFAULT_UP,-root.rotation.y);
           arm.end.quaternion.premultiply(palmRotation.setFromUnitVectors(T.Object3D.DEFAULT_UP,normal));
         } else grasp(arm,.69+.05*sway,.06);

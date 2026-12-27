@@ -112,6 +112,7 @@ export const waterField = `
 ${windFieldGLSL}
 uniform vec2 windPlatform; // cos and sin of the platform’s world yaw
 uniform float waveClock;
+uniform float verticalWind;
 const float maxWaveCell = ${glsl(maxWaveCell)};
 vec2 platformPosition(vec2 world){
   return vec2(dot(world,vec2(windPlatform.x,-windPlatform.y)),
@@ -149,7 +150,7 @@ vec3 band(vec2 p,vec2 dir,float wavelength,float amplitude,float phase,float foo
   return filtered*amplitude*(.63*vec3(sin(angle),dir*(k*cos(angle)))+
                              .37*vec3(sin(secondary),oblique*(k2*cos(secondary))));
 }
-vec3 waves(vec2 p,float shore,float footprint,out vec2 localFlow){
+vec3 waves(vec2 p,float shore,float footprint,out vec3 localFlow){
   vec3 landing=vec3(0.);
   float age=impact.z;
   if(age>0. && age<7.){
@@ -165,12 +166,14 @@ vec3 waves(vec2 p,float shore,float footprint,out vec2 localFlow){
   float waveGroup=1.+.14*cos(dot(point,vec2(.10,.07))-.27*waveClock)
                    +.10*cos(dot(point,vec2(.04,-.12))+.31*waveClock);
   // Reuse the physical field lookup in the small-ripple shading pass.
-  // localFlow is horizontal air travel in world XZ, in metres per second.
-  vec2 wind=windOffset>=0.?windAtPoint(point):vec2(0.);
+  // XY is horizontal air travel in world XZ. Z is the wind field's
+  // updraft at aircraft height. It never affects the water geometry.
+  vec3 wind=windOffset>=0.?windAtPoint(point,verticalWind):vec3(0.);
   vec2 right=vec2(windPlatform.x,-windPlatform.y);
   vec2 aft=vec2(windPlatform.y,windPlatform.x);
-  localFlow=windOffset>=0.?wind.x*aft-wind.y*right:meanWind*windDirection(vec2(.906,.423));
-  float speed=windOffset>=0.?length(wind):meanWind;
+  localFlow.z=wind.z;
+  localFlow.xy=windOffset>=0.?wind.x*aft-wind.y*right:meanWind*windDirection(vec2(.906,.423));
+  float speed=windOffset>=0.?length(wind.xy):meanWind;
   float windScale=.13+.64*speed+.28*gust;
   float offshore=1.-.72*shore;
   vec3 surface=${resolved};

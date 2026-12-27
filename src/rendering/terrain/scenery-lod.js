@@ -203,9 +203,34 @@ function partitionTerrain(mesh) {
   }
 }
 
+// Trunks and transparent needles are separate instance batches. Vary their
+// shared frame before partitioning so the two levels and shadows agree.
+function varyPines(boughs) {
+  const layers=boughs.parent.children.filter(m=>m.isInstancedMesh && m.count===boughs.count);
+  const shape=new Matrix4();
+  for(let i=0;i<boughs.count;i++){
+    boughs.getMatrixAt(i,transform);
+    const x=transform.elements[12],z=transform.elements[14];
+    const stand=Math.sin(.037*z+.068*x);
+    const fan=Math.sin(2.41*x-.74*z), height=Math.cos(.81*x+1.13*z);
+    shape.makeRotationY(.86*fan).scale({
+      x:1+.14*fan-.07*stand, y:1+.112*height+.065*stand, z:1-.1*fan,
+    });
+    transform.multiply(shape);
+    // A slight prevailing lean towards shore, anchored at the original root.
+    transform.elements[4]+=(.052+.081*height)*transform.elements[5];
+    colour.setRGB(.96+.12*stand+.14*fan,.98+.09*stand,1-.12*stand);
+    for(const layer of layers){
+      layer.setMatrixAt(i,transform);
+      layer.setColorAt(i,colour);
+    }
+  }
+}
+
 export function prepareSceneryLod(scene) {
   const fields = [], terrain = [];
   scene.traverse(part => {
+    if(part.isInstancedMesh && part.material.userData.sourceImage==='terrain/matsubara-pine-bough.png') varyPines(part);
     if (part.isInstancedMesh && part.geometry.userData.venueLod) fields.push(part);
     if (part.geometry?.userData.terrainRanges) terrain.push(part);
   });

@@ -66,10 +66,10 @@ function shade(shader,kind) {
         float sweep=vFinish.x+sin(vFinish.y*4.+vFinish.x*2.)*.055;
         fibre=thread(sweep*36.)*.105+thread(sweep*107.+sin(sweep*27.))*.12
              +thread(sweep*208.)*.095;
-        diffuseColor.rgb*=1.+.48*fibre;
+        diffuseColor.rgb*=1.+.67*fibre;
       }`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-      roughnessFactor=knit?.87:skin?.72:hair?.66+fibre*.14:finishId>3.5?.48:.56;
+      roughnessFactor=knit?.87:skin?.81:hair?.83+fibre*.10:finishId>3.5?.48:.56;
       roughnessFactor-=kitWet*(hair?.14:knit?.18:skin?.08:0.);`)
     .replace('#include <opaque_fragment>', `
       vec3 look=isOrthographic?vec3(0.,0.,1.):normalize(vViewPosition);
@@ -77,18 +77,20 @@ function shade(shader,kind) {
       vec3 clothLight=reflectedLight.directDiffuse+reflectedLight.indirectDiffuse;
       if(skin){
         // Warm bounce in shade, soft falloff at the silhouette.
-        vec3 wrap=diffuseColor.rgb*vec3(.18,.086,.052);
-        outgoingLight+=wrap*(.36+edge*edge);
+        vec3 wrap=diffuseColor.rgb*vec3(.23,.126,.09);
+        outgoingLight-=.42*(reflectedLight.directSpecular+reflectedLight.indirectSpecular);
+        outgoingLight+=wrap*(.27+edge*edge);
         #if NUM_DIR_LIGHTS > 0
           float facing=dot(normal,directionalLights[0].direction);
-          outgoingLight+=wrap*(1.-smoothstep(0.,.66,abs(facing)))*min(1.,directionalLights[0].color.r);
+          outgoingLight+=wrap*(1.-smoothstep(0.,.74,abs(facing+.06)))*min(1.,directionalLights[0].color.r);
         #endif
       }else if(hair){
         // Broad broken highlight across the combed locks.
         float tilt=dot(normal,normalize(vec3(viewMatrix[1])));
-        float stripe=tilt-.48+.06*thread(vFinish.x*12.)+.025*fibre;
-        float sheen=exp(-stripe*stripe*43.)*(.91+fibre);
-        outgoingLight+=clothLight*sheen*.29+(sheen*.015+.038*edge*edge)*vec3(.83,.94,1.);
+        float stripe=tilt-.49+.095*thread(vFinish.x*12.+vFinish.y*3.)+.06*fibre;
+        float sheen=exp(-stripe*stripe*18.)*(.76+fibre);
+        outgoingLight-=.64*(reflectedLight.directSpecular+reflectedLight.indirectSpecular);
+        outgoingLight+=clothLight*sheen*.38+(.005*sheen+.014*edge*edge)*vec3(.94,.91,1.);
       }else if(knit){
         outgoingLight+=edge*edge*(.20*clothLight+vec3(.021,.035,.044));
       }

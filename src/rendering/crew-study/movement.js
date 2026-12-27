@@ -69,3 +69,49 @@ export function crewMotion({head,torso},slot) {
     torso.morphTargetInfluences[0]=overhead;
   };
 }
+
+// Deck time advances while launch time stays at zero. Keep the wrists and
+// planted soles exactly on the launch rig, and restore the pose before GO.
+export function waitingFaces(members) {
+  const saved = members.map(() => ({ angles:new T.Euler(), weights:[] }));
+  const { smoothstep } = T.MathUtils;
+  let active = false;
+  return seconds => {
+    if (seconds == null && !active) return;
+    for (let i=0; i<members.length; i++) {
+      const { head, torso, phase, side } = members[i];
+      const face = head.morphTargetInfluences, shirt = torso.morphTargetInfluences;
+      const state = saved[i];
+      if (!active) {
+        state.angles.copy(head.rotation);
+        if (face) state.weights = face.slice();
+        state.breath = shirt?.[3];
+      }
+      head.rotation.copy(state.angles);
+      if (seconds == null) {
+        if (face) for (let j=0; j<face.length; j++) face[j] = state.weights[j];
+        if (state.breath != null) shirt[3] = state.breath;
+        continue;
+      }
+      // The centre runner checks each wing in turn. Eyes move first, then
+      // the wing runner answers with a nod while holding the aircraft.
+      const t = seconds % 8.4;
+      const wing = t < 4.2 ? -1 : 1;
+      const beat = t % 4.2 - (side ? .36 : 0);
+      const check = !side || side === wing;
+      const eyes = check ? smoothstep(beat,.36,.55)*(1-smoothstep(beat,1.9,2.24)) : 0;
+      const look = check ? smoothstep(beat,.49,.98)*(1-smoothstep(beat,2.03,2.7)) : 0;
+      const nod = check ? Math.sin(Math.PI*smoothstep(beat,1.05,1.66))**2 : 0;
+      const toward = side ? -side : wing;
+      const breath = Math.sin(seconds*(2.1+.16*side)+phase);
+      head.rotation.y -= toward*(side ? .48 : .62)*look;
+      head.rotation.x += .027*breath + .067*look - (side ? .21 : .08)*nod;
+      head.rotation.z += toward*.057*look;
+      const blink = 1-smoothstep(Math.abs((seconds+phase)%(3.3+.22*side)-.83),.017,.104);
+      expression(head,toward*.85*eyes,.49*look-.14,blink,side ? .27*nod : .15*look);
+      if (face?.length>4) face[4] = .25*Math.sin(8*seconds+phase)+.35*nod;
+      if (state.breath != null) shirt[3] = .41+.31*breath;
+    }
+    active = seconds != null;
+  };
+}

@@ -28,11 +28,14 @@ uniform vec4 localWind; // incoming head/cross, along/lateral amplitudes, in pla
 uniform float windOffset;
 uniform float fieldTime;
 uniform float windCellMetres;
-vec2 windAtPoint(vec2 platform){
+vec3 windAtPoint(vec2 platform,float vertical){
   vec2 cell=(platform+localWind.yx*fieldTime)/windCellMetres+windOffset*vec2(1.,${WIND_OFFSET_ROW_STRIDE}.);
   vec2 f=fract(cell);
   vec2 uv=(floor(cell)+f*f*(3.-2.*f)+.5)/${WIND_GRID_SIZE}.0;
-  vec2 disturbance=texture2D(localWindGrid,uv).rg*2.-1.;
-  return localWind.xy+localWind.zw*disturbance;
+  vec3 disturbance=texture2D(localWindGrid,uv).rgb*2.-1.;
+  return vec3(localWind.xy,0.)+vec3(localWind.zw,vertical)*disturbance;
+}
+vec2 windAtPoint(vec2 platform){
+  return windAtPoint(platform,0.).xy;
 }
 `;

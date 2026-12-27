@@ -1,21 +1,27 @@
 import { toCm } from './marks.js';
 import { courseVersion } from '../domain/courses.js';
+import { glideVersion, validRingScore } from '../domain/glide-rings.js';
 export const RANKED_WIND = 0;
 const limit = 5;
 
+function unitFor(category) {
+  return category.aircraftId === 'ren' ? 'cs' : category.activity === 'rings' ? 'points' : 'cm';
+}
 export function rankingMark(category, score) {
+  if (unitFor(category) === 'points') return score;
   return category.aircraftId === 'ren' ? Math.round(score * 100) : toCm(score);
 }
-export function scoreValue(row) { return row.cs ?? row.cm; }
+export function scoreValue(row) { return row.points ?? row.cs ?? row.cm; }
 export function compareScores(a, b) {
-  return a.cs == null ? b.cm - a.cm : a.cs - b.cs;
+  return a.cs == null ? scoreValue(b) - scoreValue(a) : a.cs - b.cs;
 }
 
-// Centimetres for glide distance, centiseconds for a completed ring course.
+// Store centimetres for distance, integer points for glider rings and
+// centiseconds for the powered time trial. Never mix those leaderboards.
 export function leaderboard(getStorage) {
   const local = new Map();
-  function key({ aircraftId, weather, rotorMode, courseId = 1 }) {
-    const version = aircraftId === 'ren' ? 'rings.' + courseVersion + (courseId > 1 ? '.' + courseId : '') : 'v1';
+  function key({ aircraftId, weather, rotorMode, activity, wind, courseId = 1 }) {
+    const version = aircraftId === 'ren' ? 'rings.' + courseVersion + (courseId > 1 ? '.' + courseId : '') : activity === 'rings' ? glideVersion + (wind ? '.wind'+wind : '') : 'v1';
     return ['birdman.ranking', version, aircraftId, weather, rotorMode || 'standard'].join('.');
   }
   function read(category) {
@@ -28,12 +34,13 @@ export function leaderboard(getStorage) {
     return [];
   }
   function valid(category, row) {
-    const value = category.aircraftId === 'ren' ? row?.cs : row?.cm;
+    const value = row?.[unitFor(category)];
+    if (unitFor(category) === 'points' && !validRingScore(category.weather,value)) return false;
     return Number.isSafeInteger(value) && value >= 0 && Number.isFinite(row.angle) &&
       Number.isFinite(row.time) && Math.abs(row.time) < 8.64e15;
   }
   function add(category, score, angle) {
-    const unit = category.aircraftId === 'ren' ? 'cs' : 'cm';
+    const unit = unitFor(category);
     const entry = { [unit]: rankingMark(category, score), angle, time: Date.now() };
     if (!valid(category, entry)) return null;
     const rows = read(category);

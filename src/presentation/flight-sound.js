@@ -1,4 +1,5 @@
 import { flightEffects, soundBank } from './sound-assets.js';
+import { flightAudioTriggers } from './menu-cues.js';
 import { createPedalSound } from './pedal-sound.js';
 import { byId } from './dom.js';
 import { buffetAt } from '../application/flight-feel.js';
@@ -44,6 +45,22 @@ export function drizzleMix(speed, cockpit, wet, time) {
   return {
     level: Math.round(((cockpit ? .084 : .067) + .022 * rush + drift) * 1000) / 1000,
     cutoff: (cockpit ? 2350 : 2800) + 50 * Math.round(12 * rush),
+  };
+}
+
+// Incoming crosswind is positive from the right. A high, wide return
+// builds only while the aircraft travels close to the lake. A rising
+// parcel of air opens the noise filter, sinking air darkens it.
+export function lakeAirMix(sample, speed, skim, wet) {
+  const rush = wet ? 0 : clamp(speed/14,0,1);
+  const cross = clamp((sample.crosswind ?? 0)/1.6,-1,1);
+  const draft = clamp((sample.updraft ?? 0)/.21,-1,1);
+  const effect = clamp((1-(sample.groundFactor ?? 1))/.65,0,1);
+  const surface = wet ? 0 : skim*(.55+.75*effect);
+  return {
+    surface, draft, cross,
+    gust:rush*(.13*Math.abs(cross)+.056*Math.abs(draft)),
+    pan: .72*cross,
   };
 }
 
@@ -224,9 +241,7 @@ function mixer(context) {
       if (rain && !rainRequested) load('rain');
       rainRequested = rain;
       const rush = clamp(speed/14,0,1);
-      const cross = clamp((sample.crosswind ?? 0)/2, -1, 1);
       const breeze = clamp((sample.headwind ?? 0)/2,0,1);
-      const gust = Math.abs(cross)*rush;
       if (rain) {
         const {level, cutoff} = drizzleMix(speed, cockpit, wet, context.currentTime);
         smooth(drizzle.gain, level, .36);
@@ -238,22 +253,26 @@ function mixer(context) {
       const engineGain = (0.72 + 0.28 * throttle) * proximity;
       // Keep the engine centred when the listener is on the chase boat.
       smooth(boatPan.pan, Math.round(82 * boatSide * clamp(boatRange / 5, 0, 1)) / 100, .12);
-      const skim = wet ? 0 : cues?.skim ?? clamp(1-height/2.2,0,1)*rush;
+      const proximityCue = cues?.skim ?? clamp(1-height/2.2,0,1)*rush;
+      const {surface:skim,draft,cross,gust,pan} = lakeAirMix(sample,speed,proximityCue,wet);
       const dive = clamp(sink/2.5,0,1);
-      const sweep = Math.sin(context.currentTime*3.4)+.5*Math.sin(context.currentTime*7.13);
+      const clock = sample.t ?? context.currentTime;
+      const sweep = Math.sin(clock*3.4)+.5*Math.sin(clock*7.13);
       const drift = cues?.drift ?? 0;
       const separation = (cues?.buffet ?? 0)*(cues?.flutter ?? 1);
       for (const {side,filter,input} of edges) {
-        const near = skim*(.86+.14*Math.sin(context.currentTime*(3.4+side)+side));
+        const near = skim*(.86+.14*Math.sin(clock*(3.4+side)+side));
         const pressure = cues?.pressure ?? 0;
         const lift = cues?.pull ?? 0;
-        const level = cockpit && !wet ? (.075*gust*(1+side*cross)+.056*Math.abs(lift)+.043*pressure+.115*near+.06*dive*pressure+.105*separation)*(1+side*drift*.63) : 0;
+        const air = gust*(1+side*cross)+.056*Math.abs(lift)+.043*pressure+.06*dive*pressure+.105*separation;
+        const level = cockpit && !wet ? air*(1+side*drift*.34)+.155*near : 0;
         smooth(input.gain,level,.085);
-        if(level) smooth(filter.frequency,(420-300*lift+880*pressure+1560*near+side*drift*380)*(1-.43*separation),.08);
+        if(level) smooth(filter.frequency,Math.max(180,
+          (520-300*lift+880*pressure+1950*near+740*draft+side*drift*280)*(1-.43*separation)),.08);
       }
-      smooth(pass.pan,clamp(.08*sweep+.42*drift+.46*cross,-1,1),.16);
-      smooth(slip.frequency,950+1300*rush+820*skim+310*sweep,.09);
-      smooth(wash.gain,wet ? 0 : rush*(.04+.22*dive+.39*skim)*(.86+.21*sweep),.12);
+      smooth(pass.pan,clamp(.06*sweep+.24*drift+pan,-1,1),.16);
+      smooth(slip.frequency,1200+1300*rush+1120*skim+620*draft+240*sweep,.09);
+      smooth(wash.gain,wet ? 0 : (rush*(.04+.22*dive+.43*skim)+gust)*(.86+.21*sweep),.12);
       smooth(windFilter.frequency, 530 + 1050*dive + 100 * Math.round(40*rush*rush + 19*skim + breeze*13), .14);
       level(motor, engineGain * (1.35 + 1.05 * proximity));
       const rate = Math.round(88 + 14 * throttle) / 100;
@@ -343,13 +362,8 @@ export function setupFlightSound() {
     if (context.state !== 'running') context.resume().catch(() => {});
     if (environment.checked) mix.prepareAmbience();
   }
-  for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', unlock);
-  for (const id of ['previous-result', 'launch', 'relay-start', 'retry', 'result-replay', 'confirm-heading', 'replay-play']) {
-    byId(id).addEventListener('click', unlock);
-  }
-  // The design dialog is constructed after the user selects the aircraft.
   document.addEventListener('click', event => {
-    if (event.target.closest('#design-fly')) unlock();
+    if (event.target.closest(flightAudioTriggers)) unlock();
   }, true);
   for (const control of [instrument, environment]) control.onchange = () => {
     try {

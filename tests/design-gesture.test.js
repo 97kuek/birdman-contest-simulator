@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { designGesture, designAxis, alongAxis } from '../src/presentation/design-gesture.js';
 import { PerspectiveCamera, Vector3 } from 'three';
+import { designLabels } from '../src/presentation/design-handles.js';
 import { wingOverview } from '../src/rendering/wing-overview.js';
 
 function recorder() {
@@ -92,5 +93,33 @@ test('上部に余白がある端末でも、両翼を操作パネルと計測�
   for(const direction of [-1,1]) for(const height of [1.4,3.9]) {
     const p=new Vector3(direction*14,height,.36).project(camera);
     assert.ok((1-p.y)*422>165 && (1-p.y)*422<554);
+  }
+});
+
+test('全体表示の三部位と両翼の操作範囲は、縦長・横長の画面に重ならず収まる',()=>{
+  for(const [w,h] of [[320,568],[375,667],[390,844],[430,932],[768,1024],
+    [568,320],[600,350],[640,360],[667,375],[844,390],[1280,720]]) {
+    const top=66,bottom=h-104;
+    const camera=new PerspectiveCamera();
+    wingOverview(camera,new Vector3(),28,w,h,bottom,true,top);
+    const at=(x,y,z)=>{
+      const p=new Vector3(x,y,z).project(camera);
+      return {x:(p.x+1)*w/2,y:(1-p.y)*h/2};
+    };
+    for(const span of [22,25.1,28]) for(const angle of [0,8,14]){
+      const tips=f=>[-1,1].map(s=>at(s*f*span/2,1.42+Math.max(0,f-.45)*span/2*Math.tan(angle*Math.PI/180),.36*f**3));
+      const points={cg:at(0,1.315,0),seat:[at(0,1.315,-1.05)],boom:[at(0,1.605,3.45)],
+        aft:[at(0,.865,0),at(0,.865,1)],wingLabels:tips(.57)};
+      const labels=designLabels(points,w,top,bottom);
+      const controls=[...Object.entries(labels).map(([k,p])=>({...p,r:k==='seat'?56:34})),
+        ...tips(1).map(p=>({...p,r:22}))];
+      for(const [i,p] of controls.entries()){
+        const label=[w,h,span,angle,i].join('/');
+        assert.ok(p.x>=p.r && p.x<=w-p.r && p.y>=top+22 && p.y<=bottom-22,label);
+        for(const q of controls.slice(0,i)) {
+          assert.ok(Math.abs(p.x-q.x)>=p.r+q.r || Math.abs(p.y-q.y)>=44,label);
+        }
+      }
+    }
   }
 });

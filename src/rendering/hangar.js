@@ -2,6 +2,7 @@ import { fitStands } from './workshop/supports.js';
 import { courtyard, floorLight, birch, lobby } from './workshop/campus.js';
 import * as T from 'three';
 import { steelFrame } from './workshop/steel-frame.js';
+import { workshopEquipment } from './workshop/tools.js';
 import concrete from './workshop/concrete-diff.jpg';
 import surface from './workshop/concrete-nor_gl.jpg';
 import wear from './workshop/concrete-rough.jpg';
@@ -36,6 +37,19 @@ export function createHangar(invalidate) {
     let seed=8;
     const random=()=> (seed=(seed*16807)%2147483647)/2147483647;
     c.fillStyle='#abcdd1'; c.fillRect(0,0,38,28);
+    // Slightly different pours of concrete. A polished strip follows the
+    // access route from the door to the workbenches.
+    for(let y=0;y<28;y+=4) for(let x=-3;x<38;x+=4){
+      c.fillStyle=random()<.5?'#fff8dd23':'#3157671e';
+      c.fillRect(x,y,4,4);
+    }
+    for(let i=0;i<190;i++){
+      const x=random()*38,y=random()*28,r=.43+random()*2.8;
+      const stain=c.createRadialGradient(x,y,0,x,y,r);
+      stain.addColorStop(0,i%3?'#385a6a1f':'#ffedc539');
+      stain.addColorStop(1,'#bbd4da00');
+      c.fillStyle=stain;c.fillRect(x-r,y-r,2*r,2*r);
+    }
     for(let i=0;i<9000;i++) {
       c.fillStyle=i%2?'#22353313':'#fffcf21a';
       c.fillRect(random()*38,random()*28,random()**4*.12+.012,.02+random()**5*.11);
@@ -66,6 +80,48 @@ export function createHangar(invalidate) {
       }
     }
     for (let i=0;i<65;i++) c.fillRect(18.975,i*.43,.05,.24);
+    // Matching strips of low-tack tape mark the last two spar stations.
+    for(const side of [-1,1])for(const station of [5.4,10.6]){
+      const x=19+side*station;
+      for(const z of [13.18,14.8]){
+        c.fillStyle=station===5.4?'#ffe571':'#f5ffff';
+        c.fillRect(x-.31,z,.62,.083);
+        c.fillRect(x-.045,z-.13,.09,.34);
+      }
+    }
+    // Two parallel caster marks turn in towards the inspection cart.
+    c.save();
+    c.lineCap='round';
+    for(const [x,y,angle,len] of [[12.4,11.84,.05,6.4],[23,12.5,-.45,7],[14,17.5,2.82,5.5]]){
+      c.save(); c.translate(x,y); c.rotate(angle);
+      for(const d of [-.29,.29]){
+        for(const [width,colour] of [[.19,'#f4ecce21'],[.052,'#304f5463'],[.022,'#4b565861']]){
+          c.lineWidth=width;c.strokeStyle=colour;
+          c.beginPath();
+          c.moveTo(d,.04);c.bezierCurveTo(d,-2.4,-len*.4+d,-2.85+d,-len,-2.75+d);
+          c.stroke();
+        }
+      }
+      c.restore();
+    }
+    c.restore();
+    // Boot scuffs, small pieces of tape and balsa shavings collect around
+    // the vice, wing jig, tool case and inspection positions.
+    for(const [x,y,n] of [[13.7,12.36,54],[16.2,12.78,26],[23,12.4,19],[12.4,17.9,64],[25.2,18,95]]){
+      for(let i=0;i<n;i++){
+        c.save();
+        c.translate(x+(random()-.5)*2.2,y+(random()-.5)*1.32);
+        c.rotate(random()*5);
+        if(i%4===0) {
+          c.strokeStyle='#20353e35';c.lineWidth=.04;
+          c.beginPath();c.arc(0,0,.24,.3,1.1);c.stroke();
+        }else{
+          c.fillStyle=i%7===0?'#ffe07dc7':y>17?'#f4c173b8':'#21405145';
+          c.fillRect(0,0,.04+random()**3*.19,.016+random()*.022);
+        }
+        c.restore();
+      }
+    }
     // Soft shadows from the eaves and the airframe.
     const shade=(x,y,w,h,opacity)=>{
       c.save(); c.translate(x,y); c.scale(w,h);
@@ -80,6 +136,9 @@ export function createHangar(invalidate) {
       shade(19+s*16,19.6,2,1,.72);
     }
     shade(19,14.4,.76,1.12,.79);
+    shade(13.12,15.48,.55,.42,.88);
+    shade(13.75,12.18,.91,.56,.88);
+    shade(14.36,12.79,.82,.18,.61);
     for(const x of [13.2,24.8]) {
       shade(x,18.8,2.25,1.04,.68);
       for(const dx of [-1.38,1.38]) for(const dz of [-.39,.39]) shade(x+dx,18.8+dz,.22,.22,.85);
@@ -120,19 +179,19 @@ export function createHangar(invalidate) {
     shader.fragmentShader='uniform sampler2D markings;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       #include <map_fragment>
       vec3 ink=texture2D(markings,vMapUv / vec2(7.6,5.6)).rgb;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.41),.84);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.41),.60);
       float grey=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),.82)*ink*1.05;
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=.36+.18*roughnessFactor;
+      roughnessFactor=.28+.32*roughnessFactor;
     `);
     floorLight(shader,glass);
   };
   const floor=new T.Mesh(new T.PlaneGeometry(38,28),finish);
   floor.rotation.x=-Math.PI/2;
   floor.receiveShadow=true;
-  bay.add(floor);
+  bay.add(floor,workshopEquipment());
   function bench(g,x,z) {
     box(g,timber,x,.89,z,3.2,.095,.92);
     for(const dx of [-1.42,1.42]) for(const dz of [-.35,.35]) box(g,frame,x+dx,.44,z+dz,.07,.88,.07);

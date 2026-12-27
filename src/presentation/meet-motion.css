@@ -72,6 +72,11 @@ body[data-stage=replay] .shot-tag {
 #commentary-text[data-skill=near],#commentary-text[data-skill=best] {
   font-size:clamp(19px,4.9vmin,38px);white-space:nowrap;
 }
+#commentary-text[data-skill=best] {
+  color:#fff6b5;
+  font-size:clamp(21px,5.6vmin,44px);
+}
+#commentary-text[data-skill=best]::before {background:#e87b14}
 #commentary-text[data-skill=near]::before {background:#ff9962}
 #commentary-text[data-skill=guide] {
   font:700 clamp(15px,3.8vmin,23px)/1.5 var(--title-face);padding:5px 16px;transform:none;

@@ -1,6 +1,7 @@
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
 import { beachCanvas } from './beach-canvas.js';
 import { groundHeight } from './ground-height.js';
+import { addTerrainHaze } from './assets.js';
 
 // Temporary team shelters, parallel to the sand spit. Positions are illustrative.
 // Leave a clear gap on both sides of the gangway (near z = 71 m).
@@ -13,9 +14,9 @@ const shirts=[0x009e99,0xffb833,0x327edd,0x12bad2,0xff6248];
 // At the platform each spectator is only a few pixels high. Build a small
 // faceted silhouette once, with the lightest value on the team shirt.
 function crowdShape() {
-  const vertices=[],colors=[],indices=[];
+  const vertices=[],colors=[],indices=[],kit=[];
   const tint=new Color();
-  function rings(rows,color) {
+  function rings(rows,color,arm=0) {
     for (const [i,[x,y,z,width,depth]] of rows.entries()) {
       const at=vertices.length/3;
       for (let j=0;j<6;j++) {
@@ -23,6 +24,7 @@ function crowdShape() {
         vertices.push(x+width*Math.cos(a),y,z+depth*Math.sin(a));
         tint.setHex(color).multiplyScalar(.73+.23*Math.sin(a));
         colors.push(tint.r,tint.g,tint.b);
+        kit.push(color===0xffffff?1:0,arm);
         if (i) {
           const b=at+j,c=at+(j+1)%6;
           indices.push(b-6,b,c,c,c-6,b-6);
@@ -36,18 +38,44 @@ function crowdShape() {
   // One arm up, the other bent at the elbow, with separate sleeves.
   for(const side of [-1,1]) {
     const lift=side>0;
-    rings([[side*.185,1.34,.04,.09,.092],[side*.28,lift?1.49:1.15,.09,.074,.073]],0xffffff);
+    rings([[side*.185,1.34,.04,.09,.092],[side*.28,lift?1.49:1.15,.09,.074,.073]],0xffffff,side);
     rings([[side*.28,lift?1.49:1.15,.09,.061,.061],[side*.37,lift?1.69:1.08,.17,.052,.049],
-      [side*.39,lift?1.94:1.34,.22,.062,.056],[side*.39,lift?1.99:1.39,.22,0,0]],0xf1b388);
+      [side*.39,lift?1.94:1.34,.22,.062,.056],[side*.39,lift?1.99:1.39,.22,0,0]],0xf1b388,side);
   }
   rings([[0,.78,0,.18,.149],[0,1.32,.04,.23,.143],[0,1.43,.045,.083,.071]],0xffffff);
   rings([[0,1.4,.06,.08,.06],[0,1.55,.066,.104,.11]],0xd7a283);
   rings([[0,1.54,.075,.123,.128],[0,1.654,.062,.087,.1],[0,1.69,.062,0,0]],0x372f2c);
+  rings([[0,1.61,.093,.134,.184],[0,1.65,.064,.131,.143],[0,1.724,.05,0,0]],0xffffff);
   const shape=new BufferGeometry();
   shape.setAttribute('position',new Float32BufferAttribute(vertices,3));
   shape.setAttribute('color',new Float32BufferAttribute(colors,3));
+  shape.setAttribute('kit',new Float32BufferAttribute(kit,2));
   shape.setIndex(indices);
   return shape;
+}
+
+// Keep skin and hair independent of team tint. Pivot the raised arm at
+// the shoulder, then mirror some poses without creating extra crowd draws.
+function crowdMaterial() {
+  const surface=new MeshBasicMaterial({vertexColors:true,side:DoubleSide});
+  addTerrainHaze('lake',surface);
+  const haze=surface.onBeforeCompile;
+  surface.customProgramCacheKey=()=>'haze-lake-crowd';
+  surface.onBeforeCompile=shader=>{
+    haze(shader);
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 kit;')
+      .replace('#include <color_vertex>', `#include <color_vertex>
+        if(kit.x<.5) vColor.rgb=color.rgb;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        if(kit.y>.5){
+          float a=float(gl_InstanceID%5)*.29-.74;
+          vec2 joint=vec2(.185,1.34);
+          transformed.xy=joint+mat2(cos(a),sin(a),-sin(a),cos(a))*(position.xy-joint);
+        }
+        if(gl_InstanceID%2==1) transformed.x=-transformed.x;`);
+  };
+  return surface;
 }
 
 export function addBeachTeams(group,frame,shade,phone) {
@@ -74,6 +102,11 @@ export function addBeachTeams(group,frame,shade,phone) {
     for (const u of [-2,2]) put(u,y+.39,-.6,.11,.92,.6,alloy);
     put(-1.75,y+.39,1,1.21,.87,.69,trim);
     put(-1.75,y+.85,1,1.24,.09,.72,canvas);
+    // Paper cups beside the team's water dispenser and a rolled mat.
+    put(1.85,y+1.23,-.61,.53,.65,.51,trim);
+    put(1.85,y+1.59,-.61,.56,.085,.54,canvas);
+    for(const u of [.84,1.09,1.34]) put(u,y+1.04,-.39,.13,.25,.13,canvas);
+    put(1.61,y+.19,1.17,1.58,.38,.39,0x23556e);
     shade.push([x,z,3.6,2.7]);
     // Removable fabric barriers face the lake and stop short of the gangway.
     const frontY=ground(x-6.9*s,z+6.9*c);
@@ -91,6 +124,7 @@ export function addBeachTeams(group,frame,shade,phone) {
       const m=new Matrix4().makeRotationY(-angle+(random()-.5)*1.5);
       m.scale({x:k,y:k,z:k}).setPosition(px,base,pz);
       people.push([m,random()<.62?trim:canvas]);
+      shade.push([px,pz,.34*k,.61*k]);
     }
   }
   for (const [i,z] of [-11,6,33,49,56,86,93,120,139,154,170].entries()) {
@@ -109,14 +143,12 @@ export function addBeachTeams(group,frame,shade,phone) {
   }
   cloth.finish();
   if (!people.length) return;
-  const surface=new MeshBasicMaterial({vertexColors:true,side:DoubleSide});
-  surface.userData.lakeHaze=true;
-  const crowd=new InstancedMesh(crowdShape(),surface,people.length);
+  const crowd=new InstancedMesh(crowdShape(),crowdMaterial(),people.length);
   crowd.name='Matsubara teams on the beach';
   const color=new Color(),white=new Color(0xffffff);
   people.forEach(([matrix,tint],i)=>{
     crowd.setMatrixAt(i,matrix);
-    crowd.setColorAt(i,color.setHex(tint).lerp(white,.27));
+    crowd.setColorAt(i,color.setHex(tint).lerp(white,.08));
   });
   group.add(crowd);
 }

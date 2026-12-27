@@ -19,7 +19,9 @@ export function squad(base,mobile=phone){
   }
   function uniform(slot,id,far){
     const key=id+':'+slot+':'+far;
-    if(!kits.has(key))kits.set(key,athlete(base,profile(slot,id),far,head(slot,id,far)));
+    // Slot 4 answers the pilot in the opening close-up. Keep the detailed
+    // eyelids and hair while its body still uses the single wide batch.
+    if(!kits.has(key))kits.set(key,athlete(base,profile(slot,id),far,head(slot,id,far && slot!==4)));
     return kits.get(key);
   }
   function fit(member,slot,id,far=false){

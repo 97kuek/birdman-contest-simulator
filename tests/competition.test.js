@@ -57,3 +57,15 @@ test('リング完走時間は短い順で、従来の距離記録と混ざら�
   assert.equal(board.add(ren, 32, 0), 1);
   assert.deepEqual(board.read(ren).map(r => r.cs), [3200,3313,3400]);
 });
+
+test('端末でも輪くぐりの得点と飛距離を分離し、得点にはcm換算を適用しない',()=>{
+  const data=new Map();
+  const storage=()=>({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)});
+  const rings={...event,activity:'rings'}, board=leaderboard(storage);
+  board.add(event,246.75,0);
+  board.add(rings,325,1);
+  board.add(rings,330,0);
+  assert.equal(board.add(rings,375,0),null);
+  assert.deepEqual(leaderboard(storage).read(rings).map(r=>r.points),[330,325]);
+  assert.deepEqual(leaderboard(storage).read(event).map(r=>r.cm),[24675]);
+});

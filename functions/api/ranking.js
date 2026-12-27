@@ -1,3 +1,4 @@
+import { glideVersion, validRingScore, courseWinds } from '../../src/domain/glide-rings.js';
 import { publicName } from '../../src/domain/nickname.js';
 import { courseById, courseVersion } from '../../src/domain/courses.js';
 
@@ -22,9 +23,16 @@ export async function onRequest({ request, env }) {
   if (!['ryukai','qx25','ren'].includes(aircraft) || !/^(day|rain|night|dawn|sunset)-(easy|normal|hard)$/.test(weather)) return error(400);
   const rings = aircraft === 'ren';
   if (rings && env.POWERED_PREVIEW !== '1') return error(404);
+  const mode = searchParams.get('mode');
+  const glide = mode === 'rings';
+  if (mode != null && (!glide || rings || !weather.startsWith('day-'))) return error(400);
   const id = searchParams.get('course') ?? '1';
   if (!/^[1-9]$/.test(id) || !courseById(+id) || (!rings && id !== '1')) return error(400);
-  const event = [rings ? courseVersion : 'v1', aircraft, weather].join('/') + (id === '1' ? '' : '/' + id);
+  // Old clients without a wind number retain their legacy board.
+  const wind = searchParams.get('wind');
+  if (wind !== null && (!glide || !/^[1-9]$/.test(wind) ||
+      Number(wind)>courseWinds[weather.split('-')[1]].length)) return error(400);
+  const event = [glide ? glideVersion : rings ? courseVersion : 'v1', aircraft, weather].join('/') + (wind ? '/wind'+wind : id === '1' ? '' : '/' + id);
   const cookie = request.headers.get('Cookie') ?? '';
   let pilot = cookie.match(/(?:^|;\s*)__Host-flight=([0-9a-f-]{36})(?:;|$)/)?.[1];
   const read = env.DB.prepare(board).bind(event);
@@ -37,7 +45,7 @@ export async function onRequest({ request, env }) {
     const body = await request.json().catch(() => null);
     const score = body?.score, nickname = publicName(body?.nickname);
     if (!nickname || (rings && body.version !== courseVersion)) return error(400);
-    if (!Number.isSafeInteger(score) || (rings ? score < Math.floor(courseById(+id).length / 20 * 100) || score > 60000 : score < 1 || score > 200000)) return error(400);
+    if (glide ? body.version !== glideVersion || !validRingScore(weather,score) : !Number.isSafeInteger(score) || (rings ? score < Math.floor(courseById(+id).length / 20 * 100) || score > 60000 : score < 1 || score > 200000)) return error(400);
     if (!pilot) {
       pilot = crypto.randomUUID();
       headers.append('Set-Cookie', '__Host-flight=' + pilot + '; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Strict');
@@ -58,7 +66,7 @@ export async function onRequest({ request, env }) {
     if (pilot) owner = await profile().all();
   } else return error(405);
   const rows = result.results.map(row => ({
-    [rings ? 'cs' : 'cm']: Math.abs(row.score), time: row.recorded, nickname: row.nickname, mine: row.pilot === pilot,
+    [glide ? 'points' : rings ? 'cs' : 'cm']: Math.abs(row.score), time: row.recorded, nickname: row.nickname, mine: row.pilot === pilot,
   }));
   return Response.json({ rows, nickname: owner?.results[0]?.nickname ?? null }, { headers });
 }

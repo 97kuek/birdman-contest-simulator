@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Matrix4, MeshBasicMaterial } from 'three';
+import { Matrix4, MeshBasicMaterial, Vector3 } from 'three';
+import { terrainLighting } from '../src/rendering/terrain/assets.js';
 import { readHeadlessModel } from '../src/rendering/authored-models.js';
 import { addHarbour } from '../src/rendering/terrain/harbour.js';
 import { addLakefrontBuildings } from '../src/rendering/terrain/lakeside-architecture.js';
@@ -31,6 +32,19 @@ test('松原浜の天幕は一つの描画にまとめ、搬入路には張り�
   const scene=await readHeadlessModel('biwa-scenery.glb.gz');
   addHarbour(scene,new MeshBasicMaterial(),true);
   const cloth=scene.getObjectByName('松原浜の天幕と日よけ');
+  const crowd=scene.getObjectByName('Matsubara teams on the beach');
+  const kit=crowd.geometry.attributes.kit;
+  assert.equal(kit.count,crowd.geometry.attributes.position.count);
+  assert.deepEqual(new Set(Array.from({length:kit.count},(_,i)=>kit.getY(i))),new Set([-1,0,1]));
+  const light=terrainLighting(scene,'#617a99');
+  const fabric=cloth.material.color, original=fabric.clone();
+  light(false,new Vector3(-.97,.124,-.25).normalize());
+  assert.ok(fabric.r>fabric.g && fabric.g>fabric.b);
+  assert.ok(fabric.equals(crowd.material.color));
+  light(false,new Vector3(.85,.18,.32).normalize());
+  assert.ok(fabric.b>fabric.r);
+  light(false,new Vector3(-.87,.395,-.214).normalize());
+  assert.ok(fabric.equals(original));
   assert.ok(cloth.geometry.index.count/3<4500);
   const v=cloth.geometry.attributes.position;
   assert.ok(v.count>1000);

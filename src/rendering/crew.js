@@ -10,7 +10,7 @@ import { braking, runnerHandoff } from '../domain/launch-crew.js';
 import { deckHeight, deckRun, deckSlope } from './launch-deck.js';
 import { poseRunner, reachHand, resetRunner } from './crew-motion.js';
 import { createWingHandlingLine } from './wing-handling-line.js';
-import { expression } from './crew-study/movement.js';
+import { expression, waitingFaces } from './crew-study/movement.js';
 
 export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
   const group = new THREE.Group();
@@ -20,6 +20,7 @@ export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
   group.add(...members.map(member => member.root));
   let previousTime = -1, previousLaunch = null;
   const target = new THREE.Vector3();
+  const idle = waitingFaces(members);
 
   const releaseWheelAft = aircraftProfile(team).releaseWheelAft ?? 0;
   const parkedTip = team === 'ren' ? parkedWing(aircraftProfile(team)).leftTip : 0;
@@ -37,6 +38,7 @@ export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
   function update(launch, elapsed, onFootfall) {
     const time = Math.min(elapsed, launch.duration + 1.1);
     if (previousLaunch === launch && previousTime === time) return;
+    idle(null);
     const reset = previousLaunch !== launch || time < previousTime;
     const dt = reset ? 0 : time - previousTime;
     previousTime = time;
@@ -156,11 +158,12 @@ export function createLaunchCrew(model, team = 'ryukai', prepareCrew) {
   }
 
   function answer(wing, seconds) {
+    idle(null);
     const side = wing === 'left' ? -1 : wing === 'right' ? 1 : 0;
     const nod = Math.sin(Math.PI * THREE.MathUtils.smoothstep(seconds, 0, .44)) ** 2;
     for (const member of members) {
       member.head.rotation.x = member.gaze - (side && member.side === side ? .34 * nod : 0);
     }
   }
-  return { group, members, update, answer };
+  return { group, members, update, answer, idle };
 }

@@ -1,3 +1,4 @@
+import { glideVersion } from '../domain/glide-rings.js';
 import { paceGhost } from '../application/pace-ghost.js';
 import { raceHud } from './race-hud.js';
 import { leaderboard, RANKED_WIND, compareScores, rankingMark, scoreValue } from '../application/competition.js';
@@ -15,15 +16,17 @@ export function setupCompetition() {
   const ghost = paceGhost(() => window.localStorage);
   const hud = raceHud(ghost);
   const date = new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  let category, rings, powered, submission, revision = 0;
-  function configure(session) {
-    category = { aircraftId: session.aircraftId, weather: session.weather, rotorMode: session.launch.rotorMode };
+  let category, rings, powered, glide, submission, revision = 0;
+  function configure(session,wind) {
+    glide = session.activity === 'rings' && session.aircraftId !== 'ren';
+    category = { activity:session.activity, aircraftId: session.aircraftId, weather: session.weather, rotorMode: session.launch.rotorMode };
+    if (glide && wind) category.wind = wind;
     powered = session.aircraftId === 'ren';
     if (powered) category.courseId = progress.current.id;
     rings = false;
     picker.refresh(powered);
-    $('ranking-class').textContent = aircraftCards[category.aircraftId].name +
-      (powered ? '・' + progress.current.name : '') + '　' + WEATHER[category.weather].label;
+    $('ranking-class').textContent = (glide ? '輪くぐり　' : '') + aircraftCards[category.aircraftId].name +
+      (powered ? '・' + progress.current.name : '') + '　' + WEATHER[category.weather].label + (category.wind ? '　風 '+category.wind : '');
   }
   function display(rows, online) {
     $('ranking-empty').hidden = rows.length > 0;
@@ -42,8 +45,8 @@ export function setupCompetition() {
         pilot.append(mine);
       }
       pilot.title = date.format(row.time);
-      value.textContent = (scoreValue(row)/100).toFixed(2);
-      unit.textContent = powered ? '秒' : 'm';
+      value.textContent = glide ? row.points : (scoreValue(row)/100).toFixed(2);
+      unit.textContent = glide ? '点' : powered ? '秒' : 'm';
       value.append(unit);
       li.append(place,pilot,value);
       return li;
@@ -54,7 +57,6 @@ export function setupCompetition() {
     $('ranking-status').hidden = !message;
   }
   async function show(source) {
-    if (category.aircraftId === 'custom') return;
     const current = ++revision;
     const offer = source === $('result-ranking') && submission;
     const retry = $('ranking-retry');
@@ -68,13 +70,22 @@ export function setupCompetition() {
     form.onsubmit = null;
     status('読み込み中…');
     if (!$('ranking').open) $('ranking').showModal();
+    if (category.aircraftId === 'custom') {
+      const entries = scores.read(category);
+      display(entries,false);
+      $('ranking-caption').textContent = '最初の記録を待っています';
+      status('この端末の自作機');
+      return;
+    }
     const url = new URL('./api/ranking', document.baseURI);
     url.search = new URLSearchParams({ aircraft: category.aircraftId, weather: category.weather });
+    if (glide) url.searchParams.set('mode','rings');
+    if (category.wind) url.searchParams.set('wind',category.wind);
     if (powered) url.searchParams.set('course', category.courseId);
     async function request(nickname) {
       const response = await fetch(url, { signal: AbortSignal.timeout(6000), ...(nickname && {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ score: offer.score, nickname, version: courseVersion }),
+        body: JSON.stringify({ score: offer.score, nickname, version: glide ? glideVersion : courseVersion }),
       }) });
       if (response.status === 409) throw Error('taken');
       if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw Error('ranking');
@@ -88,7 +99,7 @@ export function setupCompetition() {
       if (!offer || offer.sent) return;
       form.hidden = submit.disabled = false;
       input.value = '';
-      const distance = (offer.score/100).toFixed(2) + (powered ? ' 秒' : ' m');
+      const distance = glide ? offer.score + ' 点' : (offer.score/100).toFixed(2) + (powered ? ' 秒' : ' m');
       submit.textContent = nickname ? nickname + ' で ' + distance + ' を公開' : distance + ' をランキングに載せる';
       form.onsubmit = async e => {
         e.preventDefault();
@@ -159,7 +170,8 @@ export function setupCompetition() {
       return delta;
     },
     record(score, direction) {
-      if (category.aircraftId === 'custom') return;
+      if (glide && !score) return;
+      if (category.aircraftId === 'custom') return scores.add(category,score,direction);
       submission = { score: rankingMark(category, score), sent: false };
       return scores.add(category, score, direction);
     },

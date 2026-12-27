@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Vector3} from 'three';
+import {Group,Vector3,ShaderLib} from 'three';
+import { windAt } from '../src/domain/weather.js';
 import {launchProfile} from '../src/domain/launch.js';
 import {arcPoint,distanceCourse} from '../src/rendering/distance-course.js';
 import {stamps} from '../src/application/lake-games.js';
@@ -88,16 +89,45 @@ test('翼に近い目印だけを退避し、夜灯と波の姿勢は再生位�
   assert.ok(station.children[0].visible);
   assert.equal(station.position.y,.18);
   assert.ok(station.rotation.x>0);
-  const weights=station.morphTargetInfluences.slice();
+  const supporter=root.children.find(m=>m.visible && m.name==='応援艇');
+  const weights=supporter.morphTargetInfluences.slice();
   fleet.update({right:18,forward:97},1);
   assert.equal(station.visible,false);
   assert.ok(root.children.some(m=>m.visible && m.position.x===-18));
   fleet.update({right:0,forward:401},1);
   draw();
-  assert.deepEqual(station.morphTargetInfluences,weights);
+  assert.deepEqual(supporter.morphTargetInfluences,weights);
   assert.equal(station.position.y,.18);
   fleet.visible=false;
   assert.equal(root.visible,false);
+  fleet.dispose();
+});
+
+test('左右のブイと応援艇の旗は各マストで風を受け、シークと無風を再現する',()=>{
+  const facility=new Group(), fleet=courseFleet(facility);
+  const draw=(time,weather='day-hard')=>fleet.update({right:0,forward:0},3,false,null,time,weather,2.7);
+  draw(17);
+  const flags=facility.children[0].children.filter(m=>m.visible).map(mesh=>{
+    const shader={...ShaderLib.standard,uniforms:{}};
+    mesh.material.onBeforeCompile(shader);
+    assert.match(shader.vertexShader,/transformed=sailPosition/);
+    const {mast,start}=mesh.geometry.userData.flag;
+    assert.equal(shader.uniforms.flyPanel.value.x,start);
+    const at={right:mesh.position.x,forward:-mesh.position.z,height:mast,gustOffset:2.7};
+    const {headwind,crosswind}=windAt('day-hard',at,17);
+    const flow=shader.uniforms.flyWind.value, speed=Math.hypot(headwind,crosswind);
+    assert.ok(Math.abs(flow.x*speed+crosswind)<1e-9);
+    assert.ok(Math.abs(flow.y*speed-headwind)<1e-9);
+    assert.ok(flow.z>0 && flow.z<1);
+    return {flow,initial:flow.clone()};
+  });
+  assert.equal(flags.length,3);
+  draw(19);
+  for(const {flow,initial} of flags) assert.notEqual(flow.x,initial.x);
+  draw(19,'calm');
+  for(const {flow} of flags) assert.equal(flow.z,0);
+  draw(17);
+  for(const {flow,initial} of flags) assert.deepEqual(flow,initial);
   fleet.dispose();
 });
 

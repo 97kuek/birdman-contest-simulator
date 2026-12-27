@@ -5,7 +5,7 @@ import {bindAircraftPicker} from '../src/presentation/aircraft-picker.js';
 test('機体名の左右スワイプは1機ずつ切り替え、短い操作・縦移動・読み込み中の連打は無視する',async t=>{
   const elements = new Map();
   const element = id => {
-    if (!elements.has(id)) elements.set(id,{getAttribute(){},setAttribute(){}});
+    if (!elements.has(id)) elements.set(id,{getAttribute(){},setAttribute(){},click(){if(!this.disabled) this.onclick();}});
     return elements.get(id);
   };
   const card = Object.assign(new EventTarget(),{dataset:{},setPointerCapture(){}});
@@ -14,7 +14,7 @@ test('機体名の左右スワイプは1機ずつ切り替え、短い操作・�
   globalThis.window = new EventTarget();
   globalThis.matchMedia = ()=>({matches:false});
   const selected = [];
-  bindAircraftPicker('ryukai',()=>true,id=>{selected.push(id);return true;});
+  const refresh=bindAircraftPicker('ryukai',()=>true,id=>{selected.push(id);return true;});
   function swipe(x,y) {
     for (const type of ['pointerdown','pointerup']) {
       const up = type === 'pointerup';
@@ -33,4 +33,15 @@ test('機体名の左右スワイプは1機ずつ切り替え、短い操作・�
   swipe(100,0);
   await Promise.resolve();
   assert.deepEqual(selected,['qx25','ryukai']);
+  refresh(true);
+  swipe(100,0);
+  await Promise.resolve();
+  swipe(-100,0);
+  await Promise.resolve();
+  assert.deepEqual(selected,['qx25','ryukai','qx25','ryukai']);
+  refresh(true,'custom');
+  assert.equal(element('aircraft-name').textContent,'自作機');
+  swipe(100,0);
+  await Promise.resolve();
+  assert.equal(element('aircraft-name').textContent,'QX-25');
 });

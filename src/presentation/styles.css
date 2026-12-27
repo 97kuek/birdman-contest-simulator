@@ -410,12 +410,7 @@ dialog a {
 .setup-launch .primary:enabled:hover { background: #ffdc59; }
 .setup-launch .primary:enabled:active { background: #f9b91b; }
 
-#previous-result {
-  min-height: 36px;
-  padding: 0;
-  font-size: 13px;
-  color: var(--link);
-}
+
 
 @media (any-pointer: coarse) {
   .inspector { --row-height: 44px; }
@@ -447,14 +442,11 @@ dialog a {
   .model-year { margin-top: 3px; }
   .model-year, .model-title { font-size: 12px; }
   .setup-launch .primary { min-height: 46px; font-size: 16px; }
-  .setup-launch:has(#previous-result:not([hidden])) { grid-template-columns: 1fr 1fr; }
-  #previous-result { font-size: 12px; }
 }
 
 @media (orientation: landscape) and (max-height: 430px) {
   .inspector { --gutter: 8px; }
   .identity { padding-block: 6px; }
-  #input-notice { font-size: 11px; }
 }
 
 @media (orientation: landscape) and (max-height: 389px) {
@@ -465,7 +457,6 @@ dialog a {
 
 @media (orientation: landscape) and (max-height: 345px) {
   .identity { padding-block: 0; }
-  .inspector #input-notice { margin-top: 4px; }
 }
 
 /* Instruments, controls and captions */
@@ -931,10 +922,7 @@ dialog a {
   font: 650 clamp(11px, 1.6vw, 14px)/1.4 system-ui;
 }
 
-#input-notice { display: block; margin-top: 8px; }
 #mobile-input-settings { border-top: 1px solid var(--rule); }
-#mobile-input-settings select { margin-left: auto; }
-#sensor-status:empty { display: none; }
 body[data-stage=flight][data-tilt=active] #touch-controls { display: none; }
 
 /* Flight setup and stage changes */
@@ -951,7 +939,6 @@ body[data-stage=flight][data-tilt=active] #touch-controls { display: none; }
 }
 @media (max-height: 680px), (max-width: 740px) {
 
-  .setup-launch:has(#previous-result:not([hidden])) #launch { font-size: 13px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   #launch:disabled::before { animation: load-spin .8s linear infinite; }

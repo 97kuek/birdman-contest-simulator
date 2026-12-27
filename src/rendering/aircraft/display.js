@@ -93,17 +93,22 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
     // On the platform the first reading precedes the scene's day/night pass.
     const mode = weather?.();
     const night = (WEATHER[mode]?.period ?? document.body?.dataset.period) === 'night';
-    const wind = !gps && mode && windReading(mode,next.heading??0,next,next.windTime??next.t??0);
+    // Live and replay samples already contain the wind in aircraft axes.
+    // On the ramp and in older recordings, recover it from the launch field.
+    const wind = !gps && (Number.isFinite(next.crosswind) && Number.isFinite(next.headwind)
+      ? { angle:Math.atan2(-next.crosswind,-next.headwind), speed:Math.hypot(next.headwind,next.crosswind) }
+      : mode && windReading(mode,next.heading??0,next,next.windTime??next.t??0));
     const {angle=0,speed:flow=0}=wind || {};
     const direction = flow<.05 ? '無風' :
       ['追い風','左後','左横','左前','向かい風','右前','右横','右後'][(Math.round(angle*4/Math.PI)+8)%8];
     const windSpeed=flow.toFixed(1);
+    const draft = Math.abs(next.updraft) >= .055 ? Math.sign(next.updraft) : 0;
     const distance=Math.max(0,Math.floor(next.tailDistance ?? next.distance ?? 0));
     const climb=(next.verticalSpeed??0).toFixed(1).replace(/^-0\.0$/,'0.0');
     const key = gps ? [speed, height, Math.round(next.right), Math.round(next.forward), Math.round(next.track * 90),
       bearing, next.courseId, next.courseLeg, next.crosswind?.toFixed(1), next.headwind?.toFixed(1), Math.round(next.watts), route.label, route.reserve, route.cue, route.time, night].join('/')
       : [bearing, onDeck, speed, height, panel.rudder, panel.shift, panel.elevator, panel.cruise, stallSpeed, panel.warnings.stall,
-        panel.heightAlert, panel.stable, night, windSpeed, direction, Math.round(angle*57.3), distance, climb].join('/');
+        panel.heightAlert, panel.stable, night, windSpeed, direction, Math.round(angle*57.3), draft, distance, climb].join('/');
     if (key === previous) return;
     previous = key;
     if (gps) face.material.emissiveIntensity = night ? .49 : .84;
@@ -114,17 +119,18 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
         '、余力' + route.reserve + '%。 機首方位 ' + bearing + '度。');
       return;
     }
-    pending = () => drawPanel(speed,height,night,{onDeck,angle,flow,distance,climb},panel);
+    pending = () => drawPanel(speed,height,night,{onDeck,angle,flow,direction,draft,distance,climb},panel);
     const warnings = (panel.warnings.stall ? '失速注意。' : '') + (panel.heightAlert ? panel.heightAlert+'。' : '');
     const controls = '、体重移動 ' + deflection(panel.shift, '前', '後', ' mm') +
       (panel.elevator == null ? '' : '、昇降舵 ' + deflection(panel.elevator, '下げ', '上げ', '°')) +
       '、ラダー ' + deflection(panel.rudder, '左', '右', '°');
     describe(warnings + '対気速度 ' + speed + ' m/s、巡航目安 ' + panel.range + ' m/s、推定高度 ' + height +
       ' m、機首方位 ' + bearing + '度、' + direction + ' ' + windSpeed + ' m/s' +
-      (onDeck ? '' : '、距離 ' + distance + ' m、昇降 ' + climb + ' m/s' + controls) + '。');
+      (onDeck ? '' : '、距離 ' + distance + ' m、昇降 ' + climb + ' m/s' +
+        (draft ? draft>0?'、上昇気流':'、下降気流' : '') + controls) + '。');
   }
 
-  function drawPanel(speed,height,night,{onDeck,angle:windAngle,flow,distance,climb},panel) {
+  function drawPanel(speed,height,night,{onDeck,angle:windAngle,flow,direction,draft,distance,climb},panel) {
     const ink=night?'#f0fffe':'#103555', paper=night?'#102e50':'#f7ffff';
     const blue=night?'#7cdaff':'#0064a7',rail=night?'#325577':'#d2e6ef';
     const team={ryukai:'#00679c',qx25:'#993d19',custom:'#9a3354'}[aircraftId]??'#00679c';
@@ -147,19 +153,39 @@ export function createCockpitDisplay(aircraft, { describe, aircraftId, designSpe
     ribbon.addColorStop(0,team);
     ribbon.addColorStop(1,aircraftId==='qx25'?'#c05e00':aircraftId==='custom'?'#ce4431':'#007d96');
     band(0,0,WIDTH,62,[27,27,0,0],ribbon);
+    function windArrow(x) {
+      ctx.save();ctx.translate(x,31);ctx.rotate(windAngle);
+      ctx.strokeStyle='#adffed';ctx.lineWidth=9;ctx.lineCap='round';ctx.lineJoin='round';
+      ctx.beginPath();ctx.moveTo(0,17);ctx.lineTo(0,-17);
+      ctx.moveTo(-14,-3);ctx.lineTo(0,-17);ctx.lineTo(14,-3);ctx.stroke();ctx.restore();
+    }
     if(onDeck){
       if(flow<.05) text('無風',300,47,43,'white');
       else {
         const along=Math.cos(windAngle);
         const wind=along<-.5?'向かい風':along>.5?'追い風':Math.sin(windAngle)>0?'左から':'右から';
-        ctx.save();ctx.translate(81,31);ctx.rotate(windAngle);
-        ctx.strokeStyle='#adffed';ctx.lineWidth=9;ctx.lineCap='round';ctx.lineJoin='round';
-        ctx.beginPath();ctx.moveTo(0,17);ctx.lineTo(0,-17);
-        ctx.moveTo(-14,-3);ctx.lineTo(0,-17);ctx.lineTo(14,-3);ctx.stroke();ctx.restore();
+        windArrow(81);
         text(wind,225,46,42,'white');
         text(flow<1.5?'弱い':flow<3?'ふつう':'強い',455,46,41,'white');
       }
-    } else text('飛距離  '+distance+' m',300,47,45,'white');
+    } else {
+      text(distance+' m',109,49,51,'white',184);
+      band(209,10,3,42,1,'#ffffff70');
+      if(flow<.05) text('無風',395,46,40,'white');
+      else {
+        windArrow(251);
+        text(direction+' '+flow.toFixed(1)+' m/s',409,45,38,'white',247);
+      }
+      if(draft){
+        // Double chevron for vertical air, separate from the climb needle.
+        ctx.strokeStyle=draft>0?'#adffed':'#ffe2a4';ctx.lineWidth=7;ctx.lineJoin='round';
+        ctx.beginPath();
+        for(const y of [24,39]){
+          ctx.moveTo(548,y+6*draft);ctx.lineTo(563,y-6*draft);ctx.lineTo(578,y+6*draft);
+        }
+        ctx.stroke();
+      }
+    }
     // The reference arc is anchored at noon. The marker passes through
     // it at design speed, independently of whether the glide is stable.
     const angle=delta=>-Math.PI/2+THREE.MathUtils.clamp(delta/4,-1,1)*1.29;

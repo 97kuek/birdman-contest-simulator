@@ -30,13 +30,13 @@ const memory = () => {
   return () => ({getItem:key=>saved.get(key) ?? null,setItem:(k,v)=>saved.set(k,v)});
 };
 
-test('2〜4人で3周、最高記録をcm単位で比較し同順位と無効試技を扱う',()=>{
+test('2〜4人が1人1回、記録をcm単位で比較し同順位と無効試技を扱う',()=>{
   for (const n of [2,3,4]) {
     const game = lakeMatch(['', '青空', '湖','風'].slice(0,n));
-    for (let i=0;i<n*3;i++) {
-      assert.equal(game.current.id,i%n);
-      assert.equal(game.round,Math.floor(i/n)+1);
-      game.submit(i%n > 1 ? undefined : i<n ? 230+.001*i : 200);
+    for (let i=0;i<n;i++) {
+      assert.equal(game.current.id,i);
+      assert.equal(game.done,false);
+      game.submit(i > 1 ? undefined : 230+.001*i);
     }
     assert.equal(game.done,true);
     assert.equal(game.leader,230);
@@ -49,10 +49,10 @@ test('2〜4人で3周、最高記録をcm単位で比較し同順位と無効試
 });
 
 test('対戦は0mを無効と区別し、最終飛行で逆転できる',()=>{
-  const game=lakeMatch(['あ','い']);
-  for(const d of [0,null,70.92,60.33,55,70.93]) game.submit(d);
-  assert.deepEqual(game.standings().map(p=>p.name),['い','あ']);
-  assert.deepEqual(game.pilots[0].marks,[0,7092,5500]);
+  const game=lakeMatch(['あ','い','う','え']);
+  for(const d of [0,null,70.92,70.93]) game.submit(d);
+  assert.deepEqual(game.standings().map(p=>p.name),['え','う','あ','い']);
+  assert.deepEqual(game.standings().map(p=>p.place),[1,2,3,null]);
 });
 
 test('飛行スタンプは旧ベストを引き継ぎ重複しない。自作機は大会記録と分ける',()=>{
@@ -154,4 +154,26 @@ test('自作機の制約と同設計での上達を別々に表彰する',()=>{
   assert.ok(!earnedStamps(run,trial,{manual:false}).includes('improve'));
   assert.ok(!earnedStamps({...run,aircraftId:'ryukai'},trial,skill).includes('compact'));
   assert.ok(landingBeat({trial,metres:300,personal:'below',best:35000},true,true).highlight);
+});
+
+test('輪の対戦は整数の最高得点で順位を決め、距離のスタンプとは分ける',()=>{
+  const match=lakeMatch(['空','湖'],true);
+  match.submit(320);
+  match.submit(321);
+  assert.ok(match.done);
+  assert.throws(()=>match.submit(1000));
+  assert.equal(match.standings()[0].name,'湖');
+  assert.equal(match.format(match.leader),'321 点');
+  const conditions={aircraftId:'qx25',weather:'day-normal',activity:'rings',distance:400};
+  assert.equal(nextStamp(new Set(),conditions)[0],'ringFirst');
+  assert.deepEqual(earnedStamps(conditions,null,null,{passed:4,total:4,centers:1,skim:40}),
+    ['ringFirst','center','surface','ring-normal']);
+});
+
+test('最終手番の勝ち、負け、同順位、記録なしを区別する',()=>{
+  for (const [last,won] of [[225,false],[350,true],[330,true],[undefined,false]]) {
+    const match=lakeMatch(['1P','2P','3P'],true);
+    match.submit(330); match.submit(220); match.submit(last);
+    assert.equal(match.lastWon,won);
+  }
 });

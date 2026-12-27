@@ -22,9 +22,8 @@ test('縦・左右の横持ち・上下逆でも、画面右端を下げれば�
 
 function mobileControls(t, saved, permission, beforeChange) {
   const elements = {
-    'input-mode': { options: [{}] },
-    'mobile-input-settings': {}, 'input-notice': {}, 'sensor-status': {},
-    'tilt-dock': {}, 'tilt-toggle': { setAttribute() {} }, 'tilt-hint': {},
+    'mobile-input-settings': {},
+    'tilt-dock': {}, 'tilt-toggle': { setAttribute(key,value) { this[key]=value; } }, 'tilt-hint': {},
     'tilt-zero': { style: { setProperty() {} } },
   };
   const window = Object.assign(new EventTarget(), {
@@ -47,7 +46,8 @@ function mobileControls(t, saved, permission, beforeChange) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const control = setupTiltControl(beforeChange);
   return {
-    control, elements, mode: elements['input-mode'], accept() { elements['input-mode'].value = 'tilt'; elements['input-mode'].onchange(); },
+    control, elements, toggle: () => elements['tilt-toggle'].onclick(),
+    enabled: () => elements['tilt-toggle']['aria-pressed'] === 'true',
     saved: () => saved,
     sample(beta, gamma) { window.dispatchEvent(Object.assign(new Event('deviceorientation'), { beta, gamma })); },
   };
@@ -56,7 +56,7 @@ function mobileControls(t, saved, permission, beforeChange) {
 test('初回はセンサーの許可を求めずタッチで始める', t => {
   let requests = 0;
   const mobile = mobileControls(t, null, () => { requests++; });
-  assert.equal(mobile.mode.value, 'touch');
+  assert.equal(mobile.enabled(), false);
   mobile.control.prepare();
   assert.equal(requests, 0);
   assert.equal(mobile.saved(), null);
@@ -64,7 +64,7 @@ test('初回はセンサーの許可を求めずタッチで始める', t => {
 
 test('初回の傾き設定は許可と有効な計測値がそろってから保存する', async t => {
   const mobile = mobileControls(t, null, async () => 'granted');
-  mobile.accept();
+  mobile.toggle();
   assert.equal(mobile.saved(), null);
   await Promise.resolve();
   mobile.sample(null, 0);
@@ -74,8 +74,7 @@ test('初回の傾き設定は許可と有効な計測値がそろってから�
   assert.equal(mobile.control.active, false);
   mobile.control.calibrate();
   assert.equal(mobile.control.active, true);
-  mobile.mode.value = 'touch';
-  mobile.mode.onchange();
+  mobile.toggle();
   assert.equal(mobile.control.active, false);
   assert.equal(mobile.saved(), 'touch');
 });
@@ -84,19 +83,18 @@ test('保存済みの傾き設定でも許可を拒否されたらタッチを�
   const mobile = mobileControls(t, 'tilt', async () => 'denied');
   mobile.control.prepare();
   await Promise.resolve();
-  assert.equal(mobile.mode.value, 'touch');
+  assert.equal(mobile.enabled(), false);
   assert.equal(mobile.saved(), 'touch');
 });
 
-test('設定画面から傾きを選んで計測がタイムアウトしたらタッチを保持する', async t => {
+test('発進前に傾きを選んで計測がタイムアウトしたらタッチを保持する', async t => {
   const mobile = mobileControls(t, 'touch', async () => 'granted');
-  mobile.mode.value = 'tilt';
-  mobile.mode.onchange();
+  mobile.toggle();
   assert.equal(mobile.saved(), 'touch');
   await Promise.resolve();
   t.mock.timers.tick(2500);
   mobile.sample(20, 0);
-  assert.equal(mobile.mode.value, 'touch');
+  assert.equal(mobile.enabled(), false);
   assert.equal(mobile.saved(), 'touch');
 });
 
@@ -148,7 +146,7 @@ test('飛行中に水平を取り直し、回転後は新しい向きで中立�
   assert.ok(m.control.value(2)>0);
   t.mock.timers.tick(2500);
   assert.equal(m.control.active,false);
-  assert.equal(m.mode.value,'touch');
+  assert.equal(m.enabled(), false);
   assert.equal(m.control.value(2),0);
 });
 
@@ -179,7 +177,7 @@ test('横向きの一時停止中はジャイロを切らず、縦向き復帰�
   m.sample(0,88);
   t.mock.timers.tick(8000);
   assert.equal(m.control.value(2),0);
-  assert.equal(m.mode.value,'tilt');
+  assert.equal(m.enabled(), true);
   notice.open = false;
   document.dispatchEvent(new Event('portraitchange'));
   m.sample(44,6);

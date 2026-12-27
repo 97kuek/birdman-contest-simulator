@@ -13,8 +13,35 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
   const chart = glideChart();
   const analysis = byId('replay-analysis'), graph = byId('glide-chart');
   const chip = byId('replay-moment'), mark = byId('chart-moment');
+  const gates=byId('replay-gates');
   let moment = null, lines;
+  function inspect(splits) {
+    if (!gates) return;
+    gates.hidden=!splits;
+    gates.replaceChildren(...(splits??[]).map((split,i)=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=(i+1)+'輪目';
+      const value=document.createElement('b');
+      value.textContent=split.label;
+      button.append(value);
+      button.disabled=split.t==null;
+      button.onclick=()=>{
+        moment={...split,label:split.description};
+        lines=momentLines(moment);
+        const note=byId('chart-note');
+        const feedback=replayFeedback(lines);
+        note.textContent=feedback.text;
+        note.setAttribute('aria-label',feedback.aria);
+        placeMoment();
+        jumpToMoment();
+      };
+      return button;
+    }));
+  }
   function placeMoment() {
+    if (gates && !gates.hidden) Array.from(gates.children).forEach((button,i)=>
+      button.setAttribute('aria-pressed',String(i===moment?.index)));
     const at = run && moment ? Math.min(1, moment.t / endTime) : null;
     if (at == null) {
       delete seek.dataset.moment;
@@ -40,13 +67,14 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     chip.title = lines.chip + 'の少し前から再生';
     chip.setAttribute('aria-label', chip.title);
   }
-  if (chip) chip.onclick = () => {
+  function jumpToMoment() {
     if (!run || !moment) return;
     time = Math.min(moment.from, endTime);
     last = readTime();
     playing = true;
     display();
-  };
+  }
+  if (chip) chip.onclick=jumpToMoment;
   function expand(open) {
     graph.hidden = !open;
     analysis.setAttribute('aria-expanded',String(open));
@@ -89,15 +117,25 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
     play.dataset.state = playing ? 'pause' : time >= endTime ? 'restart' : 'play';
     play.title = playing ? '一時停止' : time >= endTime ? '最初から再生' : '再生';
     play.setAttribute('aria-label', play.title);
+    if (moment?.kind==='gate') {
+      const label = Number(playbackRate().toFixed(1))+'×';
+      if (label!==speed.textContent) speed.textContent=label;
+    }
     if (chip && moment) {
       if (time >= moment.from && time <= moment.t + 2) chip.dataset.active = '';
       else delete chip.dataset.active;
     }
   }
+  const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  function playbackRate() {
+    if (rateIndex || motion?.matches || moment?.kind !== 'gate' || moment.index < 0) return rates[rateIndex];
+    const k = Math.min(1,Math.max(0,(Math.abs(time-moment.t)-.45)/.65));
+    return .4+.6*k*k*(3-2*k);
+  }
   function tick(now) {
     if (!playing || now <= last) return;
     const previousTime = time;
-    time = Math.min(endTime, time + ((now - last) * rates[rateIndex]) / 1000);
+    time = Math.min(endTime, time + ((now - last) * playbackRate()) / 1000);
     if (previousTime < run.duration && time >= run.duration) playSplash(run.samples.at(-1));
     last = now;
     if (time >= endTime) playing = false;
@@ -145,14 +183,16 @@ export function setupReplay({ showPose, onClose, playSplash, readTime }) {
   return {
     tick,
     get playing() { return playing; },
-    get motionRate() { return playing ? rates[rateIndex] : 0; },
+    get moment() { return moment; },
+    get motionRate() { return playing ? playbackRate() : 0; },
     get time() {
       return run ? time : null;
     },
-    open(record, review, { moment: scene = null, mode, note } = {}) {
+    open(record, review, { moment: scene = null, inspection, mode, note } = {}) {
       run = record.run;
       endTime = run.duration + WATER_RUNOUT_SECONDS;
       chart.open(review,run.duration);
+      inspect(inspection);
       if (analysis) {
         analysis.hidden = graph.hidden;
         graph.hidden=true;

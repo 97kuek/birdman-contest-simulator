@@ -17,6 +17,8 @@ export function revision(current, prior) {
 
 // The last five distinct airframes per weather class, newest first.
 // No flight samples or design data leave the device.
+export const trialClass=(weather,wind)=>wind ? weather+'.rings.'+wind : weather;
+export const trialMark=row=>row.points!=null ? row.points+'点' : metres(row.cm);
 const limit=5;
 export function designTrials(storage) {
   const cache=new Map();
@@ -27,7 +29,7 @@ export function designTrials(storage) {
         const data=JSON.parse(storage().getItem('custom.trials.v1.'+weather));
         if (Array.isArray(data)) for (const row of data.slice(0,limit)) {
           const design=sharedGlider(row?.code);
-          if (design && Number.isSafeInteger(row.cm) && row.cm>=0) rows.push({design,cm:row.cm});
+          if (design && Number.isSafeInteger(row.cm) && row.cm>=0) rows.push({design,cm:row.cm,...(Number.isSafeInteger(row.points)?{points:row.points}:{})});
         }
       } catch { /* tab-only */ }
       cache.set(weather,rows);
@@ -35,27 +37,27 @@ export function designTrials(storage) {
     return cache.get(weather);
   }
   return {
-    record(design,{weather,distance}) {
+    record(design,{weather,distance,points}) {
       const history=load(weather);
       const [last,older]=history;
       const delta=revision(design,last?.design);
       const prior=delta ? last : older;
       const cm=toCm(distance);
-      const rows=[{design,cm},...history.filter(row=>revision(design,row.design))].slice(0,limit);
+      const rows=[{design,cm,points},...history.filter(row=>revision(design,row.design))].slice(0,limit);
       cache.set(weather,rows);
       try {
-        storage().setItem('custom.trials.v1.'+weather,JSON.stringify(rows.map(r=>({code:gliderFragment(r.design),cm:r.cm}))));
+        storage().setItem('custom.trials.v1.'+weather,JSON.stringify(rows.map(r=>({code:gliderFragment(r.design),cm:r.cm,points:r.points}))));
       } catch { /* tab-only */ }
-      return {cm,delta,prior,change:delta?cm-last.cm:null};
+      return {cm,points,delta,prior,change:delta ? (points==null ? cm-last.cm : points-last.points) : null};
     },
     history(design,weather) {
       return load(weather).filter(row=>revision(design,row.design)).map((row,i)=>({
-        ...row,trial:true,name:(i? '履歴 '+(i+1) : '前の設計')+'　'+metres(row.cm),
+        ...row,trial:true,name:(i? '履歴 '+(i+1) : '前の設計')+'　'+trialMark(row),
       }));
     },
     previous(design,weather) {
       const row=load(weather).find(r=>revision(design,r.design));
-      if (row) return {...row,name:'前の設計 '+metres(row.cm),trial:true};
+      if (row) return {...row,name:'前の設計 '+trialMark(row),trial:true};
     },
   };
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { designTrials } from '../src/application/design-trials.js';
+import { designTrials,trialClass,trialMark } from '../src/application/design-trials.js';
 import { trainerDesign } from '../src/domain/trainer.js';
 import { designGesture } from '../src/presentation/design-gesture.js';
 import { glideNote, flyingSkills, controlSummary } from '../src/application/glide-review.js';
@@ -65,4 +65,19 @@ test('機体の自然回復と操作を区別し、安定した連続区間だ�
   assert.equal(skills.pull,1.2);
   assert.equal(skills.low,40);
   assert.match(controlSummary(skills),/機首上げ 1.2秒後/);
+});
+
+test('輪くぐりの再設計で同じ風の得点を復元し、距離飛行と混ぜない',()=>{
+  const data=new Map(), store=()=>({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)});
+  const trials=designTrials(store);
+  const a=trainerDesign(),b=trainerDesign({mount:15});
+  const weather=trialClass('day-easy',1);
+  trials.record(a,{weather,distance:210,points:318});
+  const trial=trials.record(b,{weather,distance:208,points:330});
+  assert.equal(trial.change,12);
+  assert.equal(trialMark(trial),'330点');
+  const reloaded=designTrials(store);
+  assert.equal(reloaded.previous(b,weather).points,318);
+  assert.deepEqual(reloaded.history(b,trialClass('day-easy',2)),[]);
+  assert.deepEqual(reloaded.history(b,'day-easy'),[]);
 });

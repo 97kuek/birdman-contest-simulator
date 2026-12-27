@@ -41,48 +41,45 @@
 #new-stamp .seal {width:32px;color:#c54e2c;transform:rotate(-10deg)}
 #new-stamp::after {content:'›';font-size:22px}
 #relay-conditions {margin:0 0 16px;color:var(--bay)}
-#relay-entry fieldset {display:flex;padding:0;border:0;gap:4px;margin:0}
-#relay-entry legend {float:left;line-height:44px;padding-right:14px}
-#relay-entry fieldset label {
-  flex:1;text-align:center;line-height:44px;cursor:pointer;
-  background:#e3f5fa;border-radius:12px;position:relative;
-}
-#relay-entry fieldset label:has(:checked) {background:var(--bay);color:white}
-#relay-entry fieldset label:has(:focus-visible) {outline:3px solid #e59609}
-#relay-entry fieldset input {position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
-#pilot-roster {margin-top:14px}
-#pilot-roster label {display:flex;align-items:center;gap:12px;margin-bottom:8px}
-#pilot-roster .portrait, #standings .portrait, #turn-name .portrait {width:42px;flex-shrink:0}
+#relay-start {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#relay-entry .players {padding:0;border:none;min-width:0;margin:0}
+#relay-entry legend {color:#476777;font-size:13px}
+#pilot-roster {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px}
+#pilot-roster label {display:flex;align-items:center;gap:6px;min-width:0}
+#pilot-roster .portrait {width:32px;height:32px;flex-shrink:0}
 #pilot-roster input {width:100%;min-width:0;color:#123953;background:transparent;border:0;border-bottom:2px solid #d1e4e7;border-radius:0;height:44px;font-size:16px}
 #pilot-roster input:focus {outline:none;border-color:#007c83}
 #relay-entry p {font-size:13px;text-align:center}
-#relay-start,#leave-match button {
+#relay-start button,#leave-match button {
   width:100%;background:var(--press);color:var(--deep);border-radius:14px;
   min-height:48px;font-size:17px;font-weight:850;
 }
 #leave-match button[value=leave] {background:transparent;margin-top:5px;font-size:14px}
 #turn-name {
   display:flex;align-items:center;gap:8px;position:absolute;left:var(--edge-left);
-  top:calc(64px + var(--edge-top));padding:3px 16px 3px 4px;
+  top:calc(64px + var(--edge-top));padding:6px 16px;
   border-radius:28px;background:#fffffff0;pointer-events:none;font-size:14px;
 }
 #standings {width:100%;padding:10px 16px;margin-top:6px;border-radius:14px;overflow:auto}
 #standings > strong {display:block;font-size:16px;margin-bottom:5px;outline:none}
-#standings div {display:flex;gap:10px;align-items:center;padding:3px 9px;font-size:15px}
-#standings div[data-place="1"] {background:#fff1b7;border-radius:11px}
-#standings div span {color:#123953;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#standings div b {white-space:nowrap}
-#standings div strong {margin-left:auto;color:#123953;white-space:nowrap;font-variant-numeric:tabular-nums}
-#standings .portrait {width:32px}
-#record-board[hidden] ~ #standings {padding:16px;background:linear-gradient(#fff6d0,#fff 38%)}
-#record-board[hidden] ~ #standings > strong {font-size:22px}
-#record-board[hidden] ~ #standings [data-place="1"] .portrait {width:48px}
+#standings div {
+  display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:12px;
+  padding:8px 0;font-weight:700;font-size:16px;
+}
+#standings div+div {border-top:1px solid #d4e6ed}
+#standings div span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#standings div strong {text-align:right;font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#standings div strong small {display:block;font-size:11px;color:#486476;font-weight:600}
+#standings div b {text-align:center;font-size:14px;padding:6px 0;border-radius:10px;background:#e6eff3}
+#standings div[data-rank="1"] b {background:#ffde63;color:#433104}
+#standings div[data-rank="3"] b {background:#ffdab9}
+#standings[data-final=true]>strong {text-align:center}
 #comparison:has(#standings:not([hidden])), #comparison:has(#new-stamp:not([hidden])) {overflow:auto;scrollbar-width:none}
-#comparison .result-actions button:hover, #relay-start:hover {filter:brightness(1.05)}
+#comparison .result-actions button:hover, #relay-start button:hover {filter:brightness(1.05)}
 #comparison #record-official {font-size:clamp(12px,1.8vw,15px);word-break:normal}
 #comparison #record-detail {font-size:clamp(12px,1.6vw,14px)}
-#comparison:has(#standings:not([hidden])) .result-actions {display:flex}
-#comparison:has(#standings:not([hidden])) .result-actions button {flex:1;white-space:normal;overflow-wrap:anywhere}
+#comparison.match .result-actions {display:flex}
+#comparison.match .result-actions button {flex:1;white-space:normal;overflow-wrap:anywhere}
 @media (max-width:480px) {
   .lake-sheet {padding:12px 12px 18px}
   #stamp-collection li {font-size:12px}
@@ -92,12 +89,10 @@
 @media (max-height:700px) {
   #standings {padding:5px 10px}
   #standings div {padding-block:1px}
-  #standings .portrait {width:25px}
   #stamp-collection {gap:10px 3px}
 }
 @media (prefers-reduced-motion:no-preference) {
   #new-stamp .seal, #stamp-collection .earned .seal {animation:ink-print .4s ease-out both}
-  #record-board[hidden] ~ #standings [data-place="1"] .portrait {animation:pilot-hop .7s .2s ease-out 2}
   .record-board[data-highlight]:not([data-highlight=""]) #result-value {animation:best-distance .48s ease-out both}
 }
 @keyframes ink-print {0% {scale:1.4;opacity:0}55% {scale:.91}100% {scale:1;opacity:1}}

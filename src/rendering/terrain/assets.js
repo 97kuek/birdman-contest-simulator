@@ -27,6 +27,8 @@ export function terrainMaterials(landscape) {
 
 export function terrainLighting(landscape, nightTint) {
   const tint = new THREE.Color(nightTint);
+  const dawn = new THREE.Color(.79,.84,.95), dusk = new THREE.Color(1,.65,.52);
+  const overcast = new THREE.Color(.56,.62,.68), exposure = new THREE.Color();
   const materials = terrainMaterials(landscape);
   const colours = materials
     .filter(material => material.isMeshBasicMaterial)
@@ -87,10 +89,15 @@ export function terrainLighting(landscape, nightTint) {
   }
   return (night, direction, rain=false) => {
     light.value.set(direction.x, direction.y, direction.z, rain ? .14 : night ? .24 : .56);
+    // The aerial photograph, beach fabric and painted treetops don't receive
+    // scene lights. Grade those from the same east/west sun as the hulls.
+    exposure.setRGB(1,1,1);
+    if (night) exposure.copy(tint);
+    else if (rain) exposure.copy(overcast);
+    else exposure.lerp(direction.x>0 ? dawn : dusk,
+      1-THREE.MathUtils.smoothstep(direction.y,.17,.38));
     for (const [color, daylight] of colours) {
-      color.copy(daylight);
-      if (night) color.multiply(tint);
-      else if (rain) color.multiplyScalar(.61);
+      color.copy(daylight).multiply(exposure);
     }
     if (night) for (const material of litWindows) material.color.setRGB(19, 6.3, 1.6);
   };

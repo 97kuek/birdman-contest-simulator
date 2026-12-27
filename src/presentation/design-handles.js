@@ -6,7 +6,7 @@ const icon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10
 
 // Handles live in screen space but drag along the projected design axis.
 // Keep that axis fixed while the aircraft and the camera update.
-export function designHandles(viewport,{select,update,commit,restore,state}) {
+export function designHandles(viewport,{select,tap,update,commit,restore,state}) {
   const lines=viewport.querySelector('.design-lines');
   const metrics=viewport.querySelector('.design-metrics');
   const panel=viewport.parentElement.querySelector('.design-panel');
@@ -32,7 +32,7 @@ export function designHandles(viewport,{select,update,commit,restore,state}) {
     }
   }
   const gesture=designGesture({
-    tap:({id,axis})=>select(id,!axis),
+    tap:({id,axis})=>tap(id,!axis),
     begin(hit){
       const {key,draft}=state();
       drag={id:hit.id,original:draft,previous:key,origin:points[hit.id]};
@@ -78,16 +78,17 @@ export function designHandles(viewport,{select,update,commit,restore,state}) {
   },{passive:false});
   function make(id,side=0,caption='') {
     const button=document.createElement('button');
+    button.hidden=true;
     button.className=caption?'design-callout':'design-handle';
     button.setAttribute('aria-label',caption||trainerSettings[id].label+(['span','tail','joint','angle'].includes(id)?(side?' 右':' 左'):''));
     if(caption) button.textContent=caption;
     else button.innerHTML=icon;
     viewport.append(button);
     button.dataset.key=id;
-    button.onclick=e=>{if(caption||!e.detail) select(id,!!caption);};
+    button.onclick=e=>{if(caption) select(id,true); else if(!e.detail) tap(id,false);};
     return {id,side,button};
   }
-  const body=make('seat',0,'胴体'),tail=make('tailIncidence',0,'尾翼');
+  const wing=make('span',0,'主翼'),body=make('seat',0,'コックピット'),tail=make('tailIncidence',0,'尾翼');
   const handles=['span','joint','angle','tail'].flatMap(id=>[make(id),make(id,1)]);
   handles.push(make('seat'),make('mount'),make('boom'),make('incidence'),make('tailIncidence'),make('wall'));
   function move(el,x,y) {
@@ -102,21 +103,21 @@ export function designHandles(viewport,{select,update,commit,restore,state}) {
     const visible=p=>p.x>=0 && p.x<=w && p.y>=top-12 && p.y<=bottom;
     const paths=[];
     if(points.outline) paths.push('<path class="old-wing" d="M'+points.outline.map(p=>p.x+' '+p.y).join(' L')+' Z"/>');
-    if(key==='span') {
+    const overviewMode=viewport.parentElement.classList.contains('overview');
+    if(key==='span' && (!overviewMode || drag)) {
       const [a,b]=points.span, length=Math.hypot(a.x-b.x,a.y-b.y);
       if(length>100) {
         const dx=(b.y-a.y)*34/length,dy=-(b.x-a.x)*34/length;
         paths.push(`<path class="wing-rule" d="M${a.x} ${a.y}l${dx} ${dy}L${b.x+dx} ${b.y+dy}L${b.x} ${b.y}"/>`);
       }
     }
-    const showLabels=key==='span' && !drag;
+    const showLabels=overviewMode && !drag;
     const right=points.aft[1].x>=points.aft[0].x?1:-1;
-    for (const tag of [body,tail]) {
-      const p=points[tag===body?'seat':'boom'][0], sign=tag===body?-1:1;
+    const anchors=designLabels(points,w,top,bottom);
+    for (const tag of [wing,body,tail]) {
+      const {p,x,y}=anchors[tag.id];
       tag.button.hidden=!showLabels||!visible(p);
       if(tag.button.hidden) continue;
-      const x=clamp(p.x+sign*right*Math.min(64,w*.11),42,w-42);
-      const y=clamp(p.y-sign*(bottom-top<215?36:64),top+18,bottom-22);
       move(tag.button,x,y);
       paths.push(`<path d="M${p.x} ${p.y} L${x} ${y}"/><circle cx="${p.x}" cy="${p.y}" r="3"/>`);
     }
@@ -171,4 +172,23 @@ export function designHandles(viewport,{select,update,commit,restore,state}) {
   draw.topInset=()=>metrics.getBoundingClientRect().top+40;
   draw.clear=gesture.clear;
   return draw;
+}
+
+// Keep the grip on each wingtip clear. The wing label follows a fixed
+// fraction of the span so moving the dihedral joint cannot move the label.
+export function designLabels(points,width,top,bottom) {
+  const [a,b]=points.wingLabels;
+  const wing=a.y>=b.y?a:b;
+  const right=points.aft[1].x>=points.aft[0].x?1:-1;
+  const reach=Math.min(74,width*.18);
+  const rise=clamp((bottom-top)*.24,44,74);
+  const short=bottom-top<240;
+  function anchor(p,dx,dy,pad=38) {
+    return {p,x:clamp(p.x+dx,pad,width-pad),y:clamp(p.y+dy,top+22,bottom-22)};
+  }
+  return {
+    span:anchor(wing,Math.sign(wing.x-points.cg.x)*reach*(short?.18:.8),-rise*.68),
+    seat:anchor(points.seat[0],-right*reach,rise,62),
+    tailIncidence:anchor(points.boom[0],right*reach*(short?.5:1),-rise),
+  };
 }

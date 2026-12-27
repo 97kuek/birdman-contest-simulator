@@ -13,7 +13,8 @@ const sides=8, size=sections.length*sides;
 function digit(out,k,side,curl,spread){
   const thumb=k===4;
   let x=side*[-30,-10,10,29,-28][k], y=thumb?-6:0, z=-[48,51,49,43,18][k];
-  const angle=(u)=>thumb ? .22+.68*curl+.16*u :
+  // Opening the palm draws the thumb back into the plane of the fingers.
+  const angle=(u)=>thumb ? .22+.68*curl+.16*u-.29*spread :
     .045+.05*k+( .66+.06*k+1.12*MathUtils.smoothstep(u,.32,.5)+.85*MathUtils.smoothstep(u,.63,.79))*curl;
   const yaw=(u)=>side*(thumb ? -1.04-.28*spread+.98*u+(1.12+1.04*u)*curl :
     (k-1.4)*(.036+.19*spread-.069*curl));

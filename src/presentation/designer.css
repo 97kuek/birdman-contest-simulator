@@ -1,4 +1,4 @@
-#setup-summary :is(#edit-design,#create-glider) svg {
+#setup-summary #create-glider svg {
   stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
 }
 #hangar-orbit { position:absolute; inset:0; touch-action:none; cursor:grab; }
@@ -53,7 +53,8 @@ body #designer header #design-close {
   border-radius:0 5px 42px 0;box-shadow:0 3px var(--sea-mint),0 6px #007d9c,0 9px 14px #10344136;
 }
 #design-undo {margin-left:auto}
-#designer #design-plans svg {width:15px}
+#design-undo:disabled {visibility:hidden}
+body #designer header :is(#design-more,#design-undo):hover {background:#e3f4f6}
 #design-more i {width:19px;height:19px;border-radius:50%;box-shadow:inset 0 0 0 1px #133c5360;background:linear-gradient(120deg,var(--paint) 50%,var(--accent) 50%)}
 .design-metrics {
   position:absolute;top:calc(14px + var(--edge-top));left:50%;transform:translateX(-50%);z-index:3;
@@ -81,7 +82,6 @@ body #designer header #design-close {
 @media(max-width:360px) {
   #designer #design-title {padding-left:44px;font-size:14px}
   body #designer header #design-close {left:0}
-  #designer #design-plans svg {display:none}
   #designer #design-title.shared {padding-right:10px;font-size:11px}
   .design-metrics>div {padding-inline:7px}
   .design-metrics small {font-size:11px}
@@ -98,13 +98,14 @@ body #designer header #design-close {
   position:absolute;transform:translate(-50%,-50%);border-radius:9px;
   font-size:13px;white-space:nowrap;font-weight:650;
 }
-#designer .design-callout {width:64px;isolation:isolate;color:#123953}
+#designer .design-callout {width:68px;isolation:isolate;color:#123953}
 #designer .design-callout::before,.mass-pin,#designer #design-overview {
   background:#f9fdfdf5;color:#123953;border:1px solid white;box-shadow:0 2px 8px #07182440;
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
 }
 #designer .design-callout::before {content:'';position:absolute;inset:6px 2px;border-radius:18px;z-index:-1}
 
+#designer .design-callout[data-key=seat] {width:112px}
 #designer .design-callout:hover {color:#007c83}
 .mass-pin {padding:3px 9px;pointer-events:none;font-size:12px}
 #cg-pin {background:var(--gold)}
@@ -161,40 +162,25 @@ body #designer header #design-close {
 .design-reading,.design-bottom,.dialog-top,.edit-number,.design-options {
   display:flex;justify-content:space-between;align-items:center;gap:8px;
 }
-/* A single row of local controls leaves the model visible while switching tools. */
 body #designer .design-panel {
   --pad:20px;
-  padding:0 var(--pad) 16px;
-  width:min(560px,96%);border-radius:26px;
+  width:min(540px,96%);padding:10px var(--pad) 16px;
+  box-shadow:0 -3px var(--sea-mint),0 8px 32px #08263744;
 }
-.design-rail {
-  display:flex;align-items:center;height:52px;margin:0 calc(0px - var(--pad)) 6px;padding:0 10px;
-  background:var(--race-band);box-shadow:0 -3px var(--sea-mint);
-  border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0;color:white;
+#designer.overview .design-bottom {border:none;padding:0;margin:0}
+#designer.overview .design-metrics {visibility:hidden;top:calc(21px + var(--edge-top))}
+#designer.overview #design-brief {font-weight:700;font-size:clamp(13px,3.7vw,16px)}
+#designer .design-reading {gap:6px;margin-bottom:-4px}
+#designer #design-part {
+  padding-inline:12px;gap:8px;font-size:16px;line-height:1.2;font-weight:800;
+  color:white;background:var(--selected);border-radius:var(--button-radius);
 }
-#designer #design-policy {gap:2px;padding-inline:8px;white-space:nowrap;color:#fff388;font-weight:800}
-#designer .design-rail svg {width:14px;height:14px}
-#designer #design-parameters #design-part {gap:1px;flex:1.19}
-#design-parameters {display:flex;flex:1;align-items:center}
-#design-parameters::before {content:'';height:22px;width:1px;background:#fff7;margin-inline:2px 6px}
-#designer #design-parameters button {
-  flex:1;position:relative;white-space:nowrap;font-weight:700;isolation:isolate;
-}
-#design-parameters button::before {content:'';z-index:-1;position:absolute;inset:4px 0;border-radius:30px}
-@media (prefers-reduced-motion:no-preference) {
-  #design-parameters button[aria-pressed=true]::before {animation:tool-select .19s ease-out}
-  @keyframes tool-select {from {transform:scale(.84)} 68% {transform:scale(1.05)}}
-}
-#designer #design-parameters button[aria-pressed=true] {color:var(--deep);font-weight:800}
-#design-parameters button[aria-pressed=true]::before {background:var(--foam);box-shadow:0 2px #135a7470}
-.design-reading {justify-content:center;gap:14px}
-#designer .design-reading svg {stroke-width:2.7}
-#designer #design-value {color:var(--deep);white-space:nowrap;padding:0 2px;min-width:132px;}
-#design-value output {font-size:28px;font-weight:850;letter-spacing:-.03em;line-height:1.1;border-bottom:2px solid #008e8480}
+#designer #design-part small {font-size:12px;font-weight:600}
+#designer #design-part svg {width:15px;stroke-width:2.7}
+#designer #design-part span {white-space:nowrap}
+#designer #design-value {color:var(--deep);white-space:nowrap;padding:0 2px;gap:6px}
+#design-value output {font-size:28px;font-weight:850;letter-spacing:-.03em;line-height:1.1}
 #design-value small {font-size:16px}
-@media (hover:hover) and (pointer:fine) {
-  #design-parameters button[aria-pressed=false]:hover::before {background:#ffffff25}
-}
 .design-rule {position:relative;flex:1;min-width:0}
 .design-rule::before {
   content:'';position:absolute;inset:8px 9px auto;height:17px;pointer-events:none;
@@ -238,7 +224,7 @@ body #designer .design-panel {
 }
 #designer #design-fly:disabled {white-space:normal;font-size:12px;min-width:84px}
 #designer #design-fly:hover {background:#ffca45}
-#designer #design-trim {color:var(--teal);font-size:13px;padding:0 9px;border-radius:10px;background:#dbefec}
+#designer #design-trim {font-size:13px}
 #designer #design-trim:disabled {color:var(--ice);opacity:1;background:none}
 #trim-status {display:flex;align-items:center;gap:6px;flex:none}
 #designer #trim-status svg {width:54px;height:36px;flex:none}
@@ -247,7 +233,7 @@ body #designer .design-panel {
 #trim-status small {font-size:11px;color:var(--ice);white-space:nowrap}
 #trim-status .datum {stroke:#a9c9df;stroke-dasharray:3 4}
 #trim-status g {transform-origin:32px 21px;transform:rotate(var(--pitch));fill:#acd6df}
-#trim-status.balanced,#designer #design-trim.balanced:disabled {color:var(--teal)}
+#trim-status.balanced {color:var(--teal)}
 .design-rule.has-trim::after {
   content:'';position:absolute;top:1px;left:calc(9px + (100% - 18px) * var(--target));
   border:5px solid transparent;border-top:8px solid var(--teal);pointer-events:none;transform:translateX(-50%);
@@ -273,7 +259,10 @@ body #designer .design-panel {
 #glide-preview {display:contents}
 #designer #glide-preview svg {grid-area:1/1/3;width:64px;height:36px;align-self:center}
 #glide-preview strong {grid-area:1/2;align-self:end;font-size:14px;line-height:1.3;white-space:nowrap}
-#designer .forecasting #design-brief {grid-area:2/2;align-self:start;font-size:12px;line-height:1.35;color:var(--ice)}
+#designer .forecasting .design-message {grid-area:2/2;align-self:start}
+#designer .forecasting #design-state {position:relative;min-height:24px}
+#designer .forecasting #design-state::before {content:'';position:absolute;inset:-18px -2px -2px}
+#designer .forecasting #design-brief {font-size:12px;line-height:1.35;color:var(--ice)}
 #designer .forecasting #design-fly {grid-area:1/3/3}
 #glide-preview .glide-water {stroke:#8fc3d4;stroke-width:1.5}
 #glide-preview .glide-deck {stroke:var(--ink);stroke-width:2}
@@ -283,7 +272,7 @@ body #designer .design-panel {
 #glide-preview[data-level=gain] strong {color:var(--teal)}
 #glide-preview[data-level=loss] strong {color:#93500f}
 #glide-preview[data-level=warn] strong {color:#ae3b11}
-#designer dialog {width:min(408px,94vw);padding:14px 20px 20px;max-height:92dvh}
+#designer dialog {width:min(408px,94vw);padding:14px 20px 20px;max-height:92dvh;overflow:auto;overscroll-behavior:contain}
 #designer dialog::backdrop {background:#05182966}
 #designer dialog h3 {font-size:17px;margin:0}
 
@@ -292,6 +281,19 @@ body #designer .design-panel {
 .design-stats span {color:var(--ice);font-size:12px;padding:8px 0;border-bottom:1px solid var(--line)}
 .design-stats b {display:block;color:var(--ink);font-size:16px}
 #design-hint {font-size:13px;color:var(--teal);margin:12px 0 20px}
+#design-details summary {cursor:pointer;line-height:46px;font-size:15px;font-weight:700}
+#design-details details {border-top:1px solid #19436a2b}
+#liveries {display:flex;gap:8px;padding:10px 0 16px}
+#designer #liveries button {
+  display:grid;gap:5px;justify-items:stretch;flex:1;padding:0;min-width:0;
+  font-size:12px;background:none;color:var(--ink);border:none;box-shadow:none
+}
+#liveries button::before {
+  content:'';height:34px;border-radius:9px;background:linear-gradient(115deg,
+  var(--base) 47%,var(--stripe) 47% 54%,var(--base) 54% 59%,var(--trim) 59%);
+  box-shadow:inset 0 0 0 1px #142c4433
+}
+#liveries [aria-pressed=true]::before {outline:2px solid var(--teal);outline-offset:2px}
 #paint {display:grid;grid-template-columns:repeat(6,1fr);font-size:11px;padding:12px 0}
 #paint label {display:grid;justify-items:center;gap:4px;cursor:pointer}
 #paint input {width:38px;height:38px;padding:0;border-radius:50%;overflow:hidden;border:1px solid #14354b42;cursor:pointer}
@@ -299,8 +301,7 @@ body #designer .design-panel {
 #paint input::-webkit-color-swatch {border:none}
 #design-load {display:flex;align-items:center;gap:4px;min-height:44px;cursor:pointer}
 #design-load input {width:17px;height:17px;accent-color:var(--teal)}
-#designer #design-reset,#design-load {font-size:13px}
-#design-reset svg {width:16px}
+#design-load {font-size:13px}
 .edit-number {margin:8px 0}
 .edit-number input {min-width:0;width:50%;font-size:22px;padding:8px;border:1px solid var(--line);background:white;color:inherit;border-radius:8px}
 #design-entry small {color:var(--ice)}
@@ -311,9 +312,6 @@ body #designer .design-panel {
     padding-bottom:max(16px,env(safe-area-inset-bottom));
   }
   #designer {--action-pad:18px}
-  .design-rail {padding:0 9px 0 3px}
-  #designer #design-policy {padding-inline:5px;font-size:13px}
-  #designer #design-parameters button {font-size:13px}
   .design-bottom {margin-top:8px;padding-top:10px}
   #designer #glide-guide svg {width:45px}
   #designer #trim-status svg {width:34px}
@@ -322,11 +320,13 @@ body #designer .design-panel {
   #design-value output {font-size:25px}
 }
 @media (max-width:389px) {
+  #designer #design-part {font-size:14px;gap:4px;padding-inline:9px}
+  #designer #design-part small {font-size:11px}
+  #designer #design-value output {font-size:21px}
+  #designer #design-value small {font-size:13px}
   #designer #glide-guide svg,#designer #trim-status svg,#design-load svg {display:none}
   #designer #glide-preview svg {width:44px}
   #designer .design-bottom.forecasting {column-gap:6px}
-  #designer #design-policy {font-size:12px;padding-inline:3px;gap:0}
-  #designer #design-parameters button {font-size:12px}
   #designer {--action-pad:12px}
   #designer #design-trim:not(:disabled) {padding-inline:7px}
   .design-bottom {gap:4px}
@@ -335,9 +335,7 @@ body #designer .design-panel {
 }
 @media (max-height:660px) {
   body #designer .design-panel {padding-bottom:max(9px,env(safe-area-inset-bottom));--cta:44px}
-  .design-rail {height:46px;margin-bottom:0}
   .design-bottom {margin-top:3px;padding-top:5px}
-  .design-reading {margin-bottom:-6px}
   #design-brief {font-size:12px}
   #design-value output {font-size:22px}
 }
@@ -347,7 +345,7 @@ body #designer .design-panel {
     display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 18px;align-items:center;
     width:min(94%,800px);bottom:6px;
   }
-  .design-rail {grid-column:1/-1}
+  body #designer.overview .design-panel {display:block;width:min(480px,94%)}
   .design-bottom {border:none}
   #design-brief {max-width:160px}
   #designer #glide-guide svg,#designer #trim-status svg {display:none}
@@ -394,28 +392,26 @@ dialog.workshop-sheet {
 .design-bounds span {white-space:nowrap}
 #design-caption {text-align:center;text-wrap:balance}
 
-/* Keep the trim check beside the live dimension, even away from the tail. */
-#designer .design-reading {justify-content:space-between;gap:4px;margin-bottom:-4px}
-#designer .design-reading #design-value {order:-1;min-width:0;gap:6px;justify-content:start}
-#design-value output {border:0}
 #design-value::after {
   content:'';width:4px;height:14px;background:var(--pool);transform:rotate(43deg);
   clip-path:polygon(0 0,100% 0,100% 15%,0 15%,0 24%,100% 24%,100% 80%,50% 100%,0 80%);
 }
-#designer .design-reading #design-state {
-  width:auto;isolation:isolate;position:relative;white-space:nowrap;opacity:1;
-  padding:0 11px;font-size:clamp(11px,3.2vw,13px);font-weight:750;color:#11665f;
+.design-message {display:flex;align-items:center;gap:8px}
+.design-message:has(#design-brief[hidden] + #design-state[hidden]) {display:none}
+#designer #design-state {
+  color:var(--pool);font-weight:750;line-height:1.3;font-size:13px;min-height:44px;
+  text-align:left;white-space:nowrap;
 }
-#designer .design-reading #design-state::before {
-  content:'';position:absolute;inset:5px 0;background:#def4ec;border-radius:24px;z-index:-1;
+#designer #design-state::after {content:'›';font-size:1.45em;line-height:1}
+#designer #design-state[data-level=warn] {color:#932d14}
+#designer[data-part=body] .design-message {display:block;line-height:1.2}
+#designer[data-part=body] #design-state {display:flex;min-height:32px}
+#designer #design-parameters {display:grid;gap:6px}
+.design-actions {display:flex;gap:6px;margin:0 0 16px}
+#designer .design-actions button {
+  flex:1;min-height:48px;border-radius:12px;color:white;background:var(--selected);font-size:13px;
 }
-#designer #design-state[data-level=ready]::after {content:'✓'}
-#designer #design-state:enabled::after {content:'›';font-size:1.45em;line-height:1}
-#designer .design-reading #design-state[data-level=warn] {color:#932d14}
-#designer .design-reading #design-state[data-level=warn]::before {background:#ffe1ce}
-#designer .design-reading #design-state[data-level=adjust] {color:#175b7a}
-#designer .design-reading #design-state[data-level=adjust]::before {background:#deeff8}
-#designer .design-reading #design-state:disabled {cursor:default}
+#designer #design-part:hover,#designer .design-actions button:hover {filter:brightness(1.1)}
 #designer #design-fly,#designer #design-entry button[type=submit],#plan-sheet [data-load],#plan-preflight [data-adjust] {
   background:var(--action);color:var(--deep);font-weight:800;border-radius:var(--button-radius);
   box-shadow:var(--key-shadow);min-height:var(--tap);padding-inline:18px;
@@ -441,43 +437,31 @@ dialog.workshop-sheet {
 #plan-sheet table td {overflow-wrap:anywhere}
 #designer #design-entry :focus-visible,#plan-sheet :focus-visible {outline:2px solid var(--pool);outline-offset:2px}
 @media(max-width:365px) {
-  body #designer header :is(#design-plans,#design-more) {padding-inline:7px}
-  #designer .design-reading #design-state {padding-inline:7px}
+  body #designer header #design-more {padding-inline:7px}
   #designer #design-entry .edit-number {gap:4px}
   #designer #design-entry .edit-number input {padding:6px 0;font-size:19px}
   #designer dialog .dialog-top,.workshop-sheet .dialog-top {padding-inline:14px}
   #plan-sheet {padding-inline:12px}
   #plan-sheet .dialog-top {margin-inline:-12px}
-  #designer .design-rail {padding-inline:2px}
 }
 
-#designer #design-tools h4 {margin:14px 0 6px;font-size:13px;color:var(--pool)}
-#design-tools h4+div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 #designer #design-tools [data-key] {
-  border-radius:12px;background:#e3f4f6;padding:6px 10px;justify-content:space-between;
-  flex-wrap:wrap;font-size:13px;gap:3px;
+  border-radius:12px;background:#e3f4f6;padding:6px 15px;justify-content:space-between;
+  flex-wrap:wrap;font-size:15px;gap:3px;
 }
 #designer #design-tools [aria-pressed=true] {background:var(--action);color:var(--deep)}
-#design-tools small {font-size:12px;white-space:nowrap;font-weight:500}
-#design-examples p {font-size:13px;line-height:1.6;color:var(--ice);margin-bottom:6px}
-#designer #design-examples div:last-child button {
-  display:grid;grid-template-columns:1fr auto 16px;gap:5px 8px;text-align:left;
-  padding:13px 0;border-top:1px solid var(--line);font-size:16px;width:100%;
-}
-#design-examples button b {font-weight:800}
-#design-examples button span {color:var(--pool);font-size:14px;font-variant-numeric:tabular-nums}
-#design-examples button small {grid-column:1/3;font-size:13px;line-height:1.55;font-weight:500;color:var(--ice)}
-#design-examples div:last-child svg {grid-area:1/3/3;transform:rotate(180deg);color:var(--pool)}
-#designer #design-examples div:last-child button:hover {background:#e3f4f6}
+#design-tools small {font-size:14px;white-space:nowrap;font-weight:500}
+#design-examples {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 12px}
+#designer #design-examples button {min-height:48px;padding:5px;font-size:14px;border-radius:12px;background:var(--foam);color:var(--deep)}
+#design-examples small {display:block;font-size:12px;font-weight:500}
+#designer #design-examples button:last-child {background:transparent;font-size:13px}
 #design-saving {display:flex;align-items:center;justify-content:space-between;color:var(--pool);font-size:13px}
 #designer #design-discard {color:#a43716;font-size:13px}
 #design-ratio {font-size:13px;text-wrap:balance}
 @media(max-width:365px) {
-  #designer :is(#design-tools,#design-examples,#design-details) {padding-inline:12px}
-  #designer :is(#design-tools,#design-examples,#design-details) .dialog-top {margin-inline:-12px}
+  #designer :is(#design-tools,#design-details) {padding-inline:12px}
+  #designer :is(#design-tools,#design-details) .dialog-top {margin-inline:-12px}
   #designer #design-tools [data-key] {padding-inline:7px}
-  #designer #design-parameters #design-part {flex:1.25}
-  #designer #design-parameters #design-part svg {width:12px}
 }
 #designer .old-wing {stroke:#fff;stroke-width:1.6;stroke-dasharray:5 4;fill:#e5ffff18}
 #designer .wing-rule {stroke:#e5ffff;stroke-width:1.1;fill:none;opacity:.88}

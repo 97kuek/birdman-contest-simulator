@@ -1,3 +1,4 @@
+import { trialClass } from '../application/design-trials.js';
 import './design-library.css';
 import { changedSettings, gliderFragment } from '../application/glider-plans.js';
 import { trainerDesign } from '../domain/trainer.js';
@@ -5,11 +6,11 @@ import { aircraftProfile } from '../domain/aircraft-profiles.js';
 import { designLoads } from '../domain/aircraft-dynamics.js';
 import { WEATHER } from '../domain/weather-profiles.js';
 
-function metrics(design,best) {
+function metrics(design,best,wind) {
   const profile=aircraftProfile('custom',design);
   const loads=designLoads(profile);
   return [
-    ['自己ベスト',best==null?'未飛行':(best/100).toFixed(2)+' m'],
+    ['自己ベスト',best==null?'未飛行':wind?best+'点':(best/100).toFixed(2)+' m'],
     ['全備重量',profile.mass.toFixed(1)+' kg'],
     ['機体重量',profile.emptyMass.toFixed(1)+' kg'],
     ['翼端たわみ',Math.round(loads.wing.leftTip*100)+' cm'],
@@ -47,17 +48,19 @@ export function designLibrary(plans,load) {
   const name=find('form input'), list=find('select'), link=find('[data-link]');
   const remove=find('[data-remove]'), message=find('[role=status]');
   const standard={name:'標準機',design:trainerDesign()};
-  let draft,weather,items,confirmRemove=false;
+  let draft,weather,wind,items,confirmRemove=false;
   const current=()=>items[list.selectedIndex];
   function render() {
     const selected=current();
     const saved=selected.design;
-    const values=design=>metrics(design,plans.best(design,weather));
-    const right=values(saved);
-    const rows=values(draft).map(([label,value],i)=>[label,value,right[i][1]]);
+    const values=design=>metrics(design,plans.best(design,trialClass(weather,wind)),wind);
+    const identical=gliderFragment(saved)===gliderFragment(draft);
+    const right=identical?null:values(saved);
+    const rows=values(draft).map(([label,value],i)=>[label,value,right?.[i][1]]);
     rows.splice(1,0,...changedSettings(draft,saved));
+    find('thead th:last-child').hidden=identical;
     find('thead th:last-child').textContent=selected.trial?selected.name.split('　')[0]:selected.name;
-    find('caption').textContent=WEATHER[weather].label;
+    find('caption').textContent=WEATHER[weather].label+(wind?'　輪くぐり・風 '+wind:'');
     const body=find('tbody');
     body.replaceChildren();
     for(const [title,a,b] of rows) {
@@ -67,6 +70,7 @@ export function designLibrary(plans,load) {
       th.textContent=title;
       tr.append(th);
       tr.insertCell().textContent=a;
+      if(identical) continue;
       tr.insertCell().textContent=b;
       if(a!==b) tr.className='plan-change';
     }
@@ -75,7 +79,7 @@ export function designLibrary(plans,load) {
     paintLabel.scope='row';
     paintLabel.textContent='配色';
     paint.append(paintLabel);
-    for (const d of [draft,saved]) {
+    for (const d of identical?[draft]:[draft,saved]) {
       const cell=paint.insertCell();
       for (const color of Object.values(d.colors)) {
         const chip=document.createElement('i');
@@ -86,7 +90,8 @@ export function designLibrary(plans,load) {
     remove.hidden=selected===standard || !!selected.trial;
     confirmRemove=false;
     remove.textContent='削除';
-    find('[data-load]').disabled=gliderFragment(saved)===gliderFragment(draft);
+    find('[data-load]').hidden=identical;
+    find('.plan-actions').hidden=identical && remove.hidden;
   }
   function refresh() {
     const code=gliderFragment(draft);
@@ -98,6 +103,7 @@ export function designLibrary(plans,load) {
     list.replaceChildren(...items.map((entry,i)=>new Option(entry.name,String(i))));
     // Compare a new revision with the most recent other design by default.
     const other=items.findIndex(entry=>gliderFragment(entry.design)!==code);
+    find('.plan-compare').hidden=other<0 && items.length===1;
     list.selectedIndex=Math.max(0,other);
     render();
   }
@@ -147,7 +153,8 @@ export function designLibrary(plans,load) {
     }
   };
   let prior, comparing;
-  return (values,conditions,previous=[],redesign=false)=>{
+  return (values,conditions,previous=[],redesign=false,windNumber)=>{
+    wind=windNumber;
     prior=previous;
     comparing=redesign;
     find('details').open=!redesign;

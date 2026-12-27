@@ -51,3 +51,18 @@ test('着水警告は表示中の称賛を消し、距離の実況と岸の警�
     assert.equal(panel.hidden,false);
   }
 });
+
+test('岸の警告を称賛で上書きせず、安全復帰後は新しい案内を受け付ける',t=>{
+  const panel={},text={};
+  globalThis.document={getElementById:id=>id==='commentary'?panel:id==='commentary-text'?text:{}};
+  t.after(()=>{delete globalThis.document;});
+  const captions=setupCaptions();
+  t.after(captions.clear);
+  captions.show('岸が近づいています');
+  assert.equal(captions.show('ナイス！',500,'','steady'),false);
+  assert.equal(text.textContent,'岸が近づいています');
+  captions.show('進路が湖側に戻りました');
+  captions.show('自己ベスト地点を通過！',1400,'','best');
+  assert.equal(captions.show('ナイス！',500,'','steady'),false);
+  assert.equal(text.textContent,'自己ベスト地点を通過！');
+});

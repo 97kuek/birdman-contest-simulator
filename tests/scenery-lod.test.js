@@ -3,6 +3,31 @@ import assert from 'node:assert/strict';
 import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { prepareSceneryLod } from '../src/rendering/terrain/scenery-lod.js';
 
+test('松の枝と幹の傾きは個体ごとにそろえ、根元と反射側の配置を保つ',()=>{
+  const site=new Group(),matrix=new Matrix4();
+  const trunk=new InstancedMesh(new BoxGeometry(),new MeshBasicMaterial(),3);
+  const needles=new InstancedMesh(new BoxGeometry(),new MeshBasicMaterial(),3);
+  needles.material.userData.sourceImage='terrain/matsubara-pine-bough.png';
+  trunk.geometry.userData.venueLod={indices:Array.from(trunk.geometry.index.array.slice(0,12)),error:.05};
+  for(let i=0;i<3;i++){
+    matrix.makeTranslation(8*i,2,-17);
+    trunk.setMatrixAt(i,matrix);
+    needles.setMatrixAt(i,matrix);
+  }
+  site.add(trunk,needles);
+  prepareSceneryLod(site);
+  const [near,far]=site.children.find(m=>m.isGroup).children[0].children;
+  assert.deepEqual(near.instanceMatrix.array,needles.instanceMatrix.array);
+  assert.deepEqual(far.instanceMatrix.array,needles.instanceMatrix.array);
+  const heights=new Set();
+  for(let i=0;i<3;i++){
+    needles.getMatrixAt(i,matrix);
+    assert.deepEqual(matrix.elements.slice(12,15),[8*i,2,-17]);
+    heights.add(matrix.elements[5]);
+  }
+  assert.equal(heights.size,3);
+});
+
 test('会場の親座標・個体色を保ち、反射や望遠の各カメラで地物の精度を選び直す', () => {
   const site = new Group();
   site.position.set(120, 0, -180);
