@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { dailyCourse, glideVersion } from '../src/domain/glide-rings.js';
 import { onRequest } from '../functions/api/ranking.js';
 
 function fixture(t, preview = true) {
@@ -117,7 +118,10 @@ test('朝と夕方の記録は同じ機体・同じ難易度でも別に集計�
 
 test('輪くぐりの点数は距離と別集計。難易度を超えた点と版違いを棄却',async t=>{
   const send=fixture(t,false);
-  const post=(points,level='easy',version='glide-v1')=>send('qx25&mode=rings',points,'','day-'+level,undefined,undefined,version);
+  const post=(points,level='easy',version=glideVersion)=>{
+    const {wind,date}=dailyCourse('day-'+level);
+    return send('qx25&mode=rings&wind='+wind+'&date='+date,points,'','day-'+level,undefined,undefined,version);
+  };
   for(const invalid of [0,99,121,361,400,234.5]) assert.equal((await post(invalid)).status,400);
   assert.equal((await post(330,'easy','v1')).status,400);
   assert.equal((await post(600,'hard')).status,200);
@@ -127,16 +131,22 @@ test('輪くぐりの点数は距離と別集計。難易度を超えた点と�
   assert.deepEqual((await (await send('qx25')).json()).rows,[]);
 });
 
-test('同じ機体と難度でも異なる風と旧版の混合記録を分離する',async t=>{
+test('日替わりは日本時間で切り替え、直前の飛行は前日分にだけ投稿できる',async t=>{
   const send=fixture(t,false);
-  const rank=(wind,points)=>send('qx25&mode=rings'+(wind==null?'':'&wind='+wind),points,'','day-hard',undefined,undefined,'glide-v1');
-  await rank(null,501);
-  await rank(1,550);
-  await rank(2,575);
-  for(const wind of [0,'',8,-1,1.5,'01']) assert.equal((await rank(wind,500)).status,400);
-  for(const [wind,score] of [[1,550],[2,575],[null,501]]) {
-    const data=await (await rank(wind)).json();
+  const midnight=Date.parse('2026-01-01T00:00:00+09:00');
+  const clock=t.mock.method(Date,'now',()=>midnight+1000);
+  const rank=(date,wind,points)=>send('qx25&mode=rings&date='+date+(wind==null?'':'&wind='+wind),points,'','day-hard',undefined,undefined,glideVersion);
+  const today=dailyCourse('day-hard'), yesterday=dailyCourse('day-hard',midnight-1);
+  for(const wind of [null,0,'',8,-1,1.5,'01',yesterday.wind]) assert.equal((await rank(today.date,wind,500)).status,400);
+  assert.equal((await rank('2026-01-02',today.wind,500)).status,400);
+  assert.equal((await rank(yesterday.date,yesterday.wind,550)).status,200);
+  assert.equal((await rank(today.date,today.wind,575)).status,200);
+  clock.mock.mockImplementation(()=>midnight+600000);
+  assert.equal((await rank(yesterday.date,yesterday.wind,576)).status,410);
+  for(const [{wind,date},score] of [[yesterday,550],[today,575]]) {
+    const data=await (await rank(date,wind)).json();
     assert.deepEqual(data.rows.map(row=>row.points),[score]);
   }
   assert.equal((await send('ryukai&wind=1')).status,400);
+  assert.equal((await send('ryukai&date='+today.date)).status,400);
 });

@@ -2,35 +2,6 @@
 export const phoneQuery = '(pointer: coarse) and (hover: none) and (max-width: 1000px) and ((max-width: 600px) or (max-height: 600px))';
 export const phone = typeof matchMedia === 'function' && matchMedia(phoneQuery).matches;
 
-// Only the 3D buffer changes. The DOM, flight clock and input remain at native
-// resolution/rate. Ignore isolated stalls such as a shader compile or tab switch.
-export function phoneResolution(pixelRatio) {
-  let ratio, slow = 0, stable = 0;
-  return function update(frameMs, width = 390, height = 844) {
-    // Keep high density text crisp while capping total fill on large phones.
-    const pixels = Math.max(1, width*height);
-    const upper = Math.min(pixelRatio, 2.5, Math.sqrt(1900000 / pixels));
-    const lower = Math.min(upper, 1.5, Math.sqrt(1050000 / pixels));
-    ratio = Math.max(lower, Math.min(upper, ratio ?? upper));
-    if (frameMs > 0 && frameMs < 800) {
-      if (frameMs > 45) {
-        slow++;
-        stable = 0;
-      } else {
-        slow = Math.max(0, slow - 1);
-        stable = frameMs < 38 ? stable + 1 : 0;
-      }
-      if (slow >= 12 || stable >= 100) {
-        ratio = slow >= 12 ? Math.max(lower,ratio-.25) : Math.min(upper,ratio+.25);
-        slow = stable = 0;
-      }
-    } else {
-      slow = stable = 0;
-    }
-    return ratio;
-  };
-}
-
 // The deck fills the close-up. Keep faces and gestures on every frame,
 // refreshing the background reflection and shadow map at separate rates.
 export function deckPasses() {

@@ -115,12 +115,6 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway, { label: 
 
     }
   }
-  if (s.ghost) {
-    const [x,y] = xy(s.ghost);
-    ctx.beginPath();
-    ctx.moveTo(x-25,y+7); ctx.lineTo(x,y-5); ctx.lineTo(x+25,y+7);
-    ctx.strokeStyle='#75edff';ctx.lineWidth=6;ctx.stroke();
-  }
   if (Number.isFinite(s.crosswind)) {
     // Body-relative wind from the same local flow as the propeller.
     const speed = Math.hypot(s.headwind,s.crosswind);

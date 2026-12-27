@@ -60,7 +60,7 @@ export function designLibrary(plans,load) {
     rows.splice(1,0,...changedSettings(draft,saved));
     find('thead th:last-child').hidden=identical;
     find('thead th:last-child').textContent=selected.trial?selected.name.split('　')[0]:selected.name;
-    find('caption').textContent=WEATHER[weather].label+(wind?'　輪くぐり・風 '+wind:'');
+    find('caption').textContent=WEATHER[weather].label+(wind?'　輪くぐり・同じ風':'');
     const body=find('tbody');
     body.replaceChildren();
     for(const [title,a,b] of rows) {

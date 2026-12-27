@@ -20,8 +20,8 @@ export function compareScores(a, b) {
 // centiseconds for the powered time trial. Never mix those leaderboards.
 export function leaderboard(getStorage) {
   const local = new Map();
-  function key({ aircraftId, weather, rotorMode, activity, wind, courseId = 1 }) {
-    const version = aircraftId === 'ren' ? 'rings.' + courseVersion + (courseId > 1 ? '.' + courseId : '') : activity === 'rings' ? glideVersion + (wind ? '.wind'+wind : '') : 'v1';
+  function key({ aircraftId, weather, rotorMode, activity, wind, date, courseId = 1 }) {
+    const version = aircraftId === 'ren' ? 'rings.' + courseVersion + (courseId > 1 ? '.' + courseId : '') : activity === 'rings' ? glideVersion + '.' + date + '.wind' + wind : 'v1';
     return ['birdman.ranking', version, aircraftId, weather, rotorMode || 'standard'].join('.');
   }
   function read(category) {

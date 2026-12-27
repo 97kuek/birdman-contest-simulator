@@ -171,6 +171,7 @@ export function addLakefrontBuildings(group, phone) {
     addTerrainHaze('lake',surface);
     const building = new InstancedMesh(geometry,surface,list.length);
     building.name=surface.name;
+    building.userData.omitReflection=!lit;
     const color = new Color();
     list.forEach(({matrix,color:tint},i)=>{
       building.setMatrixAt(i,matrix);

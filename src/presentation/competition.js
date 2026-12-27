@@ -1,5 +1,5 @@
-import { glideVersion } from '../domain/glide-rings.js';
-import { paceGhost } from '../application/pace-ghost.js';
+import { dailyCourse, glideVersion } from '../domain/glide-rings.js';
+import { raceSplits } from '../application/race-splits.js';
 import { raceHud } from './race-hud.js';
 import { leaderboard, RANKED_WIND, compareScores, rankingMark, scoreValue } from '../application/competition.js';
 import { publicName } from '../domain/nickname.js';
@@ -13,20 +13,27 @@ export function setupCompetition() {
   const scores = leaderboard(() => window.localStorage);
   const picker = coursePicker();
   const { progress } = picker;
-  const ghost = paceGhost(() => window.localStorage);
-  const hud = raceHud(ghost);
+  const splits = raceSplits(() => window.localStorage);
+  const hud = raceHud(splits);
   const date = new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   let category, rings, powered, glide, submission, revision = 0;
-  function configure(session,wind) {
+  function configure(session,daily) {
     glide = session.activity === 'rings' && session.aircraftId !== 'ren';
     category = { activity:session.activity, aircraftId: session.aircraftId, weather: session.weather, rotorMode: session.launch.rotorMode };
-    if (glide && wind) category.wind = wind;
+    if (glide) setDay(daily ?? dailyCourse(session.weather));
     powered = session.aircraftId === 'ren';
     if (powered) category.courseId = progress.current.id;
     rings = false;
     picker.refresh(powered);
-    $('ranking-class').textContent = (glide ? '輪くぐり　' : '') + aircraftCards[category.aircraftId].name +
-      (powered ? '・' + progress.current.name : '') + '　' + WEATHER[category.weather].label + (category.wind ? '　風 '+category.wind : '');
+    updateHeading();
+  }
+  function setDay({date,wind}) {
+    category.date=date;
+    category.wind=wind;
+  }
+  function updateHeading() {
+    $('ranking-class').textContent = (glide ? category.date.slice(5).replace('-','/')+'　輪くぐり　' : '') + aircraftCards[category.aircraftId].name +
+      (powered ? '・' + progress.current.name : '') + '　' + WEATHER[category.weather].label;
   }
   function display(rows, online) {
     $('ranking-empty').hidden = rows.length > 0;
@@ -57,6 +64,10 @@ export function setupCompetition() {
     $('ranking-status').hidden = !message;
   }
   async function show(source) {
+    if (glide && source === $('show-ranking')) {
+      setDay(dailyCourse(category.weather));
+      updateHeading();
+    }
     const current = ++revision;
     const offer = source === $('result-ranking') && submission;
     const retry = $('ranking-retry');
@@ -79,14 +90,18 @@ export function setupCompetition() {
     }
     const url = new URL('./api/ranking', document.baseURI);
     url.search = new URLSearchParams({ aircraft: category.aircraftId, weather: category.weather });
-    if (glide) url.searchParams.set('mode','rings');
-    if (category.wind) url.searchParams.set('wind',category.wind);
+    if (glide) {
+      url.searchParams.set('mode','rings');
+      url.searchParams.set('date',category.date);
+      url.searchParams.set('wind',category.wind);
+    }
     if (powered) url.searchParams.set('course', category.courseId);
     async function request(nickname) {
       const response = await fetch(url, { signal: AbortSignal.timeout(6000), ...(nickname && {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ score: offer.score, nickname, version: glide ? glideVersion : courseVersion }),
       }) });
+      if (response.status === 410) throw Error('expired');
       if (response.status === 409) throw Error('taken');
       if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw Error('ranking');
       return response.json();
@@ -127,6 +142,7 @@ export function setupCompetition() {
           if (!rows.some(row => row.mine)) status('記録を送信しました');
         } catch (error) {
           if (current !== revision) return;
+          if (error.message==='expired') { form.hidden=true; status('この日の受付は終了しました'); return; }
           status(error.message === 'taken' ? '使用中の名前です。別の名前を入力してください。' : '送信できませんでした。端末の記録は残ります。');
           submit.disabled = false;
         }
@@ -164,9 +180,9 @@ export function setupCompetition() {
       if (stage === 'setup') submission = null;
     },
     update: hud.update,
-    finish(samples, sample) {
-      const delta = ghost.delta(sample.courseLeg, sample.courseTime);
-      ghost.save(samples, sample);
+    finish(sample) {
+      const delta = splits.delta(sample.courseLeg, sample.courseTime);
+      splits.save(sample);
       return delta;
     },
     record(score, direction) {

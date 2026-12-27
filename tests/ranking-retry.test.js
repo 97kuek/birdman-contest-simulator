@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { dailyCourse } from '../src/domain/glide-rings.js';
 import { setupCompetition } from '../src/presentation/competition.js';
 
 test('ランキングの読込に失敗しても端末記録と公開の選択肢を失わず、同じ条件で再取得できる',async t=>{
@@ -35,7 +36,8 @@ test('ランキングの読込に失敗しても端末記録と公開の選択�
   game.record(450,0);
   await button.onclick({currentTarget:button});
   assert.match(get('submit-ranking').textContent,/450 点/);
-  assert.deepEqual(requests.at(-1),['?aircraft=qx25&weather=day-normal&mode=rings','GET']);
+  const {wind,date}=dailyCourse('day-normal');
+  assert.deepEqual(requests.at(-1),['?aircraft=qx25&weather=day-normal&mode=rings&date='+date+'&wind='+wind,'GET']);
   game.configure({aircraftId:'custom',weather:'day-normal',activity:'rings',launch:{}});
   game.record(433,0);
   await button.onclick({currentTarget:get('show-ranking')});

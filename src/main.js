@@ -34,10 +34,11 @@ import { canopyFrame } from './rendering/canopy-rain.js';
 import { createFlightLens } from './rendering/flight-lens.js';
 import { createFlightCamera } from './rendering/flight-camera.js';
 import { courseFleet } from './rendering/course-fleet.js';
-import { createBestFlight } from './rendering/best-flight.js';
+import { distanceCourse } from './rendering/distance-course.js';
 import { createFlightTrail } from './rendering/flight-trail.js';
 import { addLakeAndSky, lakeReflectionLayer, sunDirection } from './rendering/lake.js';
-import { frameMonitor, phone, phoneResolution, parkedPasses, deckPasses } from './rendering/phone-profile.js';
+import { renderBudget, gpuClock, adaptiveQuality } from './rendering/render-budget.js';
+import { frameMonitor, phone, parkedPasses, deckPasses } from './rendering/phone-profile.js';
 import { loadLandscape } from './rendering/landscape.js';
 import { terrainAssets } from './rendering/terrain/assets.js';
 import { bindLaunchButton } from './presentation/launch-button.js';
@@ -54,13 +55,15 @@ const host = byId('canvas-host');
 const drawWindOffset = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * WIND_GRID_SIZE;
 
 function enableReflection(group) {
-  group.traverse(part => part.layers.enable(lakeReflectionLayer));
+  group.traverse(part => { if (!part.userData.omitReflection) part.layers.enable(lakeReflectionLayer); });
 }
 
 async function start() {
   const renderer = new THREE.WebGLRenderer({
     antialias: true, alpha: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance',
   });
+  const budget = renderBudget(renderer.capabilities, phone, navigator);
+  const gpu = gpuClock(renderer.getContext());
   const flightClock = createFlightClock(() => performance.now());
   const sources = byId('source-dialog'), recovery = byId('graphics-recovery');
   const settings = byId('sound-options');
@@ -94,14 +97,16 @@ async function start() {
     if (!recovery.open) recovery.showModal();
   });
   renderer.domElement.addEventListener('webglcontextrestored', () => {
+    gpu.reset();
     graphicsState = 'redraw';
     workshop?.invalidate();
   });
   host.append(renderer.domElement);
   renderer.domElement.setAttribute('aria-label', '機体と松原湖岸の3Dモデル。ドラッグで回転、ホイールで拡大縮小');
-  const compact = matchMedia('(pointer:coarse) and (max-width:1000px)').matches;
-  const resolution = phone ? phoneResolution(window.devicePixelRatio) : null;
-  renderer.setPixelRatio(resolution ? resolution(0, host.clientWidth, host.clientHeight) : Math.min(window.devicePixelRatio, compact ? 1.5 : 2));
+  const compact = budget.compact;
+  const resolution = adaptiveQuality(budget, window.devicePixelRatio);
+  let quality = resolution(0,host.clientWidth,host.clientHeight);
+  renderer.setPixelRatio(quality.ratio);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -116,14 +121,14 @@ async function start() {
   sun.layers.enable(lakeReflectionLayer);
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 0.5, far: 120 });
-  const shadowSize = phone ? 1024 : 2048;
+  const shadowSize = budget.shadow;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.normalBias = 0.017;
-  sun.shadow.bias = phone ? -0.00092 : -0.00047;
+  sun.shadow.bias = compact ? -0.00092 : -0.00047;
   scene.add(sun);
 
-  if (!phone && renderer.extensions.has('EXT_color_buffer_float')) addSkyReflection(scene, 0x327696);
-  const lake = addLakeAndSky(scene, compact);
+  if (!compact && renderer.extensions.has('EXT_color_buffer_float')) addSkyReflection(scene, 0x327696);
+  const lake = addLakeAndSky(scene, compact, budget.reflection);
   const facility = new THREE.Group();
   facility.rotation.y = PLATFORM_YAW;
   scene.add(facility);
@@ -131,7 +136,7 @@ async function start() {
   // Let the pilot inspect the aircraft while the shoreline streams in.
   let landscape;
   const setLaunchState = bindLaunchButton(byId('launch'), async () => {
-    const group = await loadLandscape();
+    const group = await loadLandscape(compact);
     enableReflection(group);
     lake.setShallows(group.userData.shallows);
     scene.add(group);
@@ -209,8 +214,14 @@ async function start() {
   const sceneStart = flightClock.now();
   const impactDirection = new THREE.Vector3(), impactPoint = new THREE.Vector3();
   const deckRefresh = deckPasses();
-  const refreshPasses = phone && parkedPasses(camera);
-  const renderScene = createFlightLens(renderer, phone);
+  const refreshPasses = compact && parkedPasses(camera);
+  const lensPass = createFlightLens(renderer, compact);
+  let lastMirror = -Infinity, mirrorView;
+  const mirrorFacing = new THREE.Quaternion();
+  function renderScene(...args) {
+    gpu.begin();
+    try { lensPass(...args); } finally { gpu.end(); }
+  }
   const sectionPlane = [new THREE.Plane(new THREE.Vector3(0,-1,0),6.35)];
   function renderWorkshop(lens,room,cutaway) {
     const saved=renderer.clippingPlanes;
@@ -222,8 +233,15 @@ async function start() {
     const parked = document.body.dataset.stage === 'setup' && graphicsState === 'ready';
     const refresh = refreshPasses ? refreshPasses(lastFrame, parked ? current : null, document.body.dataset.period, landscape) : true;
     const deck = deckRefresh(lastFrame,closeup);
-    if (phone) renderer.shadowMap.autoUpdate = deck?.shadows ?? refresh;
-    lake.refreshReflection(deck?.mirror ?? refresh);
+    if (compact) renderer.shadowMap.autoUpdate = deck?.shadows ?? refresh;
+    const cut = mirrorView!==view() || Math.abs(camera.quaternion.dot(mirrorFacing)) < .999;
+    const mirror = cut || (deck?.mirror ?? (refresh && lastFrame-lastMirror>=quality.mirrorInterval));
+    if (mirror) {
+      lastMirror=lastFrame;
+      mirrorFacing.copy(camera.quaternion);
+      mirrorView=view();
+    }
+    lake.refreshReflection(mirror);
     const speed = current.display.sample?.groundSpeed ?? 0;
     const travel = view() === 'pilot' && !reduceMotion.matches ? speed * Math.min(.018, exposure) : 0;
     renderScene(scene, camera, lastFrame, document.body.dataset.period === 'night', travel, canopy);
@@ -252,10 +270,12 @@ async function start() {
     if (portraitNotice.open || timestamp - lastFrame < (idle ? 30 : 14.5)) return;
     monitor?.(document.hidden || flightClock.paused && !workshop?.open ? null :
       workshop?.open ? 'design' : document.body.dataset.stage,timestamp);
-    if (resolution) {
-      const ratio = resolution(timestamp - lastFrame, host.clientWidth, host.clientHeight);
-      if (ratio !== renderer.getPixelRatio()) {
-        renderer.setPixelRatio(ratio);
+    const gpuMs = gpu.read();
+    if (host.clientWidth && host.clientHeight) {
+      quality = resolution(idle ? 0 : timestamp-lastFrame, host.clientWidth,host.clientHeight,gpuMs);
+      camera.userData.lodScale=quality.lodScale;
+      if (quality.ratio !== renderer.getPixelRatio()) {
+        renderer.setPixelRatio(quality.ratio);
         camera.userData.renderHeight = renderer.domElement.height;
         workshop?.invalidate();
       }
@@ -436,7 +456,7 @@ async function start() {
       facility.add(current.crew.group);
       cameraRig.setAircraft(current.model);
       crewStyle?.warmCrew(id);
-      if (phone) warmLanding(entry);
+      if (compact) warmLanding(entry);
     }
     current.display.invalidate();
     return current;
@@ -456,7 +476,7 @@ async function start() {
       impactCues = splashCues(strikeSpeed,sample.groundSpeed ?? sample.speed ?? 0,side);
       sound.splash(impactCues);
     },
-    makeGhost: (...args) => createBestFlight(facility, ...args, lake),
+    makeDistanceMarks: (...args) => distanceCourse(facility, ...args, lake),
     makeTrail: (run, color) => createFlightTrail(run, color, facility),
     sceneSeconds: () => sceneTime, flightClock,
   });

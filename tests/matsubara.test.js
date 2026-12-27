@@ -10,7 +10,7 @@ test('松原の岸壁・田畑・建具を実際の地形メッシュ上に配�
   const group = await readHeadlessModel('biwa-scenery.glb.gz');
   addHarbour(group,new MeshBasicMaterial(),false);
   addLakefrontBuildings(group,false);
-  for (const name of ['Matsubara inhabited windows','Matsubara architectural details',
+  for (const name of ['松原浜の低木と救助ボード','Matsubara inhabited windows','Matsubara architectural details',
     'Matsubara rice fields and tunnels','Matsubara regatta quay','Matsubara parked cars and launches',
     'Matsubara harbour trees','Matsubara teams on the beach']) {
     const mesh=group.getObjectByName(name);
@@ -33,6 +33,11 @@ test('松原浜の天幕は一つの描画にまとめ、搬入路には張り�
   addHarbour(scene,new MeshBasicMaterial(),true);
   const cloth=scene.getObjectByName('松原浜の天幕と日よけ');
   const crowd=scene.getObjectByName('Matsubara teams on the beach');
+  const shore=scene.getObjectByName('松原浜の低木と救助ボード');
+  assert.ok(shore.userData.omitReflection && crowd.userData.omitReflection);
+  const points=shore.geometry.attributes.position;
+  assert.ok(points.count>500 && shore.geometry.index.count/3<6000);
+  for(let i=0;i<points.count;i++) assert.ok(Math.abs(points.getZ(i)-71)>9);
   const kit=crowd.geometry.attributes.kit;
   assert.equal(kit.count,crowd.geometry.attributes.position.count);
   assert.deepEqual(new Set(Array.from({length:kit.count},(_,i)=>kit.getY(i))),new Set([-1,0,1]));

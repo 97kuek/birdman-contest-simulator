@@ -41,6 +41,7 @@ export function addTreeCrowns(group, phone) {
     for(let i=0;i<uv.count;i++) uv.setX(i,(type+uv.getX(i))/4);
     const mesh = new InstancedMesh(shape,material,capacity);
     mesh.name='Matsubara forest crowns';
+    mesh.userData.omitReflection=true;
     mesh.count=0;
     forest.add(mesh);
     return mesh;
@@ -75,9 +76,82 @@ export function addTreeCrowns(group, phone) {
   return material;
 }
 
+// The regional map covers over a kilometre. Give the beach its own
+// high-resolution mask, sampled only on sand. Use alpha, no shadow draws.
+function beachOcclusion(group,sun,compact,objects) {
+  const sand=group.getObjectByName('松原浜_|_汀線から松林までの砂礫浜')?.material;
+  if (!sand) return;
+  const canvas=document.createElement('canvas');
+  const size=compact?512:1024;
+  canvas.width=canvas.height=size;
+  const ctx=canvas.getContext('2d');
+  ctx.scale(size/256,size/256);
+  ctx.translate(-56,48);
+  const angle=Math.atan2(-sun.z,-sun.x);
+  function spot(x,z,w,h,a,alpha) {
+    ctx.save();
+    ctx.translate(x,z);
+    ctx.rotate(a);
+    ctx.scale(w,h);
+    const edge=ctx.createRadialGradient(0,0,.12,0,0,1);
+    edge.addColorStop(0,'rgba(0,0,0,'+alpha+')');
+    edge.addColorStop(.55,'rgba(0,0,0,'+alpha*.73+')');
+    edge.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=edge;
+    ctx.fillRect(-1,-1,2,2);
+    ctx.restore();
+  }
+  for (const [x,z,w,h,rotation] of objects) {
+    if(x<48 || x>320 || z<-56 || z>216) continue;
+    spot(x,z,w*1.24,h*1.2,rotation??angle,.66);
+    if(rotation!=null) {
+      ctx.save();
+      ctx.translate(x+(h>1?3.9:.58),z+(h>1?.96:.14));
+      ctx.rotate(rotation);
+      ctx.fillStyle='rgba(0,0,0,.46)';
+      ctx.fillRect(-w,-h,w*2,2*h);
+      ctx.restore();
+    } else if(h>.24) {
+      spot(x+h*.94,z+h*.22,h*1.85,w*1.2,angle,.47);
+    }
+  }
+  const matrix=new Matrix4();
+  group.traverse(m=>{
+    if(!m.isInstancedMesh || m.material.userData.sourceImage!=='terrain/matsubara-pine-bough.png')return;
+    for(let i=0;i<m.count;i++) {
+      m.getMatrixAt(i,matrix);
+      const x=matrix.elements[12],z=matrix.elements[14],h=matrix.elements[5];
+      if(x<56 || x>312 || z<-48 || z>208)continue;
+      spot(x,z,.95,.72,angle,.75);
+      spot(x+3*h,z+h,4.5*h,2.6*h,angle,.42);
+    }
+  });
+  const map=new CanvasTexture(canvas);
+  map.flipY=false;
+  map.anisotropy=4;
+  const previous=sand.onBeforeCompile, key=sand.customProgramCacheKey();
+  sand.customProgramCacheKey=()=>key+'|sandAO';
+  sand.onBeforeCompile=function(shader,renderer){
+    previous.call(this,shader,renderer);
+    shader.uniforms.sandAO={value:map};
+    shader.vertexShader=shader.vertexShader
+      .replace('#include <common>','#include <common>\nvarying vec2 beachPoint;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n beachPoint=position.xz;');
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nuniform sampler2D sandAO; varying vec2 beachPoint;')
+      .replace('#include <opaque_fragment>',`
+        vec2 uvAO=(beachPoint-vec2(56.,-48.))/256.;
+        vec2 edge=min(uvAO,1.-uvAO);
+        float shade=texture2D(sandAO,uvAO).a*smoothstep(.0,.03,min(edge.x,edge.y));
+        outgoingLight*=1.-vec3(.85,.75,.58)*shade;
+        #include <opaque_fragment>`);
+  };
+}
+
 // Project the roof triangles and pine crowns onto the near orthophoto once.
 // A static shadow atlas avoids another shadow pass on the lake and in mirrors.
 export function shoreShadows(group, bounds, sun, phone, quayShade = []) {
+  beachOcclusion(group,sun,phone,quayShade);
   const [left, top, right, bottom] = bounds;
   const canvas = document.createElement('canvas');
   canvas.width = phone ? 512 : 1024;

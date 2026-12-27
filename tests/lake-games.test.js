@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import { nextStamp, earnedStamps, lakeMatch, stampBook, landingBeat } from '../src/application/lake-games.js';
 import { FlightRecords } from '../src/application/flight-records.js';
 import { launchCue, wingShot, retryStart } from '../src/application/launch-sequence.js';
-import { readFlightPath } from '../src/application/best-flight.js';
-import { ghostAt } from '../src/domain/ghost-pose.js';
-import { createBestFlight } from '../src/rendering/best-flight.js';
+import { distanceCourse } from '../src/rendering/distance-course.js';
 import { Group } from 'three';
 import { pilotHint } from '../src/presentation/replay-note.js';
 
@@ -78,37 +76,31 @@ test('水面すれすれは連続区間だけを測る。保存が禁止され�
   assert.deepEqual(book.record({...run,samples}),['skim']);
 });
 
-test('ゴーストは同条件の最長飛行だけを再現し、着水後に延長しない',()=>{
+test('自己ベストと分析を残し、ゴースト用の機体姿勢は保存しない',()=>{
   const storage=memory(),records=new FlightRecords(storage);
   const samples=[0,.25,.5].map(t=>({t,height:5-t,right:2*t,forward:10*t,speed:10,heading:0,pitch:0}));
   const flight = {...run,tailRight:1,tailForward:300,samples};
   records.record(run,flight);
   records.record({...run,distance:299},{...flight,tailRight:8,distance:299});
-  const reopened=new FlightRecords(storage),path=reopened.ghost(run);
-  assert.equal(path.right,1);
-  assert.equal(ghostAt(path.points,.125)[3],1.25);
-  assert.equal(ghostAt(path.points,.5),null);
-  assert.equal(reopened.ghost({...run,weather:'night-easy'}),null);
-  assert.equal(readFlightPath('bad',30000),null);
-  assert.equal(readFlightPath(JSON.stringify({...path,right:null}),30000),null);
+  assert.equal(new FlightRecords(storage).bestMetres(run),300);
+  assert.equal(storage().getItem('qx25.personal-best.cm.v1.rain-easy.ghost'),null);
+  assert.ok(records.forRun(run).review.current);
 });
 
-test('過去の着水位置に関わらず進路上に距離を示し、ゴーストと目印を一緒に片付ける', t=>{
+test('距離の目印だけを表示し、飛行後に片付ける', t=>{
   const old=Object.getOwnPropertyDescriptor(globalThis,'document');
   t.after(()=>{if(old) Object.defineProperty(globalThis,'document',old); else delete globalThis.document;});
   const ctx={clearRect(){},beginPath(){},roundRect(){},fill(){},fillText(){},stroke(){},moveTo(){},lineTo(){},closePath(){}};
   globalThis.document={createElement:()=>({getContext:()=>ctx})};
-  const facility=new Group(), path={right:7,forward:102,points:[[0,7,5,1,0,0,0],[1,7,4,11,0,0,0]]};
+  const facility=new Group();
   let next;
   const lake={setCourse(origin,radius){next=radius;}};
-  const mark=createBestFlight(facility,path,{edgeRight:0,edgeForward:0,heading:0},100,false,lake);
+  const mark=distanceCourse(facility,{edgeRight:0,edgeForward:0,heading:0},100,false,lake);
   mark.update({t:.4,right:0,forward:2,height:4,distance:1},'pilot');
   const label=facility.children.find(c=>c.isSprite);
-  const ghost=facility.getObjectByName('best-flight');
+  assert.equal(facility.getObjectByName('best-flight'),undefined);
   assert.equal(label.position.z,-100);
   assert.equal(label.position.x,0);
-  assert.equal(ghost.position.x,7);
-  assert.equal(ghost.position.z,-5);
   assert.equal(next,100);
   mark.dispose();
   assert.equal(next,undefined);

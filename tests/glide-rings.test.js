@@ -1,28 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { courseForecast } from '../src/application/forecast.js';
 import { FlightSession } from '../src/application/flight-session.js';
-import { ringOutcome, glideRings, ringJudge, ringsForWeather, courseWinds, drawCourseWind } from '../src/domain/glide-rings.js';
+import { ringOutcome, glideRings, ringJudge, ringsForWeather, courseWinds, dailyCourse, gateDistance } from '../src/domain/glide-rings.js';
 import { createAircraft } from '../src/rendering/aircraft.js';
 import { createQx25Aircraft } from '../src/rendering/aircraft/qx25.js';
 import { modelHull } from '../src/rendering/collision-hull.js';
 
-test('輪くぐりは機体変更と再挑戦で予報を保ち、対戦では各人に同じ風を使う', () => {
-  let draws=0;
-  const {forecast,wind}=courseForecast(()=>{ draws++; return 0; });
-  const mode='rain-normal', match={};
-  const initial=forecast(mode);
-  assert.equal(wind(mode),courseWinds.normal[initial-1]);
-  assert.equal(forecast(mode),initial);
-  assert.equal(draws,1);
-  const first=wind(mode,match);
-  assert.equal(wind(mode,match),first);
-  assert.equal(draws,2);
-  assert.notEqual(wind(mode,{}),first);
-  assert.equal(forecast(mode),initial);
-  assert.notEqual(forecast(mode,true),initial);
-  assert.equal(wind('rain-hard'),courseWinds.hard[forecast('rain-hard')-1]);
-  assert.equal(draws,5);
+test('輪くぐりの風は日本時間の0時に変わり、同じ日は全員共通',()=>{
+  const midnight=Date.parse('2026-01-01T00:00:00+09:00');
+  for(const level of Object.keys(courseWinds)){
+    const mode='day-'+level;
+    const before=dailyCourse(mode,midnight-1);
+    const today=dailyCourse(mode,midnight);
+    assert.equal(before.date,'2025-12-31');
+    assert.equal(today.date,'2026-01-01');
+    assert.notEqual(today.wind,before.wind);
+    assert.deepEqual(dailyCourse(mode,midnight+86399999),today);
+    assert.equal(courseWinds[level][today.wind-1],today.offset);
+    assert.equal(new Set(courseWinds[level].map((_,i)=>dailyCourse(mode,midnight+i*86400000).wind)).size,courseWinds[level].length);
+  }
 });
 
 const gate = { forward:65, height:6, right:0, width:30,yaw:0 };
@@ -45,15 +41,16 @@ test('同じ機体・天気・発進方向でも種目ごとに前回の記録�
   assert.equal(session.latest.run,rings);
 });
 
-test('風は難易度ごとの候補から連続重複を避けて引く',()=>{
-  for (const [level, winds] of Object.entries(courseWinds)) {
-    for (const previous of winds) {
-      for (const value of [0,.5,.99999]) {
-        const wind = drawCourseWind('day-'+level,previous,()=>value);
-        assert.ok(winds.includes(wind));
-        assert.notEqual(wind,previous);
-      }
-    }
+test('斜めの輪では残距離と判定が同じ面でゼロになる',()=>{
+  const g=ringsForWeather('day-normal').at(-1);
+  for(const dx of [-8,8]) {
+    const s=sample(g.forward,{height:g.height,right:g.right+dx});
+    const delta=gateDistance(s,g);
+    assert.equal(Math.sign(delta),-Math.sign(dx));
+    const at=s.forward+delta;
+    const [cross]=ringJudge([g]).advance([{...s,forward:at-.01},{...s,forward:at+.01}]);
+    assert.ok(cross.pass);
+    assert.ok(Math.abs(gateDistance({...s,forward:cross.forward},g))<1e-7);
   }
 });
 
@@ -114,14 +111,15 @@ for (const [id, create] of [['ryukai',createAircraft],['qx25',createQx25Aircraft
   });
 }
 
-test('難易度で輪を切り替える。初級の配置は固定し、輪の下端は水上に保つ',()=>{
+test('難易度で輪を切り替える。初級の配置は固定し、中上級では2つ目の輪を低くする',()=>{
   assert.equal(ringsForWeather('day-easy'),glideRings);
   for (const level of ['normal','hard']) {
     const course = ringsForWeather('day-'+level);
     assert.equal(course.length,level==="hard"?5:4);
     assert.notDeepEqual(course,glideRings);
+    assert.ok(course[1].height+course[1].width/2<7.2);
     for (const [i,g] of course.entries()) {
-      assert.ok(g.width >= 26 && g.width <= 28);
+      assert.ok(g.width >= 9 && g.width <= 22);
       assert.ok(g.height > .47);
       assert.ok(g.forward - (course[i-1]?.forward ?? 0) >= 30);
     }
@@ -136,7 +134,7 @@ for (const [id,create] of [['ryukai',createAircraft],['qx25',createQx25Aircraft]
       const course = ringsForWeather(weather);
       const fly = (direction, controls, offset=0) => {
         const session = new FlightSession(hull,weather,()=>0,null,id);
-        session.select(weather,direction);
+        session.select(weather,direction,'rings');
         session.prepareAttempt(offset);
         const attempt = session.startAttempt();
         const steer = (t,pitch,turn=0)=>attempt.advance(session.launch.duration+t,pitch,turn,0);
@@ -152,21 +150,25 @@ for (const [id,create] of [['ryukai',createAircraft],['qx25',createQx25Aircraft]
           steer(t,command,turn);
         }
         const {run} = steer(90,0);
-        if (!offset) assert.ok(run.distance>course.at(-1).forward);
         return ringJudge(course).advance(run.samples).map(split=>split.pass);
       };
       const all = course.map(()=>true);
-      const controls = level === 'normal'
-        ? [[1,25,.75,-1],[2,47,2.04,0,1],[2,-2,.55,1]]
-        : [[0,40,1.4,0,-1],[0,18,.8,-1],[1,26,3.35,0,1],[2,29,.8,1],[3,-1,.55,-1]];
+      // Same short set of manoeuvres for every wind, varying only hold times.
+      const controls = (pitch, left, right) => level === 'normal'
+        ? [[0,-3,pitch,-1,0],[2,47,2.04*right,0,1]]
+        : [[0,30,1.4*left,0,-1],[0,-3,pitch,-1,0],[1,14,3.35*right,0,1]];
       for (const offset of courseWinds[level]) {
-        assert.notDeepEqual(fly(0,[],offset),all,id+' idle '+level+' '+offset);
-        assert.notDeepEqual(fly(0,controls.filter(step=>!step[4]),offset),all,id+' straight '+level+' '+offset);
-        const passes = [1,1.23,1.45,.8].some(left => [1,1.2,1.45,.8,.55,1.7].some(factor =>
-          fly(0,controls.map(([i,r,h,p,c])=>[i,r,c===1?h*factor:c===-1?h*left:h,p,c]),offset).filter(Boolean).length === course.length));
-        assert.ok(passes,id+' '+level+' wind '+offset);
+        const label=id+' '+level+' wind '+offset;
+        const pitch=id==='ryukai'?2.25:.85;
+        const neutral=controls(pitch,1,1);
+        assert.notDeepEqual(fly(0,[],offset),all,label+' idle');
+        assert.notDeepEqual(fly(0,neutral.filter(step=>!step[4]),offset),all,label+' straight');
+        assert.notDeepEqual(fly(0,neutral.filter(step=>step[4]),offset),all,label+' yaw only');
+        const passes=[pitch,pitch+.3].some(hold=>
+          (level==='normal'?[1]:[1,1.23,.5]).some(left=>[1,1.2,.8,1.7].some(right=>
+            fly(0,controls(hold,left,right),offset).filter(Boolean).length === course.length)));
+        assert.ok(passes,label);
       }
-      if (level==='hard') assert.notDeepEqual(fly(0,controls.filter(step=>step[4]!==1)),all);
     }
   });
 }

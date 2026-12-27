@@ -1,5 +1,4 @@
-import { courseForecast } from '../application/forecast.js';
-import { ringsForWeather, ringJudge, ringOutcome } from '../domain/glide-rings.js';
+import { gateDistance, ringsForWeather, ringJudge, ringOutcome } from '../domain/glide-rings.js';
 import { byId as $ } from './dom.js';
 import './glide-course.css';
 
@@ -39,22 +38,21 @@ export function setupGlideCourse(courseMarkers) {
   const memory = new Map();
   const storage = { getItem: key => memory.get(key), setItem: (key,value) => memory.set(key,value) };
   let judge, course, weather, approach = 0, moment;
-  const {forecast,wind} = courseForecast();
   function display(splits, sample, replay = false) {
-    const {forward,t} = sample;
+    const {t} = sample;
     const passed = splits.filter(s=>s.pass).length;
     const label = passed + ' / ' + course.length;
     const next = course[splits.length], last = splits.at(-1);
     const all = passed === course.length;
     const stretch = Math.floor(judge.stretch(sample));
-    const note = next ? 'あと ' + Math.max(0, Math.ceil(next.forward-forward)) + ' m' : stretch >= 5 ? '最後の輪から '+stretch+' m' : splits.reduce((n,s)=>n+s.points,0)+' 点';
+    const note = next ? 'あと ' + Math.max(0, Math.ceil(gateDistance(sample,next))) + ' m' : stretch >= 5 ? '最後の輪から '+stretch+' m' : splits.reduce((n,s)=>n+s.points,0)+' 点';
     const flash = last && t-last.t < (replay || all ? 1.8 : 1.15)
       ? (last.pass ? (last.accuracy>=16?'ど真ん中！ ':'')+'+'+last.points : missText(last)) : '';
     if (feedback.textContent !== flash) feedback.textContent = flash;
     if (count.textContent !== label) count.textContent = label;
     if (hint.textContent !== note) hint.textContent = note;
     // The lens eases in and out on both sides of a gate, including on a miss.
-    const distance = Math.min(...course.map(g=>Math.abs(g.forward-forward)));
+    const distance = Math.min(...course.map(g=>Math.abs(gateDistance(sample,g))));
     const f = Math.max(0,1-distance/27);
     approach = f*f*(3-2*f);
     marks.update(sample,splits,weather,motion.matches);
@@ -86,7 +84,6 @@ export function setupGlideCourse(courseMarkers) {
     group: marks.group,
     get approach() { return approach; },
     storage: () => storage,
-    forecast, wind,
     score, result,
     moment: () => moment,
     inspection() {
@@ -116,7 +113,7 @@ export function setupGlideCourse(courseMarkers) {
         judge = ringJudge(course);
         display([],session.onDeck);
         hint.textContent = '';
-        feedback.textContent = course.length===5 ? '左から右へ切り返そう' : course.length===4 ? '後半は右へ' : '輪の中心を狙おう';
+        feedback.textContent = course.length===5 ? '低い輪から右へ切り返そう' : course.length===4 ? '2つ目は低めに' : '輪の中心を狙おう';
       }
     },
     live(samples) {

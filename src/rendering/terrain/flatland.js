@@ -47,10 +47,14 @@ function addCloseGrain(material, grain, scale) {
       .replace('#include <common>', '#include <common>\nvarying vec2 grainUv;\nuniform sampler2D closeGrain;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${sand ? `
-          float dry = smoothstep(.12, 1.02, beachHeight);
+          vec2 ripple=texture2D(closeGrain,grainUv*.19).rg-.5;
+          float strand=beachHeight+.056*ripple.x+.012*sin(grainUv.y*1.3+grainUv.x*.47);
+          float dry = smoothstep(.08,.75,strand);
+          float swash=(1.-smoothstep(.004,.032,abs(strand-.033)))*smoothstep(-.14,.17,ripple.y);
           vec3 base = mix(vec3(.48,.31,.16),vec3(.97,.78,.47),dry);
           float tone = dot(diffuseColor.rgb,vec3(.3,.58,.12));
           diffuseColor.rgb = mix(diffuseColor.rgb,base*(.53+.59*tone),.64);
+          diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.79,.91,.82),.43*swash);
         ` : ''}
         vec2 dx = dFdx(grainUv), dy = dFdy(grainUv);
         // At grazing angles the far end of a pixel can cover several

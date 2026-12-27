@@ -16,7 +16,7 @@ const detailBudget = { triangles: 4500, metres: 22 };
 
 function projectionScale(camera, world) {
   const height = camera.userData.renderHeight ?? referenceHeight;
-  return height * .5 * Math.abs(camera.projectionMatrix.elements[5]) * world.getMaxScaleOnAxis();
+  return (camera.userData.lodScale ?? 1) * height * .5 * Math.abs(camera.projectionMatrix.elements[5]) * world.getMaxScaleOnAxis();
 }
 
 // Support corner along the view Z row, including mirrored cameras.

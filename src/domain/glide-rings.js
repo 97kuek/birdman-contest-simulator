@@ -1,5 +1,5 @@
 // One visible circle for both rendering and judging. No hidden height band.
-export const glideVersion = 'glide-v1';
+export const glideVersion = 'glide-v2';
 const gate = (forward, right, height, width, yaw=0) => ({forward,right,height,width,yaw:yaw*Math.PI/180});
 export const glideRings = [
   gate(65, 1, 6.5, 30),
@@ -7,17 +7,17 @@ export const glideRings = [
   gate(195, 6, 4, 30),
 ];
 const normal = [
-  gate(50, 2, 7, 28),
-  gate(100, 4, 4, 28),
-  gate(150, 12, 6, 28, 10),
-  gate(197, 28, 3, 28, 12),
+  gate(42, 1, 7, 22),
+  gate(85, 2.4, 2.1, 10),
+  gate(150, 10, 6, 20, 10),
+  gate(197, 23, 3.5, 19, 12),
 ];
 const hard = [
-  gate(52, -4, 5, 26, -7),
-  gate(97, -14, 8, 26, -8),
-  gate(132, -3, 5, 26, 6),
-  gate(164, 8, 3, 26, 13),
-  gate(201, 18, 2.5, 26, 10),
+  gate(42, 0, 6, 20),
+  gate(85, -2.5, 1.85, 9.8),
+  gate(132, -5, 7, 17, 6),
+  gate(164, 4, 3, 18, 13),
+  gate(201, 16, 3, 18, 10),
 ];
 
 // Phases of the same advected wind field as the lake, tested with both
@@ -29,17 +29,21 @@ export const courseWinds = {
 };
 // IDs are stable positions in each difficulty's list. Append new winds at
 // the end so existing records always describe the same flight conditions.
-export function windNumber(weather, offset) {
-  return courseWinds[weather.split('-').at(-1)].indexOf(offset)+1;
+const dayMs = 86400000;
+const jst = 9 * 3600000;
+
+// The same local calendar day drives the course, the on-device board and D1.
+export function dailyCourse(weather, now=Date.now()) {
+  const day = Math.floor((now+jst)/dayMs);
+  const date = new Date(day*dayMs).toISOString().slice(0,10);
+  const winds = courseWinds[weather.split('-').at(-1)];
+  // A step of five visits all nine (or seven) phases without consecutive repeats.
+  const index = (day*5)%winds.length;
+  return {date, wind:index+1, offset:winds[index]};
 }
 export function ringOutcome({passed,total,points}) {
   const complete = passed===total;
   return {complete, perfect:complete && points===120*total};
-}
-
-export function drawCourseWind(weather, previous, random = Math.random) {
-  const phases = courseWinds[weather.split('-').at(-1)].filter(n => n !== previous);
-  return phases[Math.floor(random()*phases.length)];
 }
 
 export function ringsForWeather(weather) {
@@ -53,10 +57,15 @@ export function validRingScore(weather, points) {
     points >= (i+1)*100 && points <= (i+1)*120);
 }
 
+// Remaining distance along the forward axis at the pilot's lateral position.
+// Negative after crossing, including when an angled gate is approached off-centre.
+export function gateDistance(s,g) {
+  return g.forward-s.forward-(s.right-g.right)*Math.tan(g.yaw);
+}
+
 function crossing(a,b,g) {
   const sn = Math.sin(g.yaw), cs = Math.cos(g.yaw);
-  const depth = s => (s.right-g.right)*sn + (s.forward-g.forward)*cs;
-  const from = depth(a), to = depth(b);
+  const from = -gateDistance(a,g), to = -gateDistance(b,g);
   if (from >= 0 || to < 0) return;
   const f = -from/(to-from);
   const at = key => a[key] + (b[key]-a[key])*f;

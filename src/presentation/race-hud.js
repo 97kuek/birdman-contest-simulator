@@ -9,17 +9,17 @@ function write(id, text) {
 
 const turnLabel = { left:'次は左へ', right:'次は右へ', up:'次は上昇', down:'次は降下' };
 
-export function raceHud(ghost) {
+export function raceHud(reference) {
   const clock = $('ring-hud'), feedback = $('gate-feedback'), brief = $('course-brief');
   const motion = matchMedia('(prefers-reduced-motion: no-preference)');
   let lastLeg = 0, until = 0, course, best;
   return {
     begin(route, category) {
       course = route;
-      best = ghost.load(category);
+      best = reference.load(category);
       lastLeg = until = 0;
       write('course-name', route.name + '　' + route.required + ' / ' + route.gates.length + ' 通過で完走');
-      write('course-tip', best != null ? '自己ベスト ' + best.toFixed(2) + '秒　水色の機影を追おう' :
+      write('course-tip', best != null ? '自己ベスト ' + best.toFixed(2) + '秒' :
         '中心 −' + centerSeconds + '秒＆加速回復　ミス +' + missSeconds + '秒');
     },
     stage(stage, powered) {
@@ -33,7 +33,7 @@ export function raceHud(ghost) {
         const gate = course.gates[courseLeg-1], split = splits.at(-1);
         const side = Math.max(-.75,Math.min(.75,(gate.right-right)/gate.radius));
         if (!split.miss) document.dispatchEvent(new CustomEvent('ring-pass', { detail:{ speed:groundSpeed,side } }));
-        const delta = ghost.delta(courseLeg,split.score);
+        const delta = reference.delta(courseLeg,split.score);
         const gap = delta == null ? '' : '　自己比 ' + (delta > 0 ? '+' : '') + delta.toFixed(2) + '秒';
         const chain = split.streak > 1 ? split.streak + '連続中心' : '中心通過';
         const result = split.miss ? split.miss + 'に外れた　+' + missSeconds + '秒' :
@@ -62,7 +62,6 @@ export function raceHud(ghost) {
       const score = raceSeconds(t,missed,sample.centers);
       write('race-time', score.toFixed(1) + ' s');
       clock.style.setProperty('--progress',target.progress);
-      return ghost.position(t);
     },
   };
 }

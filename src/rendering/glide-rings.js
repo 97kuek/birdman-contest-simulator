@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { gateDistance } from '../domain/glide-rings.js';
 import { windAt } from '../domain/weather.js';
 
 // A round inflatable arch. The lake hides its submerged arc.
@@ -63,7 +64,7 @@ function streamer() {
   mesh.frustumCulled = false;
   return {mesh, update(gate, weather, offset, time, motion) {
     const {crosswind,headwind,updraft} = windAt(weather, {
-      forward:gate.forward,right:gate.right,height:gate.height+gate.width*.27+2,gustOffset:offset,
+      forward:gate.forward,right:gate.right,height:gate.height+gate.width*.5+2,gustOffset:offset,
     },time);
     const speed = Math.hypot(crosswind,headwind);
     const yaw = Math.atan2(-crosswind,headwind) + gate.yaw;
@@ -108,9 +109,9 @@ export function courseMarkers() {
     });
   }
   function update(sample, splits, weather, motion) {
-    const {forward,gustOffset,t} = sample;
+    const {gustOffset,t} = sample;
     gates.forEach(({hoop,badge,flag},i) => {
-      const distance = course[i].forward - forward;
+      const distance = gateDistance(sample,course[i]);
       const next = splits.length === i, split = splits[i];
       hoop.visible = distance > -35;
       hoop.material.color.set(split ? (split.pass ? 0x74ffd1 : 0x847e78) : 0xffffff);
@@ -118,7 +119,7 @@ export function courseMarkers() {
       hoop.material.depthWrite = next;
       badge.visible = next && distance > 10;
       badge.scale.setScalar(Math.max(1.7,distance*.043));
-      badge.position.y = course[i].width*.27 + badge.scale.y/2;
+      badge.position.y = course[i].width*.5 + .6 + badge.scale.y/2;
       flag.mesh.visible = badge.visible;
       if (flag.mesh.visible) {
         flag.mesh.position.y = badge.position.y + badge.scale.y/2 + .35;

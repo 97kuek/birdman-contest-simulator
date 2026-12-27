@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { courseById } from '../src/domain/courses.js';
 import { ringRace } from '../src/domain/ring-race.js';
-import { paceGhost } from '../src/application/pace-ghost.js';
+import { raceSplits } from '../src/application/race-splits.js';
 import { FlightSession } from '../src/application/flight-session.js';
 
 const center = { centered:true }, miss = { miss:'右' };
@@ -52,21 +52,19 @@ test('完走に必要な数を通れるうちは立て直せる。放置では�
   }
 });
 
-test('自己ベストの航跡は同じコースと天候のときだけ再生し、遅い記録で上書きしない', () => {
+test('自己ベストの区間タイムのみ保存し、遅い記録で上書きしない', () => {
   const memory = new Map();
   const storage = () => ({getItem:k=>memory.get(k), setItem:(k,v)=>memory.set(k,v)});
-  const ghost = paceGhost(storage);
+  const reference = raceSplits(storage);
   const condition = { weather:'day-easy', courseId:1 };
-  assert.equal(ghost.load(condition),undefined);
-  const start = [{t:0, right:0, forward:0}];
+  assert.equal(reference.load(condition),undefined);
   const finish = {t:50, right:14, forward:348, courseTime:48, splits:[{score:11},{score:21}]};
-  ghost.save(start,finish);
-  ghost.save(start,{...finish,courseTime:49});
-  const replay = paceGhost(storage);
+  reference.save(finish);
+  reference.save({...finish,courseTime:49});
+  const replay = raceSplits(storage);
   assert.equal(replay.load(condition),48);
   assert.equal(replay.delta(2,20),-1);
-  assert.deepEqual(replay.position(25),{right:7,forward:174});
+  assert.deepEqual(Object.keys(JSON.parse([...memory.values()][0])),['score','splits']);
   assert.equal(replay.load({...condition,courseId:2}),undefined);
-  assert.equal(replay.position(20),null);
   assert.equal(replay.load({...condition,weather:'night-easy'}),undefined);
 });

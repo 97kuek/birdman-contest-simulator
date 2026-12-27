@@ -1,5 +1,4 @@
 import { toCm } from './marks.js';
-import { flightPath, readFlightPath } from './best-flight.js';
 import { openingGain } from './glide-skills.js';
 import { flyingSkills, glideNote, glideTrace, readTrace } from './glide-review.js';
 
@@ -26,15 +25,6 @@ export class FlightRecords {
 
   #last = new Map();
   #traces = new Map();
-  #ghosts = new Map();
-
-  ghost(run) {
-    const key = recordKey(run);
-    const best = this.#read(key,this.#best);
-    const local = this.#ghosts.get(key);
-    if (local?.cm === best) return local;
-    try { return readFlightPath(this.#storage().getItem(key+'.ghost'),best); } catch { return null; }
-  }
 
   bestMetres(run) {
     const key = recordKey(run);
@@ -99,14 +89,7 @@ export class FlightRecords {
           this.#write(id, JSON.stringify(current));
         };
         save(lastKey + '.path');
-        if (cm === best) {
-          save(key + '.path');
-          const path = flightPath(flight, cm);
-          if (path) {
-            this.#ghosts.set(key,path);
-            this.#write(key+'.ghost',JSON.stringify(path));
-          }
-        }
+        if (cm === best) save(key + '.path');
       }
       this.#last.set(lastKey, cm);
       this.#write(lastKey, cm);

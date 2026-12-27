@@ -16,21 +16,26 @@ export function beachCanvas(group) {
       faces.push(start,start+1,start+2);
       if(points.length===4)faces.push(start,start+2,start+3);
     }
-    function shelter(accent) {
+    function shelter(accent,style) {
       // Curved tension seams from a central peak to each of four corners.
       const corners=[[-3.31,-2.32],[3.31,-2.32],[3.31,2.32],[-3.31,2.32]];
       for(let k=0;k<4;k++){
         const [u,v]=corners[k],[a,b]=corners[(k+1)%4];
-        const edge=(t,r,drop=0)=>[(u+(a-u)*t)*r,2.71+1.86*(1-r)**2-.13*Math.sin(t*Math.PI)*r-drop,(v+(b-v)*t)*r];
+        const edge=(t,r,drop=0)=>[(u+(a-u)*t)*r,2.71+(style===1?1.08:style===2?1.47:1.86)*(1-r)**(style===2?1.22:2)-.13*Math.sin(t*Math.PI)*r-drop,(v+(b-v)*t)*r];
         const light=[.65,.81,1,.92][k];
         for(let i=0;i<6;i++){
           const l=i/6,h=(i+1)/6;
-          const color=(i===0||i===5)?accent:white;
+          const color=(style===1 ? i%2 : style===2 ? i===2||i===3 : i===0||i===5)?accent:white;
           panel(color,light,edge(l,0),edge(l,.28),edge(h,.28));
           for(const [r,end] of [[.28,.6],[.6,1]])panel(color,light,edge(l,r),edge(l,end),edge(h,end),edge(h,r));
           panel(accent,.87*light,edge(l,1),edge(h,1),edge(h,1,.38),edge(l,1,.38));
           panel(white,light,edge(l,1,.29),edge(h,1,.29),edge(h,1,.34),edge(l,1,.34));
         }
+      }
+      // Light aluminium scissor trusses underneath the canopy.
+      for(let i=-3;i<3;i++)for(const d of [-1,1]){
+        const y=2.22+d*.19;
+        panel(0xb5c1c4,.77,[i,y,2],[i+1,y-d*.38,2],[i+1,y-d*.38+.056,2],[i,y+.056,2]);
       }
       // Alternating fan-shaped stripes on the cloth at the back of the tent.
       for(let j=0;j<6;j++){

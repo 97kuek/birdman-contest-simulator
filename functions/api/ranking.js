@@ -1,4 +1,4 @@
-import { glideVersion, validRingScore, courseWinds } from '../../src/domain/glide-rings.js';
+import { glideVersion, validRingScore, dailyCourse } from '../../src/domain/glide-rings.js';
 import { publicName } from '../../src/domain/nickname.js';
 import { courseById, courseVersion } from '../../src/domain/courses.js';
 
@@ -28,11 +28,17 @@ export async function onRequest({ request, env }) {
   if (mode != null && (!glide || rings || !weather.startsWith('day-'))) return error(400);
   const id = searchParams.get('course') ?? '1';
   if (!/^[1-9]$/.test(id) || !courseById(+id) || (!rings && id !== '1')) return error(400);
-  // Old clients without a wind number retain their legacy board.
-  const wind = searchParams.get('wind');
-  if (wind !== null && (!glide || !/^[1-9]$/.test(wind) ||
-      Number(wind)>courseWinds[weather.split('-')[1]].length)) return error(400);
-  const event = [glide ? glideVersion : rings ? courseVersion : 'v1', aircraft, weather].join('/') + (wind ? '/wind'+wind : id === '1' ? '' : '/' + id);
+  const wind = searchParams.get('wind'), date = searchParams.get('date');
+  if (glide) {
+    const now = Date.now();
+    const today = dailyCourse(weather, now);
+    const course = date === today.date ? today : dailyCourse(weather, now - 86400000);
+    if (date !== course.date || wind !== String(course.wind)) return error(400);
+    // A launch just before midnight can still submit to its original board.
+    if (request.method === 'POST' && date !== dailyCourse(weather,now-600000).date && date !== today.date) return error(410);
+  } else if (wind !== null || date !== null) return error(400);
+  const event = [glide ? glideVersion : rings ? courseVersion : 'v1', aircraft, weather].join('/') +
+    (glide ? '/'+date : id === '1' ? '' : '/' + id);
   const cookie = request.headers.get('Cookie') ?? '';
   let pilot = cookie.match(/(?:^|;\s*)__Host-flight=([0-9a-f-]{36})(?:;|$)/)?.[1];
   const read = env.DB.prepare(board).bind(event);

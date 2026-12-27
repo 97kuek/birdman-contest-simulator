@@ -46,13 +46,13 @@ function lakeGeometry(compact) {
   return geometry;
 }
 
-export function addLakeAndSky(scene, compact = false) {
+export function addLakeAndSky(scene, compact = false, reflectionWidth = phone ? 256 : compact ? 384 : 640) {
   const drizzle=createDrizzle(scene,phone||compact);
   const sky = createSkyDome(sunDirection, 0, 1.2);
   sky.layers.enable(lakeReflectionLayer);
   scene.add(sky);
   const water=new Reflector(lakeGeometry(compact),{
-    textureWidth:phone ? 256 : compact ? 384 : 640,textureHeight:phone ? 192 : compact ? 288 : 480,multisample:0,
+    textureWidth:reflectionWidth,textureHeight:reflectionWidth*.75,multisample:0,
     shader:{name:'BiwaWater',uniforms:{
       windPlatform:{value:new THREE.Vector2()},
       waveClock:{value:0},tDiffuse:{value:null},color:{value:null},textureMatrix:{value:null},
@@ -408,6 +408,7 @@ export function addLakeAndSky(scene, compact = false) {
   const reuse = () => {};
   water.camera.layers.set(lakeReflectionLayer);
   water.camera.userData.renderHeight = water.getRenderTarget().height;
+  water.camera.userData.lodScale = .6;
   water.getRenderTarget().texture.type=THREE.UnsignedByteType;
   water.rotation.order = 'YXZ';
   water.rotation.x = -Math.PI/2;
