@@ -35,7 +35,8 @@ export function setupMenuSound() {
   }
   // Sprites are tied to the simulation cues, so a paused countdown never
   // answers the next wing or plays the team through a retry.
-  let voice, coach;
+  let voice, coach, requestId = 0;
+  const speech = new Map();
   const lines = {
     '左翼、いいですか？':[.01,1.2,1.17,0], '右翼、いいですか？':[2.56,1.1,1.12,0],
     '左、いいですか？':[6.14,1.03,1.04,0], '右、いいですか？':[7.6,1.1,1.11,0],
@@ -43,11 +44,17 @@ export function setupMenuSound() {
   };
   async function shout(file, [offset,length,rate,side], stage, level) {
     if (!context || !live()) return;
-    const start = context.currentTime;
-    const buffer = await load(file);
-    if (!buffer || !live() || document.body.dataset.stage !== stage ||
-        context.state !== 'running' || context.currentTime-start > .14) return;
-    voice?.stop();
+    // Start predecoded lines on the simulation tick. A slow first draw
+    // of the cockpit can take longer than the late-network cutoff.
+    const id = ++requestId;
+    let buffer = speech.get(file);
+    if (!buffer) {
+      const start = context.currentTime;
+      buffer = await load(file);
+      if (!buffer || id !== requestId || !live() || context.currentTime-start > .14) return;
+    }
+    if (document.body.dataset.stage !== stage || context.state !== 'running') return;
+    voice?.source.stop();
     const source = context.createBufferSource(), volume = context.createGain();
     source.buffer = buffer;
     source.playbackRate.value = rate;
@@ -58,8 +65,8 @@ export function setupMenuSound() {
       pan.pan.value = side;
       volume.connect(pan).connect(context.destination);
     } else volume.connect(context.destination);
-    voice = source;
-    source.onended = () => { if (voice === source) voice = null; };
+    voice = {source,stage};
+    source.onended = () => { if (voice?.source === source) voice = null; };
     source.start(0,offset,length);
   }
   document.addEventListener('wing-call',({detail})=>{
@@ -77,7 +84,8 @@ export function setupMenuSound() {
     const board = byId('record-board').dataset;
     const scoring = isResultReveal(lastStage,stage,board);
     if (stage !== 'flight') coach = null;
-    if (voice && (!live() || stage !== lastStage)) { voice.stop(); voice = null; }
+    if (!live()) requestId++;
+    if (voice && (!live() || stage !== voice.stage)) { voice.source.stop(); voice = null; }
     if (stage === 'transfer' && lastStage !== stage) shout('team',[2.42,1.58,1,-.44],stage,.23);
     const reaction = team.update(stage, live(), board) ?? 0;
     if (scoring && live() && byId('new-stamp').hidden === false) cue('swish',.32,1.26,-.38);
@@ -124,7 +132,9 @@ export function setupMenuSound() {
     if (!music.checked && !effects.checked) return;
     if (!context) {
       context = new Audio();
-      load = soundBank(context);
+      load = soundBank(context, (name,buffer) => {
+        if (['roll-call','coach','team'].includes(name)) speech.set(name,buffer);
+      });
       team = teamSound(context, load);
       volume = context.createGain();
       volume.gain.value = 0;

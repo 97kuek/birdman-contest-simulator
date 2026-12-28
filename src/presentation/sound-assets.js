@@ -3,8 +3,9 @@
 // The last 1.506 s overlap the opening. Skip that overlap only on repeat.
 export const themeTrack = { name: 'wii-croquet', loopStart: 1.506 };
 export const menuEffects = [
+  'roll-call','coach','count','go','team','departure',
   'launch','plip','swish','near-miss','switch','confirm','praise','finish',
-  'wind-pass','departure','count','go','cheer','roll-call','team','coach',
+  'wind-pass','cheer',
 ];
 export const flightEffects = ['shore','deck-run','splash','outboard','creak'];
 export const soundFiles = [...menuEffects,...flightEffects,'rain',themeTrack.name,

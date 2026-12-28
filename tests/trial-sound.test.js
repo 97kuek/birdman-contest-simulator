@@ -67,6 +67,17 @@ test('旋回は長音、折り返しは短音2回。青旗では祝わず、着�
   document.body.dataset.stage='flight';
   setupMenuSound();
   document.dispatchEvent(new Event('flight-ready'));
+  await new Promise(resolve=>setImmediate(resolve));
+  // The browser may not deliver the stage observer until after a slow render.
+  document.body.dataset.stage='countdown';
+  document.dispatchEvent(new CustomEvent('wing-call',{detail:'ペラ回します！'}));
+  const spin=played.at(-1);
+  assert.equal(spin.buffer,'coach');
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.ok(!spin.stopped);
+  document.body.dataset.stage='flight';
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.ok(spin.stopped);
   const signal=async(cue,stage='flight')=>{
     played.length=0;
     document.dispatchEvent(new CustomEvent('trial-cue',{detail:{cue}}));
