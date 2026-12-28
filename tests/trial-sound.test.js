@@ -3,6 +3,24 @@ import assert from 'node:assert/strict';
 import {setupMenuSound} from '../src/presentation/menu-sound.js';
 import {createPedalSound} from '../src/presentation/pedal-sound.js';
 import {sprintBudget, trialPace} from '../src/domain/ren-practice.js';
+import {coachVoice,spinUp} from '../src/presentation/coach-voice.js';
+
+test('ボートマンの声は舵の指示にだけ左右をつけ、水平・離して・低空は優先する',()=>{
+  const speak=coachVoice();
+  const call=(cue,t,extra={})=>speak({cue,title:'案内',...extra},t)?.[0];
+  assert.equal(spinUp[0],0);
+  assert.equal(call('prepare',0,{pan:-.6,title:'ポールを左に見て！'}),undefined);
+  assert.equal(call('turn',1,{direction:1,aim:8}),1.5);
+  assert.equal(call('prepare',2,{direction:1,aim:8}),undefined);
+  assert.equal(call('release',2.1),4.5);
+  assert.equal(call('return',2.3),undefined);
+  assert.equal(call('prepare',4,{direction:-1,aim:-4}),3);
+  assert.equal(call('level',4.5,{direction:1,aim:0}),6);
+  assert.equal(call('level',7,{title:'そのまま青旗へ！'}),undefined);
+  assert.equal(call('attack',8),10.5);
+  assert.equal(call('prepare',8.1,{voice:'raise'}),9);
+  assert.equal(call('land',9),12);
+});
 
 function createBuffer(channels, count, sampleRate) {
   const data = new Float32Array(count);

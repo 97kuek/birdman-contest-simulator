@@ -4,7 +4,7 @@
 export const themeTrack = { name: 'wii-croquet', loopStart: 1.506 };
 export const menuEffects = [
   'launch','plip','swish','near-miss','switch','confirm','praise','finish',
-  'wind-pass','departure','count','go','cheer','roll-call','team',
+  'wind-pass','departure','count','go','cheer','roll-call','team','coach',
 ];
 export const flightEffects = ['shore','deck-run','splash','outboard','creak'];
 export const soundFiles = [...menuEffects,...flightEffects,'rain',themeTrack.name,

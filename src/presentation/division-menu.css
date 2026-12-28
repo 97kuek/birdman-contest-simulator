@@ -25,27 +25,65 @@ body:has(#division-menu:not([hidden])) #viewer {isolation:auto}
   -webkit-user-select:none;
   -webkit-tap-highlight-color:transparent;
 }
-.lake-panorama, .lake-panorama > div, .lake-panorama::after {
+.lake-panorama, .lake-panorama::before, .lake-panorama::after {
   position:absolute;
   inset:0;
   pointer-events:none;
 }
 .lake-panorama {z-index:-2;left:27%}
-.lake-panorama > div {
-  background:url('./lake-race.webp') left center / max(200%,300dvh) auto no-repeat;
+.lake-panorama::before {
+  content:"";
+  background:url('./lake-race.webp') var(--sky-edge,left) center / max(200%,300dvh) auto no-repeat;
+  filter:var(--sky-light,none);
 }
-.lake-panorama .evening-flight {background-position:right center;opacity:0}
-#division-menu[data-preview=powered] .evening-flight {opacity:1}
-.lake-panorama img {
+/* Follow the forecast shown in the hangar, even when switching disciplines. */
+#flight-settings:has([data-sky=sunset]:not([hidden])) .lake-panorama {
+  --sky-edge:right;
+  --aircraft-light:sepia(.24) saturate(1.28);
+}
+#flight-settings:has([data-sky=night]:not([hidden])) .lake-panorama {
+  --sky-edge:right;
+  --sky-light:grayscale(1) sepia(1) hue-rotate(163deg) saturate(2.3) brightness(.56);
+  --aircraft-light:sepia(.46) hue-rotate(163deg) brightness(.75);
+}
+#flight-settings:has([data-sky=dawn]:not([hidden])) .lake-panorama {
+  --sky-light:saturate(.73) brightness(1.14) contrast(.74);
+}
+#flight-settings:has([data-sky=rain]:not([hidden])) .lake-panorama {
+  --sky-light:saturate(.45) brightness(.8) contrast(.84);
+  --aircraft-light:brightness(.91);
+}
+.preview-aircraft {
   position:absolute;
+  aspect-ratio:1440 / 888;
   width:101%;
-  height:auto;
   left:0;
   top:46%;
   transform:translateY(-50%);
-  filter:drop-shadow(0 .8vw .6vw #034d7735);
+  background:url('./division-ryukai.webp') center / contain no-repeat;
+  filter:var(--aircraft-light,none);
 }
-.lake-panorama .evening-flight img {width:97%;left:11%;top:46%}
+[data-aircraft=qx25] .preview-aircraft {background-image:url('./division-qx25.webp')}
+[data-aircraft=nagoya] .preview-aircraft {
+  background-image:url('./division-nagoya.webp');
+  --rotor:url('./blades-nagoya.webp');
+}
+[data-aircraft=ren] .preview-aircraft {
+  background-image:url('./division-ren.webp');
+  --rotor:url('./blades-ren.webp');
+}
+[data-preview=powered] .preview-aircraft {width:97%;left:11%;top:51%}
+/* 12 perspective renders per half turn. The strip covers the hub and
+   extends above the wing, without animating or warping the fuselage. */
+[data-preview=powered] .preview-aircraft::after {
+  content:"";
+  position:absolute;
+  left:15%;
+  top:-16.66667%;
+  width:40%;
+  height:133.33333%;
+  background:var(--rotor) 0 0 / 1200% 100% no-repeat;
+}
 .lake-panorama::after {
   content:"";
   background:linear-gradient(104deg,#eafafa 13%,#e9fbfbc9 20%,transparent 33%);
@@ -109,7 +147,7 @@ body:has(#division-menu:not([hidden])) #viewer {isolation:auto}
   background:linear-gradient(transparent 64%,var(--band) 64%),var(--base);
   box-shadow:0 .14em #0e395c36,0 .26em .56em #032c4817;
   color:var(--large);
-  font:850 clamp(20px,min(2.7vw,4.85dvh),41px)/1.18 var(--title-face);
+  font:800 clamp(20px,min(2.7vw,4.85dvh),41px)/1.18 var(--title-face);
   white-space:nowrap;
   justify-items:start;
   text-align:left;
@@ -124,11 +162,11 @@ body:has(#division-menu:not([hidden])) #viewer {isolation:auto}
   background:var(--band);
   color:white;
 }
-.division-choices strong {font-weight:850;letter-spacing:-.018em}
+.division-choices strong {font-weight:inherit;letter-spacing:-.018em}
 .division-choices span {
   grid-area:2/2;
-  font-size:.535em;
-  font-weight:700;
+  font-size:max(12px,.55em);
+  font-weight:650;
   letter-spacing:.025em;
   color:var(--small);
   padding-bottom:.08em;
@@ -143,7 +181,7 @@ body:has(#division-menu:not([hidden])) #viewer {isolation:auto}
 }
 #division-menu[data-preview=glider] #choose-glider,
 #division-menu[data-preview=powered] #choose-powered {
-  --base:var(--lanes),linear-gradient(107deg,#007f91,#00998d);
+  --base:var(--selected);
   --band:#006578;
   --large:white;
   scale:1.044;
@@ -157,10 +195,10 @@ body:has(#division-menu:not([hidden])) #viewer {isolation:auto}
 @media (max-aspect-ratio:4/5), (max-width:680px) and (orientation:portrait) {
   #division-menu {align-items:flex-end;justify-content:center}
   .lake-panorama {inset:0 0 16%}
-  .lake-panorama > div {background-size:max(200%,252dvh) auto}
-  .lake-panorama img {width:112%;left:-8%;top:max(43%,26% + 30vw)}
-  .lake-panorama .evening-flight img {width:109%;left:-8%;top:max(46%,28% + 33vw)}
-  .lake-panorama::after {background:linear-gradient(white,#ffffff91 12%,transparent 31%,transparent 68%,#e4faf9)}
+  .lake-panorama::before {background-size:max(200%,252dvh) auto}
+  .preview-aircraft {width:112%;left:-8%;top:max(43%,26% + 30vw)}
+  [data-preview=powered] .preview-aircraft {width:109%;left:-8%;top:max(46%,28% + 33vw)}
+  .lake-panorama::after {background:linear-gradient(white,#ffffffe0 16%,transparent 32%,transparent 68%,#e4faf9)}
   #division-menu::before {
     inset:55% 0 0;
     mask-image:linear-gradient(176deg,transparent 6%,black 56%);
@@ -185,8 +223,13 @@ body:has(#division-menu:not([hidden])) #viewer {isolation:auto}
     font-size:clamp(18px,min(6.55vw,3.67dvh),36px);
   }
 }
+@media (min-aspect-ratio:2/3) and (max-aspect-ratio:4/5) {
+  .division-choices {margin-bottom:max(4.5dvh,var(--edge-bottom))}
+  .division-choices .lake-name {top:calc(var(--edge-top) + max(46px,5dvh))}
+  [data-preview=powered] .preview-aircraft {width:105%;left:-4.9%;top:57%}
+}
 @media (min-aspect-ratio:2/1) {
-  .lake-panorama img, .lake-panorama .evening-flight img {top:51%}
+  .preview-aircraft {top:51%}
 }
 @media (max-width:680px) and (orientation:landscape), (max-height:474px) and (orientation:landscape) {
   .division-choices {width:max(43vw,280px);--disc:43px}
@@ -194,13 +237,37 @@ body:has(#division-menu:not([hidden])) #viewer {isolation:auto}
   .division-choices .lake-name {font-size:clamp(25px,4.8vw,38px);margin-bottom:.28em}
 }
 @media (prefers-reduced-motion:no-preference) {
-  .lake-panorama .evening-flight {transition:opacity .23s}
+  .lake-panorama::before {transition:filter .65s}
+  .lake-glints {
+    position:absolute;
+    top:64%;
+    left:24%;
+    width:clamp(6px,1.25vw,20px);
+    height:2px;
+    border-radius:50%;
+    background:white;
+    box-shadow:7vw 5vh white,14vw 2vh white,24vw 15vh white,33vw 7vh white,48vw 4vh white;
+    animation:glint 2.4s ease-in-out infinite;
+  }
+  .lake-glints::after {
+    content:"";
+    position:absolute;
+    inset:0;
+    border-radius:inherit;
+    box-shadow:2vw 9vh white,17vw 3vh white,23vw 4vh white,36vw 9vh white,41vw 2vh white;
+    animation:glint 1.2s ease-in-out infinite;
+  }
+  #flight-settings:has([data-sky=rain]:not([hidden])) .lake-glints {display:none}
   .division-choices .lake-name {animation:race-title .36s ease-out both}
   #division-menu .division-choices button:enabled {transition:scale .18s cubic-bezier(.16,.84,.25,1.4)}
   #division-menu .division-choices button:active:enabled {scale:.98}
-  #division-menu[data-preview=glider] .day-flight img,
-  #division-menu[data-preview=powered] .evening-flight img {animation:fly-on .37s cubic-bezier(.22,.72,.2,1) both}
+  .preview-aircraft {animation:fly-on .28s cubic-bezier(.22,.72,.2,1) both}
+  [data-preview=powered] .preview-aircraft {animation-name:pedal-on}
+  [data-preview=powered] .preview-aircraft::after {animation:propeller-turn .5s steps(12) infinite}
   .division-choices button[aria-busy]::after,.aircraft-card button[aria-busy]::before {animation:load-spin .7s linear infinite}
+  @keyframes propeller-turn {to {background-position:calc(100% * 12 / 11) 0}}
+  @keyframes glint {0%,100% {opacity:0} 42% {opacity:.8} 100% {translate:6px 2px}}
   @keyframes fly-on {from {translate:5% -4%;opacity:.44}}
+  @keyframes pedal-on {from {translate:5% 2%;opacity:.44}}
   @keyframes race-title {from {translate:-5% 0;opacity:.1}}
 }

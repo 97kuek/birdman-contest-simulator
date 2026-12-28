@@ -95,6 +95,9 @@ export function createFlightCamera({
     const rush = reduceMotion.matches || runwayOverview ? null : departure;
     if (moving) eye.y += cues.heave;
     if (rush) eye.y += rush.heave;
+    // Look past the propeller mast. Tall phones have less room to
+    // lean around it before the near side of the GPS leaves the frame.
+    if (portraitPanel && !runwayOverview) eye.x += .021 * THREE.MathUtils.smoothstep(camera.aspect,.382,.457);
     const shortLandscape = canvas.clientHeight > 0 && canvas.clientHeight <= 500 && camera.aspect > 1;
     const narrowPortrait = camera.aspect <= 1 && canvas.clientWidth <= 600;
     // Fit the visor at the actual eye distance. Shifting forward to lower
@@ -109,7 +112,11 @@ export function createFlightCamera({
       fitted = Math.max(pilotFov, THREE.MathUtils.radToDeg(2*Math.atan2(halfWidth, .83*camera.aspect*depth)));
     }
     if (moving && narrowPortrait && !portraitPanel) fitted += 8 * approach;
-    setAttachedLens((shortLandscape ? (portraitPanel ? 49 : 56) : fitted) + 10.5*(rush?.wide ?? 0));
+    // Fit to the resting eye depth first, or compensating for the small
+    // backwards shift would zoom in on narrow screens at the first shove.
+    if (rush) eye.z += rush.lag;
+    const flare = rush ? 10*rush.wide+3*rush.drive : 0;
+    setAttachedLens((shortLandscape ? (portraitPanel ? 49 : 56) : fitted) + flare);
     let gazeDepression = runwayOverview ? runwayGazeDepression : 0;
     if (displayMount && (shortLandscape || narrowPortrait || !portraitPanel)) {
       // Keep the lower edge of the physical LCD above touch controls and credits.

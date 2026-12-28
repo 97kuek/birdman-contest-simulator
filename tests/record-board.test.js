@@ -68,10 +68,34 @@ test('聯は完走タイムにひとことだけ添え、対戦なら相手と�
   showRecordBoard({kind:'trial',frame});
   assert.equal(get('record-official').hidden, true);
   assert.equal(get('record-detail').textContent, '');
-  assert.equal(get('record-target').textContent, '自己ベスト更新！');
+  assert.equal(get('result-heading').textContent, '自己ベスト更新！');
+  assert.equal(get('record-target').textContent, '80 秒まであと 6.20 秒');
   assert.equal(get('result-value').textContent, '86.20');
   showRecordBoard({kind:'trial',frame:{...frame,rival:{score:87}}});
   assert.equal(get('record-target').textContent,'0.80 秒差で勝利！');
+});
+
+test('TTは表示タイムから最も近い目標を出す。途中着水で前の祝福やタイム差を残さない', t => {
+  resultScreen(t)(501);
+  const get = id => document.getElementById(id);
+  const frame = {course:{name:'200 m 往復',trial:true},seconds:100.88};
+  const run = extra => {
+    showRecordBoard({kind:'trial',frame:{...frame,...extra}});
+    return get('record-target').textContent;
+  };
+  assert.equal(run({}),'100 秒まであと 0.88 秒');
+  assert.equal(get('record-board').dataset.highlight,'');
+  assert.equal(run({delta:.13}),'自己ベストまであと 0.13 秒');
+  assert.equal(run({seconds:90,delta:.002}),'80 秒まであと 10.00 秒');
+  assert.equal(get('result-heading').textContent,'自己ベストタイ');
+  run({delta:-1,sprintFinish:true,rounding:30});
+  assert.equal(get('record-board').dataset.highlight,'perfect');
+  showRecordBoard({kind:'miss',frame:{...frame,leg:'復路',advice:'復路で着水　早めに機首を上げよう'}});
+  assert.equal(get('record-board').dataset.highlight,'');
+  assert.equal(get('result-heading').textContent,'復路で着水');
+  assert.equal(get('record-detail').textContent,'早めに機首を上げよう');
+  assert.equal(get('record-target').hidden,true);
+  assert.equal(get('result-unit').hidden,true);
 });
 
 test('自作機は離台直後の姿勢と前回比を同じ行で比べられる', t => {

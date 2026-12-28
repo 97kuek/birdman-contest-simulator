@@ -8,14 +8,22 @@ const reactions = {
   official: { clap:.68, delay:.32, finish:.52, rate:1.16,pause:1.32 },
 };
 
-export function resultSound({metres, highlight, gates, total='3'}) {
-  if (gates != null) return gates === total ? (highlight==='perfect' ? reactions.official : reactions.personal) : Number(gates) === Number(total)-1 ? reactions.good : reactions.normal;
-  if (highlight === 'allTime' || highlight === 'winner2026') return reactions.official;
-  if (highlight === 'personal') return reactions.personal;
-  return metres >= 200 ? reactions.good : reactions.normal;
+export function isResultReveal(previous, stage, board) {
+  if (stage !== 'result') return false;
+  if (board.reaction === 'podium') return previous === 'landing' || previous === 'ruling';
+  return board.outcome === 'trial' ? previous === 'flight' || previous === 'landing' :
+    previous === 'landing' && board.outcome === 'scored';
 }
 
-export function praiseFor({metres, highlight, gates, total='3'}) {
+export function resultSound({outcome, metres, highlight, gates, total='3'}) {
+  if (gates != null) return gates === total ? (highlight==='perfect' ? reactions.official : reactions.personal) : Number(gates) === Number(total)-1 ? reactions.good : reactions.normal;
+  if (highlight === 'allTime' || highlight === 'winner2026' || highlight === 'perfect') return reactions.official;
+  if (highlight === 'personal') return reactions.personal;
+  return outcome === 'trial' || metres >= 200 ? reactions.good : reactions.normal;
+}
+
+export function praiseFor({outcome, metres, highlight, gates, total='3'}) {
+  if (outcome === 'trial') return highlight === 'perfect' ? 'unbelievable' : highlight === 'personal' ? 'excellent' : 'great';
   if (gates != null) return gates === total ? (highlight==='perfect' ? 'unbelievable' : 'excellent') : null;
   if (metres >= 400) return 'unbelievable';
   if (metres >= 300) return 'excellent';
@@ -82,11 +90,8 @@ export function teamSound(context, load) {
       }
       stage = next;
       enabled = audible;
-      if (stage === 'result' && board.reaction === 'podium' && ['landing','ruling'].includes(previous)) {
-        cue('clap', .7);
-        return .72;
-      }
-      if (stage === 'result' && previous === 'landing' && board.outcome === 'scored') {
+      if (isResultReveal(previous,stage,board)) {
+        if (board.reaction === 'podium') { cue('clap',.7); return .72; }
         if (board.reaction === 'lead') { cue('roar',.46); return .9; }
         if (board.reaction === 'close') return 1.12;
         if (board.reaction === 'short') return .3;

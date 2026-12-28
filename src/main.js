@@ -505,7 +505,7 @@ async function start() {
     },
     ...await selectAircraft(previewGhost ? 'ren' : 'ryukai'), selectAircraft, setLaunchState, workshop, setView, view, startLandingCamera,
     crewAnswer: (side, time) => current.crew.answer(side, time),
-    crewTime: time => current.crew.update(current.session.launch, time, (side, contact) => sound.step(side, contact, view())),
+    crewTime: time => current.crew.update(current.session.launch, time, sound.step),
     playSplash(sample) {
       const {strikeSpeed,side} = waterImpact(sample);
       impactCues = splashCues(strikeSpeed,sample.groundSpeed ?? sample.speed ?? 0,side);

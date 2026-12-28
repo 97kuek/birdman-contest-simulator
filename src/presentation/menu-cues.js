@@ -27,6 +27,7 @@ export function menuCue(button) {
   if (id==='design-fly' || button.matches('[data-launch]')) return null;
   if (id==='launch' && dataset.ready==='false') return sound.select;
   if (button.matches(flightStart)) return sound.start;
+  if ((id==='aircraft-prev' || id==='aircraft-next') && button.getAttribute?.('aria-pressed')==='true') return null;
   switch (id) {
     case 'choose-glider': case 'choose-powered': return sound.open;
     case 'division-back': return sound.back;

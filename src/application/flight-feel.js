@@ -22,18 +22,23 @@ export function departureCues(s) {
   if (s?.rampTravel != null) {
     const length = s.releaseTravel ?? RAMP_LENGTH;
     if (!(length > 0 && s.rampTravel > 0)) return null;
-    const run = s.rampTravel/length;
-    const tuck = rise(run,0,.19)*(1-rise(run,.56,1));
+    const run = Math.min(1,s.rampTravel/length);
+    // For a standing start, speed grows with sqrt(distance). Respond
+    // to the first shove even on the longer pedal-powered run.
+    const drive = Math.sqrt(run);
+    const loaded = rise(drive,0,.062);
+    const push = loaded*(1-rise(drive,.065,.24));
+    const tuck = (.32*loaded+.68*rise(drive,.068,.66))*(1-rise(run,.66,1));
     return {
-      wide:rise(run,0,1), air:rise(run,.46,1),
-      dip:.075*tuck, heave:-.009*tuck,
+      drive, wide:rise(run,0,1), air:rise(run,.46,1),
+      lag:.014*push+.006*tuck, dip:.11*tuck-.026*push, heave:-.014*tuck+.004*push,
     };
   }
   if (!(s?.t >= 0 && s.t < 1.18)) return null;
   const rebound = Math.sin(Math.PI*rise(s.t,0,.74));
   return {
-    wide:1-rise(s.t,.08,1.18), air:1-rise(s.t,.07,.73),
-    dip:-.032*rebound, heave:.006*rebound,
+    drive:1-rise(s.t,0,.30), wide:1-rise(s.t,.08,1.18), air:1-rise(s.t,.07,.73),
+    lag:-.004*rebound, dip:-.044*rebound, heave:.007*rebound,
   };
 }
 

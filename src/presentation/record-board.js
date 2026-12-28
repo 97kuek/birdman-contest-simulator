@@ -1,4 +1,4 @@
-import { metres, toCm } from '../application/marks.js';
+import { metres, toCm, trialResult } from '../application/marks.js';
 import { GLIDER_RECORDS } from '../application/flight-records.js';
 import { landingBeat } from '../application/lake-games.js';
 import { aircraftCards } from './aircraft-picker.js';
@@ -74,20 +74,34 @@ function scoredBoard(run, score) {
   };
 }
 
-function resultBoard({ kind, run, score, frame, side }) {
-  if (kind === 'scored') return scoredBoard(run, score);
-  if (frame?.course?.trial) {
-    if (kind==='miss') return {title:frame.side?'タイムトライアル':'着水',value:frame.side?'失格':'記録なし',detail:frame.advice || frame.side || ['計時前','往路','復路'][frame.count]};
-    const gap=frame.rival && Math.round(frame.seconds*100)-Math.round(frame.rival.score*100);
-    const duel=frame.rival && (gap===0?'同タイム':(Math.abs(gap)/100).toFixed(2)+' 秒差で'+(gap<0?'勝利！':'惜敗'));
+function trialBoard(kind,frame) {
+  if (kind==='miss') {
+    const leg = frame.leg ?? ['スタート前','往路','復路','着水'][frame.count];
     return {
-      title:frame.course.name+'　完走！',value:frame.seconds.toFixed(2),
-      detail:duel ? '' : frame.section ?? '',
-      target:duel || (frame.delta==null ? '' : frame.delta<-.005 ? '自己ベスト更新！' :
-        frame.delta<.005 ? '自己ベストタイ' : '自己ベストまで '+frame.delta.toFixed(2)+' 秒'),
-      highlight:frame.delta==null || frame.delta<0?'personal':'',
+      title:frame.side ? 'タイムトライアル' : leg==='離台' ? 'スタート前に着水' : leg+'で着水',
+      value:frame.side ? '失格' : '記録なし',
+      detail:frame.advice?.replace(/^(往路|復路)で着水　/,'') || frame.side || '',
     };
   }
+  const {time,change:delta,improved,perfect,gap,close} = trialResult(frame);
+  const step = Math.floor((time-1)/1000)*1000;
+  const personal = delta > 0 && delta <= time-step;
+  const next = personal ? '自己ベスト' : step/100+' 秒';
+  const target = next+'まであと '+((personal ? delta : time-step)/100).toFixed(2)+' 秒';
+  const duel = frame.rival && (gap===0 ? '同タイム' : (Math.abs(gap)/100).toFixed(2)+' 秒差で'+(gap<0?'勝利！':'惜敗'));
+  return {
+    title:improved ? '自己ベスト更新！' : delta===0 ? '自己ベストタイ' : frame.course.name+'　完走！',
+    value:(time/100).toFixed(2),
+    detail:duel ? '' : frame.section ?? '',
+    target:duel || target,
+    highlight:perfect ? 'perfect' : improved ? 'personal' : '',
+    reaction:close ? 'close' : '',
+  };
+}
+
+function resultBoard({ kind, run, score, frame, side }) {
+  if (kind === 'scored') return scoredBoard(run, score);
+  if (frame?.course?.trial) return trialBoard(kind,frame);
   const wing = { left: '左主翼', right: '右主翼', both: '両翼' }[side];
   return {
     title: 'ただ今の記録',
@@ -104,7 +118,7 @@ export function showRecordBoard(outcome) {
   delete $('record-board').dataset.total;
   $('record-board').dataset.outcome = outcome.kind;
   $('record-board').dataset.metres = scored ? board.value : '';
-  $('record-board').dataset.reaction = !scored ? '' : board.close ? 'close' :
+  $('record-board').dataset.reaction = !scored ? board.reaction ?? '' : board.close ? 'close' :
     Number(board.value) < 80 && !board.highlight ? 'short' : '';
   $('record-board').dataset.highlight = board.highlight ?? '';
   $('result-heading').textContent = board.title;

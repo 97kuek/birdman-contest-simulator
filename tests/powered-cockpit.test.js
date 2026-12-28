@@ -1,10 +1,47 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Raycaster, Vector3 } from 'three';
+import { Group, Raycaster, Vector3 } from 'three';
+import { createFlightCamera } from '../src/rendering/flight-camera.js';
+import { departureCues } from '../src/application/flight-feel.js';
 import { createRenAircraft } from '../src/rendering/aircraft/ren-model.js';
 import { fitNagoya } from '../src/rendering/aircraft/nagoya.js';
 import { loadAircraftTemplate } from '../src/rendering/aircraft/model.js';
 import { InstrumentDetail } from '../src/rendering/aircraft/instrument-detail.js';
+
+test('両機とも縦画面で前支柱の横から正面が見え、離台を通してGPSは枠内に残る',async()=>{
+  const template=await loadAircraftTemplate('ren');
+  for (const id of ['ren','nagoya']) {
+    const aircraft=createRenAircraft(template,id);
+    if (id==='nagoya') fitNagoya(aircraft);
+    const face=aircraft.getObjectByName('cockpit-screen');
+    face.parent.scale.multiplyScalar(1.19);
+    const facility=new Group(),modelBase=new Group();
+    facility.add(modelBase);
+    modelBase.add(aircraft);
+    facility.updateMatrixWorld(true);
+    const canvas={style:{},addEventListener(){},removeEventListener(){},getRootNode(){return this;}};
+    const rig=createFlightCamera({canvas,facility,modelBase,aircraft,reduceMotion:{matches:false},
+      preparing:()=>false,onViewChange(){}});
+    for (const [width,height] of [[390,844],[320,760],[320,886]]) {
+      canvas.clientWidth=width;
+      canvas.clientHeight=height;
+      rig.setAspect(width/height);
+      rig.setView('pilot');
+      for (const state of [{rampTravel:0},{rampTravel:.04},{rampTravel:6},{t:0},{t:.3}]) {
+        rig.update(null,null,null,null,0,null,departureCues(state));
+        // Right edge of the forward strut at the pilot's eye level.
+        const edge=new Vector3(.035,rig.camera.position.y,-1.04).project(rig.camera);
+        assert.ok(-edge.x*width/2 >= (width===390 ? 18 : 10));
+        const {position}=face.geometry.attributes;
+        for(let i=0;i<position.count;i++) {
+          const point=face.localToWorld(new Vector3().fromBufferAttribute(position,i)).project(rig.camera);
+          assert.ok(Math.abs(point.x)<.96 && Math.abs(point.y)<.55);
+          assert.ok(point.x<0);
+        }
+      }
+    }
+  }
+});
 
 test('聯と名大TTは近景の計器外装を1描画にまとめ、銘板と液晶はペダル一周を通して見える', async t=>{
   const template=await loadAircraftTemplate('ren');

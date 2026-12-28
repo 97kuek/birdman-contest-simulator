@@ -61,6 +61,23 @@ body:not(.trial) #replay-gates:not([hidden]) ~ :is(.chart-key,#chart-pilot,#char
 #race-hud .trial-clock {display:flex;gap:5px;align-items:baseline;margin:0 0 6px 6px;line-height:1}
 #race-time {font-size:clamp(35px,5.2vw,55px);letter-spacing:-.03em;font-weight:900}
 #race-hud[data-return] #race-metres {color:#ffed77}
+/* Read the turn in the same direction as the GPS. The arc starts over
+   the outbound side of the buoy and fills as we pass behind it. */
+#race-hud[data-rounding] #race-metres {
+  position:relative;padding-left:2.35em;white-space:nowrap;
+}
+#race-hud[data-rounding] #race-metres::before {
+  content:"";position:absolute;left:0;bottom:.16em;width:2em;height:1em;
+  border-radius:1em 1em 0 0;
+  background:radial-gradient(circle at 50% 100%,#064663 .62em,transparent .65em),
+    conic-gradient(from -90deg at 50% 100%,#7bffda var(--turn-sweep),#fafeff82 0);
+  box-shadow:0 0 0 1px #06466385,0 1px 4px #003452a8;
+}
+#race-hud[data-counterclockwise] #race-metres::before {transform:scaleX(-1)}
+#race-hud[data-rounding] #race-metres::after {
+  content:"";position:absolute;left:.73em;bottom:-.11em;width:.54em;height:.54em;
+  background:#ff6917;border-radius:50%;box-shadow:inset 0 0 0 .10em white,0 1px 2px #003452a8;
+}
 #glide-course span {display:block; margin:5px; font-size:15px}
 #glide-course span:empty {display:none}
 .ring-trial #record-target {color:#ffdc6e}

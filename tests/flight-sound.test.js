@@ -29,6 +29,25 @@ function recorder(load = async name => name) {
   return { context, played, team: teamSound(context, load) };
 }
 
+test('完走と滑空記録の発表が同じ拍手・実況を使い、失格・リプレイ後は祝わない', async () => {
+  for(const [previous,highlight,call] of [['landing','','great'],['flight','personal','excellent'],['landing','perfect','unbelievable']]) {
+    const {team,played} = recorder();
+    const board = {outcome:'trial',highlight};
+    team.update(previous,true);
+    assert.equal(praiseFor(board),call);
+    assert.ok(team.update('result',true,board)>1.4);
+    await Promise.resolve();
+    assert.deepEqual(played.map(s=>s.buffer),['cheer','praise']);
+    assert.ok(played[0].when<played[1].when);
+    team.update('replay',true);
+    team.update('result',true,board);
+    team.update('landing',true);
+    team.update('result',true,{outcome:'miss'});
+    await Promise.resolve();
+    assert.equal(played.length,2);
+  }
+});
+
 test('歓声チャンネルは節目にだけ反応し、100mごとに音量を変える', async () => {
   const requests = [];
   const {team,played,context:recorderClock} = recorder(async name=>{requests.push(name);return name;});

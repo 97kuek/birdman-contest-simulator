@@ -3,11 +3,11 @@ import { bindButtonShortcuts, byId } from './dom.js';
 
 const gliders = {
   ryukai: {
-    name: '竜海', shortTeam: '東京理科大学・鳥科', trait: '体重移動',
+    name: '竜海', shortTeam: '東京理科大学・鳥科', trait: 'ゆるやかに反応',
     year: 2025, category: '滑空機', pitchLabel: '体重移動',
   },
   qx25: {
-    name: 'QX-25', shortTeam: '九州大学', trait: '体重移動と昇降舵',
+    name: 'QX-25', shortTeam: '九州大学', trait: 'すばやく反応',
     year: 2025, category: '滑空機', pitchLabel: '前後操縦',
   },
 };
@@ -15,13 +15,13 @@ const gliders = {
 const powered = {
   nagoya: {
     name: '名大TT', shortTeam: '名古屋大学 AirCraft',
-    trait: '瞬発力と切り返し',
+    trait: '切り返しが速い',
     turnTip: '短く逆に入れて水平へ',
     year: 2016, category: '人力プロペラ機', pitchLabel: '水平尾翼',
   },
   ren: {
     name: '聯', shortTeam: '東北大学 Windnauts',
-    trait: '持久力と回復',
+    trait: '持久力が強み',
     turnTip: '早めに逆に入れて水平へ',
     year: 2023, category: '人力プロペラ機', pitchLabel: '水平尾翼',
   },
@@ -75,7 +75,17 @@ export function bindAircraftPicker(initialId, isPreparing, select, direct = fals
     showAircraft(id);
   }
 
+  function preview(index, audible = false) {
+    if (loading) return;
+    const next = index ? 'powered' : 'glider';
+    const changed = division.dataset.preview !== next;
+    division.dataset.preview = next;
+    division.dataset.aircraft = last[index];
+    if (changed && audible) document.dispatchEvent(new CustomEvent('division-preview', {detail:next}));
+  }
+
   function openPicker(open) {
+    if (!open) preview(group());
     division.hidden = open;
     byId('setup-scroll').inert = !open;
     byId('setup-launch').inert = !open;
@@ -130,11 +140,22 @@ export function bindAircraftPicker(initialId, isPreparing, select, direct = fals
     const index = fleet[group()].indexOf(current);
     slots[index < 0 ? Number(dx > 0) : 1 - index].click();
   });
+  const available = () => isPreparing() && !loading &&
+    !document.querySelector('dialog[open], :popover-open, .workspace[inert]');
   for (const [i, choice] of choices.entries()) {
-    const preview = () => { if (!loading) division.dataset.preview = i ? 'powered' : 'glider'; };
-    choice.onfocus = preview;
-    choice.onpointerenter = preview;
-    choice.onpointerdown = preview;
+    // Enter always opens the visible preview. Use real mouse movement, since
+    // scaling a button under a stationary pointer also fires pointerenter.
+    choice.onfocus = () => preview(i, true);
+    choice.onpointermove = event => {
+      if (event.pointerType === 'mouse' && document.activeElement !== choice && available()) {
+        choice.focus({preventScroll:true});
+      }
+    };
+    choice.onpointerdown = () => {
+      if (!available()) return;
+      preview(i);
+      choice.focus({preventScroll:true});
+    };
     choice.onclick = () => pick(choice, last[i]);
     const button = slots[i];
     button.onclick = event => {
@@ -146,8 +167,6 @@ export function bindAircraftPicker(initialId, isPreparing, select, direct = fals
     openPicker(false);
     choices[group()].focus({preventScroll:true});
   };
-  const available = () => isPreparing() && !loading &&
-    !document.querySelector('dialog[open], :popover-open, .workspace[inert]');
   bindButtonShortcuts(choices, () => !division.hidden && available(), button => button.focus({preventScroll:true}));
   bindButtonShortcuts([...slots,back], available, button => {
     if (division.hidden) {

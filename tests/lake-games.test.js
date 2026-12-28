@@ -117,6 +117,19 @@ test('確認カット、再挑戦のカウント、省モーションと好記�
   assert.equal(landingBeat({metres:320,personal:'improved'},false,true).hold,0);
 });
 
+test('TTも結果の前にチームが反応し、途中着水・視差軽減ではカットを挟まない',()=>{
+  const race=(timeTrial,motion=true)=>landingBeat({timeTrial},motion,true);
+  const win=race({seconds:95,delta:-1,rounding:34,sprintFinish:true});
+  assert.ok(win.success && win.highlight && win.perfect && win.lead>0);
+  assert.ok(win.duration-win.lead>win.hold);
+  const duel=race({seconds:95,rival:{score:91}});
+  assert.ok(duel.close && !duel.success);
+  const miss=race({seconds:null});
+  assert.ok(!miss.success && !miss.lead && miss.duration<duel.duration);
+  assert.equal(race({seconds:95},false).lead,0);
+  assert.equal(race({seconds:95,delta:-.004}).highlight,false);
+});
+
 test('スタンプ帳は今回の機体と天候で達成できる目標を優先する',()=>{
   const owned=new Set(['first','hundred','two','three','four','skim']);
   const custom={aircraftId:'custom',weather:'day-easy'};

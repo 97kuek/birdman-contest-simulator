@@ -1,5 +1,5 @@
-import { trialById, courseMargin } from '../../domain/time-trial.js';
-import { arcPoint, turnForecast } from '../../domain/trial-turn.js';
+import { trialById, trialCrossing, courseMargin } from '../../domain/time-trial.js';
+import { arcPoint, turnForecast, turnSweep } from '../../domain/trial-turn.js';
 import { projectShore } from '../../domain/shoreline.js';
 import { drawNorth } from './north-indicator.js';
 import { raceSeconds } from '../../domain/ring-race.js';
@@ -98,12 +98,6 @@ export function createLakeChart(rings, yaw) {
       return [x+a*zoom,116+y+(b-116)*zoom];
     };
   };
-}
-
-// The coloured lane is the section still to fly. Progress round the pole
-// comes from position, not yaw: a tight turn on the wrong side never fills it.
-export function turnSweep(s, course, side) {
-  return Math.atan2(Math.max(0,s.forward-course.buoy),side*s.right);
 }
 
 function drawTrialRoute(ctx, xy, course, s, target) {
@@ -251,15 +245,21 @@ export function drawRenGps(ctx, s, instruments, northInCourse, runway, { aircraf
   const [px,py]=xy(s);
   // A solid track ahead of the pilot, distinct from the dotted course.
   // Show the same constant-bank prediction used by the boatman.
-  const forecast=course.trial && s.courseLeg>0 && s.courseLeg<3 && !s.courseMiss && turnForecast(aircraftId,s);
+  const forecast=course.trial && s.courseLeg>=0 && s.courseLeg<3 && !s.courseMiss && turnForecast(aircraftId,s);
   if (forecast) {
     ctx.lineCap='round';
     ctx.beginPath();ctx.moveTo(px,py);
-    let warning=false;
+    let warning=false, previous=s, leg=s.courseLeg, side=s.turnSide;
     for (let t=1;t<=9;t++) {
       const point=arcPoint(forecast,s,t);
-      warning ||= Math.abs(point.right)>courseMargin || point.forward>course.buoy+courseMargin;
       ctx.lineTo(...xy(point));
+      const crossing=trialCrossing(course,leg,side,previous,point);
+      if (crossing?.miss) { warning=true; break; }
+      if (crossing) {
+        if (leg===1 && !side) side=Math.sign(crossing.right);
+        else leg++;
+      }
+      previous=point;
     }
     ctx.lineWidth=11;ctx.strokeStyle='#064564cc';ctx.stroke();
     ctx.lineWidth=6;ctx.strokeStyle=warning?'#ff9566':white;ctx.stroke();

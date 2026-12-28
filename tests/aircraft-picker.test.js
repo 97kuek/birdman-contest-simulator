@@ -17,7 +17,9 @@ function fixture(t) {
   };
   const card = Object.assign(new EventTarget(),{dataset:{},setPointerCapture(){}});
   t.after(()=>{delete globalThis.document;delete globalThis.window;delete globalThis.matchMedia;});
-  globalThis.document = {getElementById:element,querySelector:query=>query==='.aircraft-card'?card:null};
+  globalThis.document = Object.assign(new EventTarget(),{
+    getElementById:element,querySelector:query=>query==='.aircraft-card'?card:null
+  });
   globalThis.window = new EventTarget();
   globalThis.matchMedia = ()=>({matches:false});
   for (const [id,key] of [['aircraft-prev','ArrowLeft'],['aircraft-next','ArrowRight'],['division-back','Escape'],
@@ -37,8 +39,10 @@ test('種目選択からは部門ごとの2機を直接切り替え、戻って�
   assert.equal(document.title,'びわ湖グライド');
   assert.equal(element('setup-scroll').inert, true);
   assert.equal(element('setup-launch').inert, true);
-  element('choose-powered').onpointerenter();
+  assert.equal(home.dataset.aircraft, 'ryukai');
+  element('choose-powered').onpointermove({pointerType:'mouse'});
   assert.equal(home.dataset.preview,'powered');
+  assert.equal(home.dataset.aircraft, 'nagoya');
   assert.deepEqual(selected,[]);
   element('choose-glider').onpointerdown();
   assert.equal(home.dataset.preview,'glider');
@@ -52,6 +56,7 @@ test('種目選択からは部門ごとの2機を直接切り替え、戻って�
   assert.equal(second.getAttribute('aria-pressed'),'true');
   back.click();
   assert.equal(home.hidden,false);
+  assert.equal(home.dataset.aircraft, 'qx25');
   assert.equal(document.activeElement,element('choose-glider'));
   await element('choose-powered').click();
   assert.equal(element('create-glider').hidden,true);
@@ -62,12 +67,39 @@ test('種目選択からは部門ごとの2機を直接切り替え、戻って�
   await second.click();
   assert.match(element('turn-tip').textContent,/早めに/);
   back.click();
+  assert.equal(home.dataset.aircraft, 'ren');
+  element('choose-glider').onpointermove({pointerType:'mouse'});
+  assert.equal(home.dataset.aircraft, 'qx25');
   await element('choose-glider').click();
   assert.equal(element('create-glider').hidden,false);
   assert.equal(second.getAttribute('aria-pressed'),'true');
   back.click();
   await element('choose-powered').click();
   assert.deepEqual(selected,['qx25','nagoya','ren','qx25','ren']);
+});
+
+test('マウスとキーを切り替えても決定先はプレビューと一致し、操作音は切り替えごとに一度だけ',async t=>{
+  const {element}=fixture(t);
+  const changes=[];
+  document.addEventListener('division-preview',event=>changes.push(event.detail));
+  bindAircraftPicker('ryukai',()=>true,()=>true);
+  const up = element('choose-glider'), down = element('choose-powered');
+  window.dispatchEvent(Object.assign(new Event('keydown'),{key:'ArrowDown'}));
+  assert.equal(document.activeElement, down);
+  up.onpointermove({pointerType:'mouse'});
+  up.onpointermove({pointerType:'mouse'});
+  assert.equal(document.activeElement, up);
+  await document.activeElement.click();
+  assert.equal(element('aircraft-name').textContent, '竜海');
+  element('division-back').click();
+  down.onpointermove({pointerType:'touch'});
+  assert.equal(document.activeElement, up);
+  down.onpointerdown();
+  down.focus();
+  await down.click();
+  assert.equal(element('aircraft-name').textContent, '名大TT');
+  element('division-back').click();
+  assert.deepEqual(changes,['powered','glider']);
 });
 
 test('種目選択の矢印キーは機体を読み込まず、機体選択では直接選び、Escで種目に戻る',async t=>{

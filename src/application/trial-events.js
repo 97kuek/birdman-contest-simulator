@@ -1,5 +1,6 @@
 import { courseMargin, trialById } from '../domain/time-trial.js';
 import { trialGuidance } from './trial-guidance.js';
+import { turnSweep } from '../domain/trial-turn.js';
 import { trialPace, sprintSeconds } from '../domain/ren-practice.js';
 
 // Consume solver states, not frame counts. A dropped frame must not repeat
@@ -17,6 +18,7 @@ export function trialEvents(aircraftId) {
     const side=s.turnSide || target?.side;
     const turn=side<0?'右':'左';
     const event=(cue,title,detail='',pan=0)=>({cue,title,detail,pan});
+    const pedalCall=(cue,title,pedal)=>({...event(cue,title),pedal});
     const steerCall=(cue,title,direction,aim,volume=.55)=>({
       ...event(cue,title,'',direction*volume),aim,direction,
     });
@@ -59,7 +61,8 @@ export function trialEvents(aircraftId) {
     };
     // Don't tell a pilot to save energy or increase bank when a wing is
     // nearing the surface. Wait for a real climb before rearming the call.
-    const lowFlight=s.bottomHeight+Math.min(0,s.verticalSpeed??0)*1.5<1.2;
+    const sink=Math.max(0,-(s.verticalSpeed??0));
+    const lowFlight=s.bottomHeight-sink*1.5<1.2;
     if(!lowFlight && (s.bottomHeight>2 || s.verticalSpeed>.25))sinking=false;
     const danger=Math.abs(bank)>12 && s.bottomHeight<2.5 || Math.abs(bank)>4 && lowFlight;
     // The crossing horn must survive a simultaneous steering or stamina cue.
@@ -81,7 +84,9 @@ export function trialEvents(aircraftId) {
       lastHint=steeredAt=s.t;
       lastSteer=direction;
       const where=direction>0?'右':'左';
-      return steerCall('prepare',urgent?where+'へ！ 青旗の内側に':where+'へ少し',direction,direction*(urgent?5:3));
+      const laneChange=leg===1 && direction===side && target.metres<150;
+      const title=urgent ? where+'へ！ 青旗の内側に' : laneChange ? where+'に寄せて！' : where+'へ少し';
+      return steerCall('prepare',title,direction,direction*(urgent?5:3));
     }
     // A wide but safe return already heading back in needs no warning.
     const course=trialById(s.courseId);
@@ -90,6 +95,16 @@ export function trialEvents(aircraftId) {
     // motion along the course, so a headwind cannot buy a longer sprint.
     const closing=leg===2 ? -s.groundSpeed*Math.cos(s.track) : 0;
     const eta=closing>0 ? Math.max(target.metres/closing,plan?.gateSeconds??0) : Infinity;
+    // A pilot already setting up to splash just past the flags should not
+    // be asked to pull up and push down within the same second. Still warn
+    // if the current descent would hit the lake before reaching the line.
+    const onFinal=eta<1.6 && target.through && (!plan || plan.through) && s.bottomHeight-sink*eta>.35;
+    if (onFinal && Math.abs(bank)<4) return;
+    if (lowFlight && sink>.12 && Math.abs(bank)<4 && !sinking) {
+      sinking=true;
+      lastHint=s.t;
+      return {...event('prepare','低い！ 機首を上げて'),voice:'raise'};
+    }
     const safeExit=exit && plan?.through && target.through;
     // Small gusts need no opposite command. After a correction, explicitly
     // release it before the pilot's residual bank starts the next turn.
@@ -113,20 +128,21 @@ export function trialEvents(aircraftId) {
          (lowFlight || s.bottomHeight<2 && s.verticalSpeed<-.1)) {
         resting=true;
         lastHint=s.t;
-        return event('prepare','巡航に戻そう！');
+        return pedalCall('prepare','巡航に戻そう！','cruise');
       }
       if(s.effort>pace.cruise+30) {
         // Never tell a rider with enough charge to back off at the finish.
         if(!low && left<4 && eta>left+.75) {
           low=true;
           lastHint=s.t;
-          return event('low',s.bottomHeight>1.5 && !lowFlight ? 'いったん温存！' : '巡航に戻そう！');
+          return s.bottomHeight>1.5 && !lowFlight ? pedalCall('low','いったん温存！','rest')
+            : pedalCall('low','巡航に戻そう！','cruise');
         }
       } else if(!attack && leg===2 && target.through && (!plan || plan.through) &&
           settled && !lowFlight && s.t-lastDistance>1.25 && s.bottomHeight>1.3 && eta>2.5 && eta+.65<=left) {
         attack=true;
         lastHint=s.t;
-        return event('attack','ここから加速！');
+        return pedalCall('attack','ここから加速！','sprint');
       }
     }
     const drift=Math.sin(s.track);
@@ -160,7 +176,11 @@ export function trialEvents(aircraftId) {
     if(leg===1 && !target.rounding && !unwinding) {
       if(plan?.level && Math.abs(bank)>levelThreshold && s.t-lastLevel>3 && s.t-lastHint>1.8)return level();
       const steer=plan?.steer ?? (Math.abs(target.correction)>.48 ? target.turn : 0);
-      if(steer && s.t-lastHint>3.8 && bank*steer<2 && (s.rudderDeg??0)*steer<4)
+      // A legal approach needn't follow the exact radius drawn on the GPS.
+      // Leave the pilot alone when they're already passing clear of the pole;
+      // a nudge outwards here sounds like the start of a turn the wrong way.
+      const clear=steer===side && target.metres<=110 && side*target.projected>=18;
+      if(steer && !clear && s.t-lastHint>3.8 && bank*steer<2 && (s.rudderDeg??0)*steer<4)
         return hint(steer);
     }
     if(leg!==1) {
@@ -183,14 +203,7 @@ export function trialEvents(aircraftId) {
     }
     if(effort==='empty') { low=false; return event('empty',''); }
     if(effort==='recharged') return event('recharged','また漕げるよ！');
-    if(lowFlight && s.verticalSpeed<-.12) {
-      if(!sinking && s.t-lastHint>1.8 && Math.abs(bank)<4) {
-        sinking=true;
-        lastHint=s.t;
-        return event('prepare','低い！ 機首を上げて');
-      }
-      return paceHint();
-    }
+    if(lowFlight && sink>.12) return paceHint();
     if(target.rounding) {
       if(!exit && (plan ? plan.level : target.exit)) {
         exit=true;
@@ -213,11 +226,13 @@ export function trialEvents(aircraftId) {
         praised=true;
         return event('steady','いい傾き！');
       }
-      if(!half && !exit && Math.sin(s.track)*side<0 && target.degrees>=90) {
+      if(!half && !exit && course && turnSweep(s,course,side)>=Math.PI/2) {
         half=true;
         return event('half','','',-side*.6);
       }
-      if(!exit && s.t-lastHint>3.5 && deepenCount<2 && s.t-lastDeepen>9 &&
+      // A player who released the controls early can end up travelling
+      // straight for tens of seconds. Only repeat if the bank has died away.
+      if(!exit && s.t-lastHint>3.5 && (deepenCount<2 || angle<3) && s.t-lastDeepen>9 &&
          !lowFlight && (angle<4.5 || plan?.wide && angle<11) &&
          !plan?.rolling && !plan?.easing && target.degrees<150 && !target.widen && !target.recover) {
         deepenCount++;
@@ -251,7 +266,7 @@ export function trialEvents(aircraftId) {
     if(leg && !prepared && !sprint && mark>segment && target.metres>58) {
       segment=mark;
       lastDistance=s.t;
-      return advice ?? event('split',leg===1?mark*100+' m 通過':'残り '+(target.legLength-mark*100)+' m');
+      return advice ?? {...event('split',leg===1?mark*100+' m 通過':'残り '+(target.legLength-mark*100)+' m'), segment:mark};
     }
     return advice;
   };

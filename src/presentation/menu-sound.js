@@ -1,7 +1,8 @@
 import { sceneMusic, sceneTrack } from './scene-music.js';
 import { menuEffects, soundBank } from './sound-assets.js';
 import { byId } from './dom.js';
-import { resultSound, teamSound } from './team-sound.js';
+import { isResultReveal, resultSound, teamSound } from './team-sound.js';
+import { coachVoice, spinUp } from './coach-voice.js';
 import { trialHorn } from './trial-horn.js';
 
 import { menuCue, menuSounds, trialSounds } from './menu-cues.js';
@@ -34,7 +35,7 @@ export function setupMenuSound() {
   }
   // Sprites are tied to the simulation cues, so a paused countdown never
   // answers the next wing or plays the team through a retry.
-  let voice;
+  let voice, coach;
   const lines = {
     '左翼、いいですか？':[.01,1.2,1.17,0], '右翼、いいですか？':[2.56,1.1,1.12,0],
     '左、いいですか？':[6.14,1.03,1.04,0], '右、いいですか？':[7.6,1.1,1.11,0],
@@ -62,6 +63,7 @@ export function setupMenuSound() {
     source.start(0,offset,length);
   }
   document.addEventListener('wing-call',({detail})=>{
+    if (detail === 'ペラ回します！') shout('coach',spinUp,'countdown',.42);
     if (lines[detail]) shout('roll-call',lines[detail],'countdown',detail==='left'||detail==='right'?.39:.48);
   });
   const allowed = () => !document.hidden && !byId('portrait-notice').open &&
@@ -73,8 +75,8 @@ export function setupMenuSound() {
     const editing = byId('designer')?.open;
     const stage = editing ? 'setup' : document.body.dataset.stage;
     const board = byId('record-board').dataset;
-    const scoring = stage === 'result' && ((lastStage === 'landing' && board.outcome === 'scored') ||
-      (lastStage === 'ruling' && board.reaction === 'podium'));
+    const scoring = isResultReveal(lastStage,stage,board);
+    if (stage !== 'flight') coach = null;
     if (voice && (!live() || stage !== lastStage)) { voice.stop(); voice = null; }
     if (stage === 'transfer' && lastStage !== stage) shout('team',[2.42,1.58,1,-.44],stage,.23);
     const reaction = team.update(stage, live(), board) ?? 0;
@@ -106,16 +108,16 @@ export function setupMenuSound() {
     volume.gain.cancelScheduledValues(now);
     volume.gain.setTargetAtTime(duck ? .055 : level, now, !audible ? .06 : airborne ? .68 : .32);
     if (duck) volume.gain.setTargetAtTime(level, musicReturn, .4);
-    if (scoring || (lastStage !== 'replay' && stage !== lastStage && stage === 'result' && board.outcome === 'trial')) {
+    if (scoring) {
       if (board.reaction === 'podium') cue('finish', .52, 1.14);
       else if (board.reaction === 'lead') cue('finish', .54, 1.21);
       else if (board.reaction === 'close') cue('near-miss', .48, 1);
       else if (board.reaction === 'short') cue('plip', .35, .68);
-      else if (scoring) {
+      else {
         const {finish, rate} = resultSound(board);
         cue('finish', finish, rate);
-      } else cue('finish', .48, 1.08);
-    }
+      }
+    } else if (lastStage === 'landing' && stage === 'result' && board.outcome === 'miss') cue('plip',.32,.68);
     lastStage = stage;
   }
   async function unlock() {
@@ -193,9 +195,12 @@ export function setupMenuSound() {
   document.addEventListener('liftoff', () => {
     airborne = true;
     refresh();
-    cue('wind-pass', .42, 1.12, 0, 'departure');
+    cue('wind-pass', .49, 1.18, -.43, 'departure');
   });
-  document.addEventListener('start-signal', ({detail}) => cue(detail, detail==='go'?.51:.34, 1));
+  document.addEventListener('start-signal', ({detail}) => {
+    cue(detail, detail==='go'?.51:.34, 1);
+    if (detail==='go') cue('swish',.31,.76,.48,'push');
+  });
   document.addEventListener('team-cheer', () => {
     cue('departure', .78, 1);
     shout('team',[8.17,1.95,1,.32],'flight',.26);
@@ -232,9 +237,14 @@ export function setupMenuSound() {
   }, true);
   document.addEventListener('design-sound',({detail}) => respond(menuSounds[detail]));
   document.addEventListener('design-launch', () => respond(menuSounds.start));
+  document.addEventListener('division-preview', ({detail}) => respond(detail==='powered' ? menuSounds.next : menuSounds.previous));
   document.addEventListener('flight-confirm', () => cue('confirm', .23, 1.16));
-  document.addEventListener('trial-cue', ({detail:{cue:id,pan}}) => {
-    if (!live() || document.body.dataset.stage !== 'flight') return;
+  document.addEventListener('trial-cue', ({detail}) => {
+    if (!context || !live() || document.body.dataset.stage !== 'flight') return;
+    const {cue:id,pan} = detail;
+    coach ??= coachVoice();
+    const clip = coach(detail,context.currentTime);
+    if (clip) shout('coach',clip,'flight',.37);
     if (id === 'turn' || id === 'return' || id === 'finish') cue('horn', id==='finish'?.18:.16, 1, pan, id);
     for(const [name,gain,rate] of trialSounds[id]??[]) cue(name,gain,rate,pan,id);
     if(id==='return' || id==='last')team?.milestone(id);

@@ -272,11 +272,17 @@ body.trial #commentary {top:max(calc(var(--edge-top) + 116px),21dvh)}
 }
 #pedal-controls button {
   min-width:0;min-height:50px;padding:0 5px;border:0;border-radius:25px;
-  background:transparent;color:var(--deep);font:800 16px var(--title-face);touch-action:none;
+  background:transparent;color:var(--deep);font:700 16px var(--title-face);touch-action:none;
 }
 #pedal-controls button[aria-pressed=true] {background:#006580;color:white}
 #pedal-controls button:first-child[aria-pressed=true] {background:#007961}
 #pedal-controls button:last-child[aria-pressed=true] {background:var(--press);color:var(--deep)}
+#pedal-controls button[data-invite][aria-pressed=false] {
+  box-shadow:inset 0 0 0 3px #ffbf25;
+}
+#pedal-controls[data-pace=sprint] .sprint-meter[data-level=ready] i {
+  background:linear-gradient(105deg,#007b81 45%,#00b5a8);
+}
 #pedal-controls button:disabled {color:#667b83;background:#e4edf0}
 .pedal-options kbd {font:700 12px var(--title-face);margin-right:6px;opacity:.84}
 .sprint-meter {
@@ -360,7 +366,7 @@ body.trial #commentary:not([hidden]):has(#commentary-text[data-skill=guide]) #co
 body.trial #commentary #commentary-text[data-skill=guide] {
   grid-column:2;position:relative;color:#103b54;background:#fff;
   border-radius:19px;padding:8px 15px;line-height:1.5;font-size:clamp(18px,2.8vmin,25px);
-  font-weight:750;letter-spacing:.01em;white-space:normal;text-wrap:balance;
+  font-weight:700;letter-spacing:.01em;white-space:normal;text-wrap:balance;
 }
 body.trial #commentary #coach-face[data-ready]~#commentary-text[data-skill=guide]::before {
   content:"";position:absolute;display:block;left:-7px;top:calc(50% - 6px);
@@ -382,6 +388,10 @@ body.trial #commentary #coach-face[data-ready]~#commentary-text[data-skill=guide
   content:'';position:absolute;left:var(--restart);top:0;bottom:0;width:2px;background:#b6fff2;
 }
 @media(prefers-reduced-motion:no-preference){
+  #pedal-controls button[data-invite][aria-pressed=false] {
+    animation:pedal-invite .65s ease-in-out 2;
+  }
+  @keyframes pedal-invite {50%{background:#fff2a6;transform:translateY(-2px)}}
   #pedal-controls[data-pace=sprint] .sprint-meter i::after {
     content:'';position:absolute;inset:0 -40px;
     background:repeating-linear-gradient(-55deg,#ffffff45 0 8px,transparent 8px 24px);
@@ -389,6 +399,7 @@ body.trial #commentary #coach-face[data-ready]~#commentary-text[data-skill=guide
   }
   #pedal-controls[data-pace=recover] .sprint-meter {animation:recovery-glow .7s ease-in-out alternate infinite}
   body[data-flight-paused] #pedal-controls .sprint-meter,
+  body[data-flight-paused] #pedal-controls button[data-invite][aria-pressed=false],
   body[data-flight-paused] #pedal-controls .sprint-meter i::after {animation-play-state:paused}
   @keyframes pedal-surge {to{transform:translateX(-29.3px)}}
   @keyframes recovery-glow {to{box-shadow:0 0 0 4px #6affe687}}
@@ -396,5 +407,5 @@ body.trial #commentary #coach-face[data-ready]~#commentary-text[data-skill=guide
 #coach-role {display:none}
 body.trial #commentary:has(#commentary-text[data-skill=guide]) #coach-face[data-ready]+#coach-role{
   display:block;position:absolute;left:clamp(22px,3vmin,28px);transform:translateX(-50%);top:calc(100% - 5px);width:70px;
-  font:700 12px/18px var(--title-face);border-radius:9px;background:#0b4362;color:white;
+  font:650 13px/19px var(--title-face);border-radius:10px;background:#0b4362;color:white;
 }

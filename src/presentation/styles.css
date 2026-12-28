@@ -532,13 +532,16 @@ dialog a {
   font: 700 14px var(--title-face);
 }
 
-#comparison :is([data-outcome=disqualified], [data-outcome=structural-failure], [data-outcome=platform-contact]) #result-heading {background:#a64335;color:white;border-radius:14px;margin-top:8px;padding:4px 16px}
-#comparison :is([data-outcome=disqualified], [data-outcome=structural-failure], [data-outcome=platform-contact]) .flight-score {
-  font: 750 clamp(28px,min(10vw,7.5dvh),52px)/1.28 var(--title-face);
-  font-synthesis:none;
-  letter-spacing:.05em;
-  padding:.16em 0 .11em;
-  white-space:nowrap;
+#comparison .record-board:is([data-outcome=miss], [data-outcome=disqualified], [data-outcome=structural-failure], [data-outcome=platform-contact]) {
+  & #result-heading {background:#a64335;color:white;border-radius:14px;margin-top:8px;padding:4px 16px}
+  & #result-value {background:none;color:white}
+  & .flight-score {
+    font: 750 clamp(28px,min(10vw,7.5dvh),52px)/1.28 var(--title-face);
+    font-synthesis:none;
+    letter-spacing:.05em;
+    padding:.16em 0 .11em;
+    white-space:nowrap;
+  }
 }
 /* Replay */
 

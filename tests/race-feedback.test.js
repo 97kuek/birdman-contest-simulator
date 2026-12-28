@@ -4,25 +4,47 @@ import {trialFor} from '../src/domain/time-trial.js';
 import {ghostPace} from '../src/application/trial-ghost.js';
 import {raceSplits} from '../src/application/race-splits.js';
 import {trialReview} from '../src/application/trial-review.js';
-import {chartWindow,turnSweep} from '../src/rendering/aircraft/ren-gps.js';
+import {chartWindow,drawRenGps,gpsRoute} from '../src/rendering/aircraft/ren-gps.js';
+import {turnSweep} from '../src/domain/trial-turn.js';
+import {sprintBudget,trialPace} from '../src/domain/ren-practice.js';
 import {leaderboard} from '../src/application/competition.js';
 import {raceHud} from '../src/presentation/race-hud.js';
 import {setupCaptions} from '../src/presentation/captions.js';
 
 const easy=trialFor('day-easy');
 
-test('区間をまたいだ案内と回復中の古い指示を消し、リプレイにもポールの目印を残す',t=>{
+function setupRace(t,route=easy) {
   const nodes=new Map();
+  const events=[];
   const el=id=>{
-    if(!nodes.has(id)) nodes.set(id,{append(){},setAttribute(){},toggleAttribute(){}});
+    if(!nodes.has(id)) nodes.set(id,{
+      append(){},replaceChildren(){},querySelector:el,dataset:{},style:{setProperty(k,v){this[k]=v;}},
+      setAttribute(k,v){this[k]=v;},toggleAttribute(k,v){this[k]=v;},
+    });
     return nodes.get(id);
   };
-  globalThis.document={getElementById:el,createElement:()=>el('effect'),dispatchEvent(){}};
+  globalThis.document={getElementById:el,createElement:()=>el('effect'),dispatchEvent:e=>events.push(e)};
   globalThis.matchMedia=()=>({matches:false});
   const captions=setupCaptions();
   t.after(()=>{captions.clear();delete globalThis.document;delete globalThis.matchMedia;});
   const hud=raceHud({load(){},delta(){}},captions);
-  hud.begin(easy,{aircraftId:'ren'});
+  hud.begin(route,{aircraftId:'ren'});
+  return {hud,captions,el,details:type=>events.filter(e=>e.type===type).map(e=>e.detail)};
+}
+
+test('陸への警告が出ている間は旋回のホーンだけを鳴らし、見えない指示を読まない',t=>{
+  const {hud,captions,el,details}=setupRace(t);
+  const sample={courseId:easy.id,courseLeg:1,splits:[{elapsed:12}],t:12,right:20,forward:easy.line,track:0,bank:0};
+  hud.update(sample);
+  captions.show('岸が近い！');
+  hud.update({...sample,t:40,forward:easy.buoy,turnSide:1});
+  assert.equal(el('commentary-text').textContent,'岸が近い！');
+  assert.equal(details('trial-cue').at(-1).cue,'turn');
+  assert.equal(details('trial-cue').at(-1).title,'');
+});
+
+test('区間をまたいだ案内と回復中の古い指示を消し、リプレイにもポールの目印を残す',t=>{
+  const {hud,captions,el,details}=setupRace(t);
   const state={courseId:easy.id,courseLeg:1,splits:[{elapsed:12}],t:12,right:20,forward:easy.line,track:0,bank:0};
   captions.show('左に戻して水平に！',1750,'','guide');
   hud.update(state);
@@ -32,14 +54,29 @@ test('区間をまたいだ案内と回復中の古い指示を消し、リプ�
   assert.equal(el('commentary').hidden,true);
   hud.update({...state,t:40,forward:easy.buoy,turnSide:1});
   assert.equal(el('race-metres').textContent,'左旋回');
+  assert.equal(el('race-hud')['data-counterclockwise'],true);
+  assert.equal(el('race-hud').style['--turn-sweep'],'0deg');
+  assert.equal(details('trial-cue').at(-1).direction,-1);
   hud.update({...state,t:41,forward:easy.buoy+6,turnSide:1,bank:-.11},null,-1);
   assert.equal(el('commentary-text').textContent,'離して！');
   hud.update({...state,t:41.5,forward:easy.buoy+9,turnSide:1,bank:-.12},null,-1);
   assert.equal(el('commentary-text').textContent,'離して！');
+  assert.equal(details('trial-cue').filter(e=>e.cue==='release').length,1);
+  hud.update({...state,t:52,right:0,forward:easy.buoy+40,turnSide:1,bank:-.12,track:-Math.PI/2});
+  assert.equal(el('race-hud').style['--turn-sweep'],'90deg');
+  assert.equal(details('trial-cue').at(-1).cue,'half');
   hud.stage('replay',true);
   assert.equal(el('course-pins').hidden,false);
   hud.stage('replay',false);
   assert.equal(el('course-pins').hidden,true);
+});
+test('中級の復路は残り250・150 mと表示して100・200 mの区間音を一度ずつ鳴らす',t=>{
+  const route=trialFor('day-normal');
+  const {hud,details}=setupRace(t,route);
+  const state={courseId:route.id,courseLeg:2,splits:[{elapsed:12},{score:52}],right:40,turnSide:-1,track:Math.PI,bank:0};
+  for (const d of [0,100,101,200,201]) hud.update({...state,forward:route.buoy-d,t:64+d/10});
+  assert.deepEqual(details('trial-cue').filter(e=>e.cue==='split').map(e=>[e.leg,e.title]),[[2,'残り 250 m'],[2,'残り 150 m']]);
+  assert.deepEqual(details('flight-milestone'),['100','200']);
 });
 test('左右どちらから回っても、機首方位だけでGPSの折り返しは進まない',()=>{
   for(const side of [-1,1]) {
@@ -48,6 +85,42 @@ test('左右どちらから回っても、機首方位だけでGPSの折り返�
     assert.equal(arc(0,40),Math.PI/2);
     assert.equal(arc(-40,0),Math.PI);
   }
+});
+test('GPSは青旗の外やブイの同じ側へ戻る予測線だけを警告色にする',()=>{
+  const heading=(courseLeg,right,turnSide=0)=>{
+    const strokes=[];
+    const ctx=new Proxy({stroke(){strokes.push(this.strokeStyle);}},{get:(obj,key)=>obj[key]??(()=>{})});
+    const forward=courseLeg===0 ? easy.line-45 : courseLeg===1 ? easy.buoy+45 : easy.line+45;
+    const s={courseId:easy.id,courseLeg,right,forward,track:courseLeg===0?0:Math.PI,groundSpeed:8,turnSide};
+    drawRenGps(ctx,s,{},0,null,gpsRoute(s,null,'ren'),null,false,()=>{});
+    return strokes.includes('#ff9566');
+  };
+  for (const side of [1,-1]) {
+    for(const leg of [0,2]) {
+      assert.equal(heading(leg,side*139),false);
+      assert.equal(heading(leg,side*141),true);
+    }
+    assert.equal(heading(1,side*35,side),true);
+    assert.equal(heading(1,-side*35,side),false);
+    assert.equal(heading(1,-side,side),true);
+  }
+});
+test('ラストスパートの合図に加速ボタンを同期し、押したらすぐ強調を止める',t=>{
+  const {hud,el}=setupRace(t);
+  const state={courseId:easy.id,courseLeg:2,splits:[{elapsed:10},{score:40}],turnSide:-1,forward:175,
+    right:0,track:Math.PI,bank:0,groundSpeed:8,bottomHeight:6,reserve:sprintBudget/2,effort:trialPace('ren').cruise};
+  hud.update({...state,t:60});
+  hud.update({...state,t:63});
+  const pedals=el('pedal-controls');
+  assert.equal(el('commentary-text').textContent,'ここから加速！');
+  assert.equal(el('[data-pedal=sprint]')['data-invite'],true);
+  pedals.dataset.pace='sprint';
+  hud.update({...state,t:63.1});
+  assert.equal(el('[data-pedal=sprint]')['data-invite'],false);
+  hud.update({...state,t:67,reserve:250,effort:trialPace('ren').sprint});
+  assert.equal(el('[data-pedal=rest]')['data-invite'],true);
+  hud.update({...state,t:68,recovering:true},'empty');
+  assert.equal(el('[data-pedal=rest]')['data-invite'],false);
 });
 test('ゴーストの往路と復路を混同せず旋回中は秒差を隠す',()=>{
   const pace=ghostPace(t=>({forward:easy.line+10*Math.min(t,42-t,20)}),easy,42,2);

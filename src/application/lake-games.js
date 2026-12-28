@@ -1,7 +1,7 @@
 import { isPowered } from '../domain/aircraft-kind.js';
 import { ringOutcome } from '../domain/glide-rings.js';
 import { skies } from './forecast.js';
-import { metres, toCm } from './marks.js';
+import { metres, toCm, trialResult } from './marks.js';
 import { GLIDER_RECORDS } from './flight-records.js';
 
 const bookKey = 'birdman.stamps.1';
@@ -84,7 +84,7 @@ export function earnedStamps({ distance, weather, aircraftId, samples = [] },tri
     const earned=['trial-'+weather.split('-')[1]];
     if (trial.rounding<=35) earned.push('hairpin');
     if (trial.sprintFinish) earned.push('sprint');
-    if (trial.delta<=-.005) earned.push('rival');
+    if (trialResult(trial).improved) earned.push('rival');
     return earned;
   }
   if (!Number.isFinite(distance) || distance < 0) return [];
@@ -193,6 +193,15 @@ export function lakeMatch(names,rings=false) {
 }
 
 export function landingBeat(score, motion, pilot) {
+  if (score?.timeTrial) {
+    const {seconds} = score.timeTrial;
+    const {improved,perfect,close} = trialResult(score.timeTrial);
+    const complete = seconds != null;
+    return {success:complete && !close, highlight:improved, perfect, close,
+      hold:motion && pilot ? (complete ? .81 : .52) : 0,
+      duration:complete ? (motion ? improved ? 4.12 : 3.25 : 2) : 1.8,
+      lead:motion && complete ? (improved ? 1.25 : .84) : 0};
+  }
   if (score?.gates) {
     const {passed, total} = score.gates;
     const {complete,perfect}=ringOutcome(score.gates);

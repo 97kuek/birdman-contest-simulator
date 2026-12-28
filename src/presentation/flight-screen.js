@@ -1,5 +1,5 @@
 import { isPowered } from '../domain/aircraft-kind.js';
-import { toCm } from '../application/marks.js';
+import { toCm, trialResult } from '../application/marks.js';
 import { MAX_LAUNCH_HEADING_DEGREES, WATER_RUNOUT_SECONDS } from '../domain/flight.js';
 import { cruiseBand } from '../domain/glide-state.js';
 import { dailyCourse } from '../domain/glide-rings.js';
@@ -256,10 +256,6 @@ export function setupTrials({
     captions.clear();
     workshop?.result(outcome.score?.trial);
     showRecordBoard(outcome);
-    if (outcome.kind === 'trial' && motion.matches) {
-      reaction = {start:flightClock.now(),success:true};
-      document.dispatchEvent(new CustomEvent('deck-reaction',{detail:reaction}));
-    }
     if (screen === 'landing' || screen === 'ruling') {
       const beat = landingBeat(outcome.score,false,false);
       reaction ??= {start:flightClock.now(), success:beat.success, close:beat.close, highlight:beat.highlight, perfect:beat.perfect, official:outcome.score?.official};
@@ -421,14 +417,14 @@ export function setupTrials({
     clearInput();
     stage('landing');
     if (outcome?.kind==='trial') {
-      const {seconds,delta}=outcome.frame;
-      const best=delta<-.005?'自己ベスト　':'';
-      captions.show('ゴール！',2200,'','finish',best+seconds.toFixed(2)+' 秒');
+      const {time,improved}=trialResult(outcome.frame);
+      captions.show('ゴール！',2200,'','finish',(improved?'自己ベスト　':'')+(time/100).toFixed(2)+' 秒');
     }
-    const score = games.match ? {metres:run.distance,gates:resultRecord.gates} : records.forRun(resultRecord?.summary);
+    const score = outcome?.frame ? {timeTrial:outcome.frame} :
+      games.match ? {metres:run.distance,gates:resultRecord.gates} : records.forRun(resultRecord?.summary);
     landing = { start: flightClock.now(), outcome, official:score?.official, ...landingBeat(score, motion.matches, view() === 'pilot') };
     // Multiplayer standings are only decided when the turn is submitted.
-    if (outcome || games.match || isPowered(session.aircraftId)) landing.lead = 0;
+    if (games.match) landing.lead = 0;
   }
   function stopAttempt(sample, now, reason) {
     trail?.extend([...active.attempt.samples, sample]);
@@ -526,7 +522,9 @@ export function setupTrials({
     const {duration,lead,success,highlight,close,official} = landing;
     if (lead && !reaction && elapsed >= duration-lead) {
       reaction = { start:landing.start+(duration-lead)*1000, success, highlight, close, lead, official, perfect:landing.perfect, variant:turnNumber%3 };
-      if (elapsed < duration) document.dispatchEvent(new CustomEvent('deck-reaction',{detail:{success,highlight,close,official}}));
+      // The boat has already started the race cheer on confirmed touchdown.
+      if (elapsed < duration && landing.outcome?.kind !== 'trial')
+        document.dispatchEvent(new CustomEvent('deck-reaction',{detail:{success,highlight,close,official}}));
     }
     if (elapsed < duration) return;
     const { outcome } = landing;
@@ -576,6 +574,7 @@ export function setupTrials({
         const report=trialReview(run,previousTrial);
         resultRecord={run,number:active.attempt.number,report};
         outcome.frame.section=report.highlight;
+        if (courseTime == null) outcome.frame.leg = report.moment.title;
         outcome.frame.advice=report.advice;
         releaseWaveTimes.set(run,active.releaseWaveTime);
         if (frame.run) return beginLanding(frame.run, outcome);

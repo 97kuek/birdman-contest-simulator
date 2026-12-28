@@ -10,7 +10,10 @@ test('滑空機の台端と聯の早い離台で視線・風音が連続し、�
   assert.equal(departureCues({rampTravel:0}),null);
   assert.equal(departureCues({rampTravel:0, releaseTravel:0}),null);
   for (const releaseTravel of [10, 8.35]) {
+    const first=departureCues({rampTravel:releaseTravel*.004,releaseTravel});
+    assert.ok(first.lag>.01 && first.air===0);
     const running=departureCues({rampTravel:releaseTravel/2,releaseTravel});
+    assert.ok(first.drive<running.drive && first.lag>running.lag);
     assert.equal(running.wide,.5);
     assert.ok(running.dip>0 && running.heave<0 && running.air<.1);
     const edge=departureCues({rampTravel:releaseTravel,releaseTravel});
@@ -20,6 +23,7 @@ test('滑空機の台端と聯の早い離台で視線・風音が連続し、�
     for (const key of Object.keys(edge)) assert.ok(Math.abs(edge[key]-lift[key])<1e-8);
   }
   const free=departureCues({t:.34});
+  assert.ok(free.drive===0 && free.lag<0);
   assert.ok(free.dip<0 && free.heave>0 && free.air<1);
   assert.equal(departureCues({t:.8}).air,0);
   assert.equal(departureCues({t:1.2}),null);
@@ -110,7 +114,11 @@ test('視点の慣性は機体に書き戻さず、停止中の繰り返し描�
   eye.name='pilot-eye';
   eye.position.y=1;
   facility.add(modelBase);
-  modelBase.add(eye);
+  // Close enough to require automatic framing on a narrow phone.
+  const mount=new Group();
+  mount.name='cockpit-display-mount';
+  mount.position.set(0,.825,-.25);
+  modelBase.add(eye,mount);
   const canvas={clientWidth:390,clientHeight:844,style:{},addEventListener(){},removeEventListener(){},getRootNode(){return this;}};
   const reduceMotion={matches:false};
   let landed=false;
@@ -119,6 +127,17 @@ test('視点の慣性は機体に書き戻さず、停止中の繰り返し描�
   rig.setAspect(390/844);
   rig.setView('pilot');
   const before=rig.camera.matrixWorld.clone();
+  const standingLens=rig.camera.fov;
+  assert.ok(standingLens>80);
+  const push=departureCues({rampTravel:.04});
+  rig.update(null,null,null,null,0,null,push);
+  assert.ok(rig.camera.position.z>.01 && eye.position.z===0);
+  assert.ok(rig.camera.fov>standingLens);
+  reduceMotion.matches=true;
+  rig.update(null,null,null,null,0,null,push);
+  assert.equal(rig.camera.fov,standingLens);
+  assert.ok(before.equals(rig.camera.matrixWorld));
+  reduceMotion.matches=false;
   const cues=glideCues(sample);
   rig.update(cues);
   const after=rig.camera.matrixWorld.clone();

@@ -96,7 +96,7 @@ test('再挑戦と履歴表示で、記録板の強調と公式記録の説明�
   assert.match(elements['share-result'].dataset.text, /200 m 往復.*97.32 秒/);
   assert.equal(elements['result-replay'].hidden, false);
   showRecordBoard({ kind:'miss', frame:{ ...frame, count:2 } });
-  assert.equal(elements['result-heading'].textContent, '着水');
+  assert.equal(elements['result-heading'].textContent, '復路で着水');
   assert.equal(elements['result-value'].textContent, '記録なし');
   assert.equal(elements['share-result'].hidden, true);
   showRecordBoard({ kind: 'disqualified' });

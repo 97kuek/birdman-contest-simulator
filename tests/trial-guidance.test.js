@@ -60,6 +60,18 @@ test('同じ速度と進入位置なら聯に先に旋回を促す。ホーン�
   assert.equal(forecast('ren',{turnSide:0,track:0,bank:0,right:-4,forward:260}).ready,false);
 });
 
+test('安全なラインなら旋回前に外へ寄せず、ポールに近いときだけ進入位置を整える',()=>{
+  for(const sign of [-1,1]) {
+    const entry={turnSide:0,approachSide:-1,track:0,bank:0,right:-30,forward:185};
+    const clear=boatman('ren',sign);
+    assert.equal(clear(20,entry).cue,'split');
+    const near=boatman('ren',sign);
+    const cue=near(20,{...entry,right:-5});
+    assert.equal(cue.direction,-sign);
+    assert.equal(cue.title,sign>0?'左に寄せて！':'右に寄せて！');
+  }
+});
+
 test('ブイに近い進入でも直前に旋回と逆向きの指示を挟まない',()=>{
   for(const sign of [1,-1]){
     const tell=boatman('ren',sign);
@@ -213,13 +225,31 @@ test('大きすぎる傾きは方向転換と区別し、翼が低いときは�
   }
 });
 
+test('青旗直前で安全に通過できる降下なら引き起こしを促さず、旗の手前に落ちる場合だけ警告する',()=>{
+  for(const id of ['ren','nagoya']){
+    const tell=boatman(id);
+    const s={courseLeg:2,splits:[{},{score:71}],forward:route.line+6,right:0,track:Math.PI,bank:0,
+      bottomHeight:4.4,verticalSpeed:-2.5,groundSpeed:9};
+    assert.equal(tell(71,{...s,forward:route.buoy}).cue,'return');
+    assert.equal(tell(94,s),undefined);
+    assert.equal(tell(94.1,{...s,bottomHeight:1}).voice,'raise');
+    assert.equal(tell(94.2,{...s,bottomHeight:.85}),undefined);
+    assert.equal(tell(94.7,{...s,courseLeg:3}).cue,'land');
+  }
+});
+
 test('温存中に高度を失ったら巡航を促し、降下時に加速を勧めない',()=>{
   const tell=boatman('ren');
   const s={courseLeg:2,splits:[{},{score:71}],forward:170,right:0,track:Math.PI,bank:0,
     bottomHeight:1.8,verticalSpeed:-.16,reserve:4000,effort:100};
   assert.equal(tell(71,s).cue,'return');
-  assert.equal(tell(74,s).title,'巡航に戻そう！');
-  assert.equal(tell(76,{...s,effort:203,verticalSpeed:-.6}).title,'低い！ 機首を上げて');
+  const cruise=tell(74,s);
+  assert.equal(cruise.title,'巡航に戻そう！');
+  assert.equal(cruise.pedal,'cruise');
+  assert.equal(cruise.voice,undefined);
+  const raise=tell(76,{...s,effort:203,verticalSpeed:-.6});
+  assert.equal(raise.title,'低い！ 機首を上げて');
+  assert.equal(raise.voice,'raise');
   assert.equal(tell(79,{...s,effort:203,verticalSpeed:-.6}),undefined);
 });
 

@@ -1,3 +1,6 @@
+import { RAMP_LENGTH } from '../domain/launch.js';
+import { deckRun } from './launch-deck.js';
+
 // All measurements are in the authored deck frame. The transformed gangway,
 // mirrored camera and normal camera must agree on the position of each joint.
 const common = `
@@ -42,14 +45,23 @@ const paint = `
   float marks=track*smoothstep(.53,.9,rubber)*(.3+.7*roller);
   float grit=(grainHash(floor(p*280.))-.5)*(1.-smoothstep(.002,.009,px));
   vec2 joint=abs(fract(p/vec2(1.4,2.)+.5)-.5)*vec2(1.4,2.);
-  // Recessed seams and short strips of grip tape at two-metre intervals
-  // provide parallax on the run without additional geometry or overlays.
   float edge=min(joint.x,joint.y);
   float groove=(1.-smoothstep(.005,.012+px,edge))*(.025/(.025+px));
   float lip=(1.-smoothstep(.003,.008+px,abs(edge-.019)))*(.012/(.012+px));
-  vec2 strip=vec2(abs(abs(p.x)-.94)-.105,abs(joint.y-.09)-.034);
-  float grip=(1.-smoothstep(0.,.005+px,max(strip.x,strip.y)))*(1.-smoothstep(.03,.14,px));
-  diffuseColor.rgb*=1.+.075*(roller-.5)+.074*grit-.12*marks-.42*groove+.18*lip-.28*grip;
+  // Grip strips every metre along the sloping fan, whatever the launch
+  // angle. Leave the painted centre lettering and the flat deck clear.
+  float ramp=${RAMP_LENGTH.toFixed(2)};
+  float forwardRun=ramp*(1.-p.y/${deckRun.toFixed(5)});
+  float run=length(vec2(p.x,forwardRun));
+  float nearby=step(0.,forwardRun)*(1.-smoothstep(.04,.18,px));
+  float tapeColumn=abs(fract((abs(p.x)-.84)/1.32+.5)-.5)*1.32;
+  float strip=max(tapeColumn-.19,abs(fract(run+.5)-.5)-.045);
+  float grip=nearby*(1.-smoothstep(-.5*px,.005+.5*px,strip))*step(.8,run)*step(run,ramp-.7);
+  // The last contrast band belongs to the red lip, fixed to the
+  // platform in all views, including the water reflection.
+  float band=nearby*(1.-smoothstep(.038-.5*px,.046+.5*px,abs(run-ramp+.21)));
+  diffuseColor.rgb*=1.+.075*(roller-.5)+.074*grit-.12*marks-.5*groove+.2*lip-.53*grip;
+  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.r*vec3(1.,.83,.56),.87*band);
   float polish=.094+.062*marks+.06*grit;
 `;
 

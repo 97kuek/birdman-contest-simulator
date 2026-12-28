@@ -1,5 +1,11 @@
 import { GRAVITY } from './units.js';
 
+// Both the cockpit map and the race clock follow the position around
+// the actual pole, not the heading. Yawing in place earns no progress.
+export function turnSweep(s, course, side) {
+  return Math.atan2(Math.max(0,s.forward-course.buoy),side*s.right);
+}
+
 // Full-stick step responses near cruise in the simulator. Turn efficiency
 // accounts for sideslip: a faster roll need not mean a smaller radius.
 // Estimates for the chart and boatman only. Never feed them to the solver.

@@ -260,21 +260,23 @@ function mixer(context) {
       const clock = sample.t ?? context.currentTime;
       const sweep = Math.sin(clock*3.4)+.5*Math.sin(clock*7.13);
       const drift = cues?.drift ?? 0;
+      const drive = departure?.drive ?? 0;
       const release = departure?.air ?? 0;
+      const rushGain = .078*drive*drive + .106*release;
       const separation = (cues?.buffet ?? 0)*(cues?.flutter ?? 1);
       for (const {side,filter,input} of edges) {
         const near = skim*(.86+.14*Math.sin(clock*(3.4+side)+side));
         const pressure = cues?.pressure ?? 0;
         const lift = cues?.pull ?? 0;
-        const air = gust*(1+side*cross)+.056*Math.abs(lift)+.043*pressure+.06*dive*pressure+.105*separation+.10*release;
+        const air = gust*(1+side*cross)+.056*Math.abs(lift)+.043*pressure+.06*dive*pressure+.105*separation+ rushGain;
         const level = cockpit && !wet ? air*(1+side*drift*.34)+.155*near : 0;
         smooth(input.gain,level,.085);
         if(level) smooth(filter.frequency,Math.max(180,
-          (520+1250*release-300*lift+880*pressure+1950*near+740*draft+side*drift*280)*(1-.43*separation)),.08);
+          (520+910*drive+1440*release-300*lift+880*pressure+1950*near+740*draft+side*drift*280)*(1-.43*separation)),.08);
       }
       smooth(pass.pan,clamp(.06*sweep+.24*drift+pan,-1,1),.16);
-      smooth(slip.frequency,1200+1300*rush+1120*skim+620*draft+240*sweep,.09);
-      smooth(wash.gain,wet ? 0 : (rush*(.04+.22*dive+.43*skim)+gust)*(.86+.21*sweep),.12);
+      smooth(slip.frequency,1200+1300*rush+1120*skim+620*draft+240*sweep+780*drive,.09);
+      smooth(wash.gain,wet ? 0 : (rush*(.04+.22*dive+.43*skim)+gust)*(.86+.21*sweep)+rushGain*(cockpit?.54:.92),.1);
       smooth(windFilter.frequency, 530 + 1050*dive + 100 * Math.round(40*rush*rush + 19*skim + breeze*13), .14);
       level(motor, engineGain * (1.35 + 1.05 * proximity));
       const rate = Math.round(88 + 14 * throttle) / 100;
@@ -290,14 +292,14 @@ function mixer(context) {
       pedalSound?.(moving ? sample.rpm ?? 0 : 0, moving && !sample.recovering ? sample.watts ?? 0 : 0,
         range, sample.cadence, sample.reserve, aircraftId);
     },
-    footfall(side, contact, view) {
+    footfall(side, contact, view, drive) {
       const buffer = recordings.get('deck-run');
       if (!buffer) return;
       // Eight different shoe contacts cut from one run, 320 ms per contact.
       const clip = (contact + (side + 1) * 3) % 8;
       const distanceGain = view === 'boat' ? 0.16 : view === 'pilot' ? 1 : 0.58;
-      const volume = (side === 0 ? 0.68 : 0.23) * distanceGain;
-      play(buffer, runners[side + 1], false, volume, clip * 0.32, 0.32).playbackRate.value = .92 + clip*.018;
+      const volume = (side === 0 ? .72 : .25) * distanceGain * (.88 + .35*drive);
+      play(buffer, runners[side + 1], false, volume, clip * .32, .32).playbackRate.value = .81 + clip*.015 + .27*drive;
     },
     splash({power,offset}) {
       // Foam spreads out after the short bow slap. Decay the brighter
@@ -368,6 +370,9 @@ export function setupFlightSound() {
   document.addEventListener('click', event => {
     if (event.target.closest(flightAudioTriggers)) unlock();
   }, true);
+  for (const type of ['pointerup','keydown']) document.addEventListener(type, () => {
+    if (context && context.state !== 'running') unlock();
+  }, true);
   for (const control of [instrument, environment]) control.onchange = () => {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify({ instrument: instrument.checked, environment: environment.checked }));
@@ -375,7 +380,10 @@ export function setupFlightSound() {
     unlock();
     gates(document.body.dataset.camera === 'pilot');
   };
-  const silence = () => { mix?.enable(false, false); lastPulse = -Infinity; };
+  // Runner contacts arrive during the simulation tick, just before the
+  // current phase and camera reach the mixer. Consume them on this frame.
+  const contacts = new Map();
+  const silence = () => { contacts.clear(); mix?.enable(false, false); lastPulse = -Infinity; };
   document.addEventListener('visibilitychange', silence);
   window.addEventListener('pagehide', silence);
   new MutationObserver(() => { if (dialog.open) silence(); }).observe(dialog, { attributes: true, attributeFilter: ['open'] });
@@ -388,9 +396,15 @@ export function setupFlightSound() {
       if (nextPhase === 'setup' && view === 'boat') nextPhase = 'align';
       if (phase !== nextPhase) lastPulse = -Infinity;
       phase = nextPhase;
-      if (!mix || !sample) return;
       gates(cockpit);
-      if (!available() || !AUDIBLE_PHASES.has(phase) || context.state !== 'running') return;
+      if (!sample || !available() || !AUDIBLE_PHASES.has(phase) || context?.state !== 'running') {
+        contacts.clear();
+        return;
+      }
+      if (phase === 'run' && environment.checked && contacts.size) {
+        for (const [side, contact] of contacts) mix.footfall(side,contact,view,departure?.drive ?? 0);
+      }
+      contacts.clear();
       if (environment.checked) {
         if (phase === 'transfer') mix.carry();
         if (cockpit && phase === 'glide') mix.airframe(sample,cues);
@@ -405,10 +419,7 @@ export function setupFlightSound() {
         }
       } else lastPulse = -Infinity;
     },
-    step(side, contact, view) {
-      if (phase === 'run' && available() && environment.checked && context?.state === 'running')
-        mix.footfall(side, contact, view);
-    },
+    step(side, contact) { contacts.set(side, contact); },
     splash(impact) {
       if (available() && environment.checked && context?.state === 'running')
         mix.splash(impact);

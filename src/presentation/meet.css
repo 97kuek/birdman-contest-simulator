@@ -362,9 +362,11 @@ body #sound-options h2 button {margin-left:auto;background:white;color:var(--dee
 body #stamp-goal {margin:12px 0 2px;font-weight:700;color:var(--pool);text-align:center;font-size:14px}
 @media(max-width:740px) {
   body #comparison .result-actions:has(#result-ranking[hidden]):not(:has(#redesign:not([hidden]))) :is(#result-replay,#share-result) {grid-column:span 3}
-  body #comparison #record-detail {font-size:clamp(11px,3.25vw,14px);text-wrap:balance}
+  body #comparison #record-detail {font-size:clamp(12px,3.5vw,15px);text-wrap:balance}
   body #comparison #record-official {font-size:clamp(12px,3.6vw,15px)}
 }
+body #comparison .result-actions:has(#result-ranking[hidden]):has(#share-result[hidden]):not(:has(#redesign:not([hidden]))) #result-replay {grid-column:2 / span 4}
+body #comparison [data-outcome=miss] #record-detail {font-weight:700;color:var(--sea-mint);font-size:clamp(14px,4vw,18px)}
 @media(prefers-reduced-motion:no-preference) {
   #stamp-collection li.new-seal .seal {animation:meet-bounce .38s ease-out}
 }

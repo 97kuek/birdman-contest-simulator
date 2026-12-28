@@ -20,6 +20,29 @@ export function trialClock(sample) {
   return sample.courseTime ?? sample.splits?.[2]?.score ?? Math.max(0,(sample.t ?? 0) - (sample.splits?.[0]?.elapsed ?? Infinity));
 }
 
+// Intersect the actual segment with the gate plane. The race uses solver
+// steps, while the GPS uses forecast segments, but both check the same gates.
+export function trialCrossing(course,leg,turnSide,a,b) {
+  if (Math.abs(b.right)>courseMargin || b.forward>course.buoy+courseMargin ||
+      b.forward < -courseMargin || (leg===1 && b.forward<course.line-35))
+    return {miss:'コースを外れました',outside:true};
+  if (leg>=3) return;
+  const mark=course.gates[leg].forward;
+  const inbound=!!turnSide || leg===2;
+  if (a.forward===b.forward || (inbound ? a.forward<mark || b.forward>mark : a.forward>=mark || b.forward<mark)) return;
+  const fraction=(mark-a.forward)/(b.forward-a.forward);
+  const right=a.right+fraction*(b.right-a.right);
+  if (leg===1) {
+    if (Math.abs(right)<clearance) return {miss:'旋回ブイに接触'};
+    if (Math.sign(right)===turnSide) return {miss:'ブイの反対側から戻ろう'};
+  } else if (Math.abs(right)>course.halfWidth) {
+    // Signed correction in the pilot's view at the actual crossing.
+    const gateCorrection=(Math.sign(right)*course.halfWidth-right)*(inbound?-1:1);
+    return {right,miss:'青い旗の間を通ろう',gateCorrection};
+  }
+  return {fraction,right};
+}
+
 export function timeTrialRace(course=timeTrial) {
   let splits=[], turnSide=0, approachSide=0, turnAt=null, courseTime=null, courseMiss=null, gateCorrection;
   return {
@@ -31,41 +54,31 @@ export function timeTrialRace(course=timeTrial) {
     step(a,b,t,end){
       if (this.finished) return;
       const leg=splits.length;
-      if (Math.abs(b.right)>courseMargin || b.forward>course.buoy+courseMargin ||
-          b.forward < -courseMargin || (leg===1 && b.forward<course.line-35)) {
-        courseMiss='コースを外れました';
+      const crossing=trialCrossing(course,leg,turnSide,a,b);
+      // Only remember the last clear side as a fallback near the centre.
+      // A drift across the course is possible right up to the actual gate.
+      if (leg===1 && !turnSide && !crossing?.outside && Math.abs(b.right)>laneMemoryWidth)
+        approachSide=Math.sign(b.right);
+      if (!leg && crossing?.right!=null) approachSide=crossing.right>0?1:-1;
+      // A rejected crossing ends the flight in the current section.
+      // Never advance the replay, clock or ghost past an invalid gate.
+      if (crossing?.miss) {
+        courseMiss=crossing.miss;
+        gateCorrection=crossing.gateCorrection;
         return;
       }
       if (leg===3) {
         if(end-splits[2].elapsed>landingSeconds) courseMiss='着水時間を超えました';
         return;
       }
-      const mark=course.gates[leg].forward;
-      const inbound=turnSide!==0 || leg===2;
-      // Only remember the last clear side as a fallback near the centre.
-      // A drift across the course is possible right up to the actual gate.
-      if (leg===1 && !turnSide && Math.abs(b.right)>laneMemoryWidth)
-        approachSide=Math.sign(b.right);
-      if (a.forward===b.forward || (inbound ? a.forward<mark || b.forward>mark : a.forward>=mark || b.forward<mark)) return;
-      const fraction=(mark-a.forward)/(b.forward-a.forward);
-      const right=a.right+fraction*(b.right-a.right);
+      if (!crossing) return;
+      const {fraction,right}=crossing;
       const elapsed=t+fraction*(end-t);
-      if (!leg) approachSide=right>0?1:-1;
-      if (leg===1) {
-        if (Math.abs(right)<clearance) courseMiss='旋回ブイに接触';
-        else if (!turnSide) {
-          turnSide=Math.sign(right);
-          turnAt=elapsed-splits[0].elapsed;
-          return;
-        } else if (Math.sign(right)===turnSide) courseMiss='ブイの反対側から戻ろう';
-      } else if (Math.abs(right)>halfWidth) {
-        courseMiss='青い旗の間を通ろう';
-        // Signed correction in the pilot's view at the actual crossing.
-        gateCorrection=(Math.sign(right)*halfWidth-right)*(inbound?-1:1);
+      if (leg===1 && !turnSide) {
+        turnSide=Math.sign(right);
+        turnAt=elapsed-splits[0].elapsed;
+        return;
       }
-      // A rejected crossing ends the flight in the current section.
-      // Never advance the replay, clock or ghost past an invalid gate.
-      if (courseMiss) return;
       const score=elapsed-(splits[0]?.elapsed ?? elapsed);
       splits=[...splits,{elapsed,score}];
     },

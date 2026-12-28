@@ -1,6 +1,6 @@
 import { isPowered } from '../domain/aircraft-kind.js';
 import { rankingClasses } from './ranking-classes.js';
-import { toCm } from './marks.js';
+import { centiseconds, toCm } from './marks.js';
 import { trialById, trialVersion } from '../domain/time-trial.js';
 import { courseVersion } from '../domain/courses.js';
 import { glideVersion, validRingScore } from '../domain/glide-rings.js';
@@ -26,7 +26,7 @@ function unitFor(category) {
 }
 export function rankingMark(category, score) {
   if (unitFor(category) === 'points') return score;
-  return isPowered(category.aircraftId) ? Math.round(score * 100) : toCm(score);
+  return isPowered(category.aircraftId) ? centiseconds(score) : toCm(score);
 }
 export function scoreValue(row) { return row.points ?? row.cs ?? row.cm; }
 export function compareScores(a, b) {
